@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminSignInUrl, parseMode } from "@/features/auth/signInMode";
 import {
   MODE_TO_PORTAL,
+  PORTAL_ROOT,
   pageOwner,
   portalForHost,
   portalSignInPath,
@@ -193,7 +194,12 @@ export function routePortalRequest(args: {
         ? { kind: "redirect", location: `${origins.auth}/account` }
         : { kind: "redirect", location: `${origins.app}/login` };
     }
-    return { kind: "serve" }; // the public site's home, on the customer portal
+    // The customer portal has no front page of its own (owner, 30 Nov 2026):
+    // a signed-out visit opens the sign-in straight away - WorkEasy360
+    // Accounts while it hosts identity (ADR-071) - and a signed-in one opens
+    // the dashboard.
+    if (hasSession) return { kind: "redirect", location: `${origins.app}${PORTAL_ROOT.app}` };
+    return identity ? throughAccounts(null) : signIn("app", null);
   }
   if (!servesPage(portal, pathname, origins)) {
     // Including the Store's old addresses on the customer portal (ADR-065):

@@ -23,8 +23,10 @@ export async function generateMetadata() {
 }
 
 /**
- * `/` - the public front page, for visitors and signed-in people alike (a
- * signed-in person sees "Go to dashboard" in the header instead of sign-up).
+ * `/` - the public front page, served only where no portal claims the root:
+ * single-host mode (no portal origins). On the customer portal the proxy
+ * sends `/` to the sign-in, or to the dashboard when signed in (owner,
+ * 30 Nov 2026), so https://app.workeasy360.com/ never shows it.
  *
  * ADR-065: on the Digital Store's own host the root *is* the marketplace
  * (https://store.workeasy360.com/), served here rather than rewritten, so the

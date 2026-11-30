@@ -104,6 +104,16 @@ describe("on: identity lives on WorkEasy360 Accounts", () => {
       location: `https://accounts.workeasy360.com/login?mode=user&next=%2Fo%2Facme%2Fmembers&state=${STATE}`,
       bind: STATE,
     });
+    // Its root has no front page: it opens the Accounts sign-in straight away.
+    expect(route(ON, "app.workeasy360.com", "/")).toEqual({
+      kind: "redirect",
+      location: `https://accounts.workeasy360.com/login?mode=user&state=${STATE}`,
+      bind: STATE,
+    });
+    expect(route(ON, "app.workeasy360.com", "/", true)).toEqual({
+      kind: "redirect",
+      location: "https://app.workeasy360.com/dashboard",
+    });
     // Its old sign-in address starts the same flow, keeping a safe `next` only.
     expect(route(ON, "app.workeasy360.com", "/login?next=%2Fbilling")).toEqual({
       kind: "redirect",
