@@ -9,8 +9,8 @@ Owner brief: "WorkEasy360 Store - Complete Frontend & Backend Redesign". Decisio
 | Branch | `feat/store-redesign` |
 | Worktree | `~/w360wt/store-redesign` |
 | Based on | `c0d634b`, the release in production today (PR #23) |
-| Committed | No |
-| Deployed | No |
+| Committed | Yes: `88aae56` (PR #24), plus a test-script fix `ae62b56` |
+| Deployed | Yes: release `20261130T174528Z-88aae56`, 2026-11-30 17:46 UTC |
 
 **Reference image.** The brief says "attached", but no image came with the message. The design follows the brief's written specification and the Store's existing layout.
 
@@ -25,7 +25,7 @@ Owner brief: "WorkEasy360 Store - Complete Frontend & Backend Redesign". Decisio
 | 05 Super Admin integration | Done |
 | 06 Checkout, subscriptions, provisioning, SSO | Verified in a real browser (see the limits under Known issues) |
 | 07 Responsive, accessibility, performance | Done |
-| 08 Regression and readiness | Done locally. Production deploy waits for approval. |
+| 08 Regression and readiness | Done. Deployed 2026-11-30 after CI's full backend Tests job passed on `88aae56`. |
 
 ## 01 - Audit findings
 
@@ -247,9 +247,36 @@ No sideways scroll at any of these widths.
 7. **No browser run for the renewal and failure paths.** Renewal, payment failure, and the Setting Up / Retry Setup states are covered by backend and frontend tests and by the existing harness, not by a separate browser journey.
 8. **Old home styles left in place.** Unused home-page classes from the previous design remain in `StorePages.module.css`. They are harmless and can be removed in a later cleanup.
 
-## Deployment (needs approval - not done)
+## Deployment record (2026-11-30)
 
-1. Owner reviews the UI. Then commit on `feat/store-redesign`, push, and open a PR to `main`. It contains PR #23's commits.
+| | |
+|---|---|
+| Owner approval | 2026-11-30 |
+| CI on `88aae56` | Tests (full backend suite), Frontend, Images, lint, typing, secret scanning, architecture and static security all passed. CodeQL flagged one alert in the browser-test script (a URL prefix check); it is fixed in `ae62b56`. |
+| Release | `20261130T174528Z-88aae56` (previous `20261130T084338Z-c0d634b`), 36 s |
+| Images | Delta layers on the live images, each verified file-for-file identical to a full build: backend `sha256:85db15c5…` (19,402 paths), frontend `sha256:b1de5911…` (19,930 paths) |
+| Pre-deploy backup | `s3://we360-prod-backups-993191529937/predeploy/workeasy/20261130T174536Z` |
+| Migration | `catalog.0017_store_card_accent_and_teams` OK |
+| `verify-deployment.sh --public` | 0 failures |
+| Containers | 0 restarts, no errors in the first minutes of logs |
+
+Checked from outside after the deploy (same five products as the "before" capture):
+
+| | Before | After |
+|---|---|---|
+| Product section at 1440 px | 1,514 px | 624 px |
+| Cards | 602-646 px | 240 px |
+| Page | 3,202 px | 1,915 px |
+
+- No sideways scroll at 360, 390, 768, 1024, 1440 or 1920 px.
+- The public API carries `accent` and the `teams` collection.
+- The live screenshots are in `C:\Users\aqw03\w360-release-store-redesign\screens\live-after\`.
+
+**Rollback:** run the SSM document `WE360-Rollback-workeasy` to `20261130T084338Z-c0d634b`. No reverse migration is needed: `catalog.0017`'s columns have defaults.
+
+## Deployment steps (as run)
+
+1. Commit on `feat/store-redesign`, push, and open a PR to `main` (#24, which carries PR #23's commits).
 2. CI must be green, including the full backend suite.
 3. Build the backend and frontend images, push them to ECR, then run `WE360-Deploy-workeasy` with the new digests. It takes the pre-deploy database backup and applies `catalog.0017`.
 4. After the deploy:
