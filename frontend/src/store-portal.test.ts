@@ -186,7 +186,7 @@ describe("the Store's old addresses on the customer portal", () => {
 
   it("stay on the customer portal while the Store has no host", () => {
     expect(route(WITHOUT, "app.workeasy360.com", "/store/product/easy-crm")).toEqual({ kind: "serve" });
-    expect(route(WITHOUT, "app.workeasy360.com", "/")).toEqual({ kind: "redirect", location: `${FIVE.app}/login` });
+    expect(route(WITHOUT, "app.workeasy360.com", "/")).toEqual({ kind: "serve" });
   });
 });
 

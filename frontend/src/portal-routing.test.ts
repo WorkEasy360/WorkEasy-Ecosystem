@@ -218,8 +218,8 @@ describe("routing a page request", () => {
     expect(route("admin.workeasy360.com", "/")).toEqual({ kind: "redirect", location: `${ORIGINS.admin}/admin` });
     expect(route("partner.workeasy360.com", "/")).toEqual({ kind: "redirect", location: `${ORIGINS.partner}/partner` });
     expect(route("auth.workeasy360.com", "/")).toEqual({ kind: "redirect", location: `${ORIGINS.app}/login` });
-    // The customer portal has no front page: sign-in when signed out, the dashboard when signed in.
-    expect(route("app.workeasy360.com", "/")).toEqual({ kind: "redirect", location: `${ORIGINS.app}/login` });
+    // The customer portal has no front page: its root is its sign-in when signed out, the dashboard when signed in.
+    expect(route("app.workeasy360.com", "/")).toEqual({ kind: "serve" });
     expect(route("app.workeasy360.com", "/", { session: true })).toEqual({
       kind: "redirect",
       location: `${ORIGINS.app}/dashboard`,

@@ -5,12 +5,13 @@ import { Logo } from "@/components/brand/Logo";
 import { useSearchParams } from "next/navigation";
 import { StatusScreen } from "@/components/StatusScreen";
 import { useSession } from "@/lib/auth/useSession";
+import { usePortals } from "@/lib/portalContext";
 import { usePortalRouter } from "@/lib/portalRouter";
 import { PORTAL_TO_MODE, type Portal } from "@/lib/portals";
 import { AccountsLoginScreen } from "@/features/auth/AccountsLogin";
 import { AdminLoginScreen } from "@/features/auth/AdminLogin";
 import { LoginForm } from "@/features/auth/LoginForm";
-import { continueFromAccounts } from "@/features/auth/accountsSignIn";
+import { continueFromAccounts, signInToAccountsToo } from "@/features/auth/accountsSignIn";
 import { PartnerLoginScreen } from "@/features/auth/PartnerLogin";
 import { UserLoginScreen } from "@/features/auth/UserLogin";
 import { destinationAfterSignIn, parseMode, type SignInMode } from "@/features/auth/signInMode";
@@ -213,6 +214,14 @@ function ScreenForMode({ portal, accountsHost }: { portal: HostPortal; accountsH
       </>
     );
   }
+  if (portal === "app" && !brandHostParam(searchParams.get("brand"))) {
+    return (
+      <>
+        <AlreadySignedInRedirect portal={portal} />
+        <CustomerPortalSignIn />
+      </>
+    );
+  }
   const plain = Boolean(searchParams.get("resume")) || Boolean(brandHostParam(searchParams.get("brand"))) || portal === "auth";
   if (!plain) {
     return (
@@ -223,6 +232,27 @@ function ScreenForMode({ portal, accountsHost }: { portal: HostPortal; accountsH
     );
   }
   return <StandardSignIn portal={portal} />;
+}
+
+/**
+ * The customer portal's sign-in while WorkEasy360 Accounts hosts identity (owner,
+ * 30 Nov 2026): Accounts' own page ("Account Login"), served on the customer
+ * portal's own address - never a redirect to Accounts. After the password the
+ * sign-in is handed on to Accounts (a single-use pass), which sends the browser
+ * straight back here, so the first product opened needs no second password.
+ * Accounts off: the customer portal's own sign-in (UserLogin.tsx), as before.
+ */
+function CustomerPortalSignIn() {
+  const origins = usePortals();
+  const searchParams = useSearchParams();
+  if (!origins?.accountsIdentity) return <UserLoginScreen />;
+  const destination = destinationAfterSignIn("user", searchParams.get("next"));
+  return (
+    <AccountsLoginScreen
+      accountsHost={new URL(origins.app).host}
+      onSignedIn={() => void signInToAccountsToo(origins.auth, destination)}
+    />
+  );
 }
 
 export function LoginScreen({ portal, accountsHost }: { portal?: Portal; accountsHost?: string } = {}) {

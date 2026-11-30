@@ -85,6 +85,13 @@ def issue(
 #: handing its sign-in to the customer portal. Such a code is redeemed only by
 #: :func:`redeem_pass`, never by :func:`redeem`, and the other way round.
 STORE_HANDOFF_VIA: Final = "store_pass"
+#: The second kind of pass: the customer portal's own sign-in handing itself to
+#: WorkEasy360 Accounts (2026-11-30), so the products a person opens next - which
+#: sign in on Accounts - need no second password. Redeemed only by
+#: :func:`redeem_pass` with this ``via``, on Accounts' host.
+ACCOUNTS_HANDOFF_VIA: Final = "accounts_pass"
+#: Every pass kind: none is ever a hand-off code (:func:`redeem`).
+PASS_VIAS: Final = frozenset({STORE_HANDOFF_VIA, ACCOUNTS_HANDOFF_VIA})
 
 
 def new_state() -> str:
@@ -125,7 +132,7 @@ def redeem(*, code: object, state: object, host: str) -> Redemption | None:
 
     if host_of(row.target_origin) != (host or "").strip().lower():
         return None
-    if (row.auth_state or {}).get("via") == STORE_HANDOFF_VIA:
+    if (row.auth_state or {}).get("via") in PASS_VIAS:
         return None
     if not isinstance(state, str) or not constant_time_compare(
         row.state_hash, _digest(state)
@@ -134,13 +141,18 @@ def redeem(*, code: object, state: object, host: str) -> Redemption | None:
     return _live_redemption(row, now)
 
 
-def redeem_pass(*, code: object, host: str) -> Redemption | None:
-    """Spend an account pass (ADR-065) on this request, or ``None``.
+def redeem_pass(
+    *, code: object, host: str, via: str = STORE_HANDOFF_VIA
+) -> Redemption | None:
+    """Spend a pass of kind ``via`` on this request, or ``None``: the Store's
+    account pass (ADR-065, the default) or the customer portal's pass to
+    WorkEasy360 Accounts (:data:`ACCOUNTS_HANDOFF_VIA`).
 
     Like :func:`redeem`, but bound by the request's ``Origin`` (checked by the
-    caller: only the Store's configured origin may present one) instead of a
-    portal cookie - the pass is posted from one host to another in a form body.
-    Claimed first, so a pass is burnt by its first presentation."""
+    caller: only the issuing host's configured origin may present one) instead
+    of a portal cookie - the pass is posted from one host to another in a form
+    body. Claimed first, so a pass is burnt by its first presentation; a pass
+    of the other kind is burnt and refused."""
     if not isinstance(code, str) or not _CODE_RE.match(code):
         return None
     now = timezone.now()
@@ -156,7 +168,7 @@ def redeem_pass(*, code: object, host: str) -> Redemption | None:
         return None
     if host_of(row.target_origin) != (host or "").strip().lower():
         return None
-    if (row.auth_state or {}).get("via") != STORE_HANDOFF_VIA:
+    if via not in PASS_VIAS or (row.auth_state or {}).get("via") != via:
         return None
     return _live_redemption(row, now)
 

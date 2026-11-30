@@ -85,6 +85,14 @@ urlpatterns = [
         auth_views.account_pass_enter_view,
         name="auth-account-pass-enter",
     ),
+    # 2026-11-30: the customer portal's sign-in handed to WorkEasy360 Accounts -
+    # a pass from the customer portal's host, spent on Accounts'.
+    path("auth/accounts-pass", auth_views.accounts_pass_view, name="auth-accounts-pass"),
+    path(
+        "auth/accounts-pass/enter",
+        auth_views.accounts_pass_enter_view,
+        name="auth-accounts-pass-enter",
+    ),
     path(
         "auth/handoff/redeem",
         auth_views.handoff_redeem_view,

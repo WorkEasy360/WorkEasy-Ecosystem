@@ -8,7 +8,6 @@ import {
   portalSignInPath,
   readPortalOrigins,
   servesPage,
-  signInUrl,
   stateCookieName,
   storeSignInUrl,
   storeSignsInThroughAccounts,
@@ -138,12 +137,11 @@ export function routePortalRequest(args: {
 }): PortalRouting | null {
   const { origins, pathname, search, hasSession } = args;
   const identity = Boolean(origins.accountsIdentity);
-  // ADR-071: the customer portal signs in through WorkEasy360 Accounts - the
-  // ADR-043 hand-off, bound to this host by a state cookie set with the redirect.
-  const throughAccounts = (next: string | null): PortalRouting => {
-    const state = args.newState ? args.newState() : "";
-    return { kind: "redirect", location: signInUrl(origins, "app", next, state), bind: state };
-  };
+  // The customer portal signs in on its own host, whatever hosts identity
+  // (owner, 30 Nov 2026: app.workeasy360.com never moves to Accounts' address).
+  // While WorkEasy360 Accounts does, the page hands the new sign-in to Accounts
+  // right after the password (a single-use pass, `auth/accounts-pass`), so the
+  // products opened next - which sign in there - need no second password.
   const portal = portalForHost(args.host, origins);
   if (portal === null) return null;
   const params = new URLSearchParams(search);
@@ -170,9 +168,9 @@ export function routePortalRequest(args: {
     }
     if (identity) {
       // ADR-071: WorkEasy360 Accounts signs in for itself (no mode) and for the
-      // customer portal (`mode=user`, with the customer portal's binding value).
+      // customer portal (`mode=user`, with the customer portal's binding value) -
+      // when a link still sends someone there.
       if (portal === "auth" && (mode === null || mode === "user")) return { kind: "serve" };
-      if (portal === "app" && (mode === null || mode === "user")) return throughAccounts(params.get("next"));
     }
     const target: Portal = mode ? MODE_TO_PORTAL[mode] : portal === "auth" ? "app" : portal;
     if (target === portal) return { kind: "serve" };
@@ -195,11 +193,10 @@ export function routePortalRequest(args: {
         : { kind: "redirect", location: `${origins.app}/login` };
     }
     // The customer portal has no front page of its own (owner, 30 Nov 2026):
-    // a signed-out visit opens the sign-in straight away - WorkEasy360
-    // Accounts while it hosts identity (ADR-071) - and a signed-in one opens
-    // the dashboard.
+    // its root *is* its sign-in for a signed-out visit (app/page.tsx renders it,
+    // on this host), and opens the dashboard for a signed-in one.
     if (hasSession) return { kind: "redirect", location: `${origins.app}${PORTAL_ROOT.app}` };
-    return identity ? throughAccounts(null) : signIn("app", null);
+    return { kind: "serve" };
   }
   if (!servesPage(portal, pathname, origins)) {
     // Including the Store's old addresses on the customer portal (ADR-065):
@@ -218,7 +215,6 @@ export function routePortalRequest(args: {
       }
       return { kind: "redirect", location: `${origins.app}/login` };
     }
-    if (identity && portal === "app") return throughAccounts(`${pathname}${search}`);
     return signIn(portal, `${pathname}${search}`);
   }
   return { kind: "serve" };
@@ -409,11 +405,15 @@ export function proxy(request: NextRequest): NextResponse {
 
 /** The other origins a page on `host` may submit a form to: the partner
  * portal, from the Super Admin host only (Login as Guest, ADR-062); the
- * customer portal, from the Store's own host only ("My Account", ADR-065). */
+ * customer portal, from the Store's own host only ("My Account", ADR-065);
+ * WorkEasy360 Accounts, from the customer portal while Accounts hosts identity
+ * (its sign-in handed on there, 30 Nov 2026). */
 export function formTargetsFor(host: string, origins: PortalOrigins): string[] {
   const portal = portalForHost(host, origins);
   if (portal === "admin") return [origins.partner];
   if (portal === "store") return [origins.app];
+  // The customer portal's pass to WorkEasy360 Accounts, right after signing in.
+  if (portal === "app" && origins.accountsIdentity) return [origins.auth];
   return [];
 }
 

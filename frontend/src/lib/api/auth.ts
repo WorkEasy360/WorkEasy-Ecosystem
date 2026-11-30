@@ -75,6 +75,16 @@ export function issueHandoff(mode: string, next: string | null, state: string): 
   });
 }
 
+/** On the customer portal, right after signing in: a single-use pass that
+ * hands the same sign-in to WorkEasy360 Accounts (posted there in a form body,
+ * never a URL), which comes back to `next` here. */
+export function issueAccountsPass(next: string): Promise<{ action: string; code: string }> {
+  return apiFetch("/api/v1/auth/accounts-pass", {
+    method: "POST",
+    body: JSON.stringify({ next }),
+  });
+}
+
 /** On a portal host: spend the one-time code for this host's own session. */
 export function redeemHandoff(code: string): Promise<{ next: string }> {
   return apiFetch("/api/v1/auth/handoff/redeem", {

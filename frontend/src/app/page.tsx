@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { LoginScreen } from "@/features/auth/LoginScreen";
 import { LandingPage } from "@/features/site/SitePages";
 import { SiteShell } from "@/features/site/SiteShell";
 import { StoreHomeScreen } from "@/features/store/StoreHome";
@@ -13,6 +14,13 @@ async function onStoreHost(): Promise<boolean> {
   return portalForHost((await headers()).get("host") ?? "", origins) === "store";
 }
 
+/** Whether this request is on the customer portal's host (multi-portal mode). */
+async function onCustomerPortal(): Promise<boolean> {
+  const origins = readPortalOrigins(process.env);
+  if (!origins) return false;
+  return portalForHost((await headers()).get("host") ?? "", origins) === "app";
+}
+
 export async function generateMetadata() {
   if (!(await onStoreHost())) return {};
   return storeMetadata({
@@ -23,10 +31,11 @@ export async function generateMetadata() {
 }
 
 /**
- * `/` - the public front page, served only where no portal claims the root:
- * single-host mode (no portal origins). On the customer portal the proxy
- * sends `/` to the sign-in, or to the dashboard when signed in (owner,
- * 30 Nov 2026), so https://app.workeasy360.com/ never shows it.
+ * `/` - on the customer portal (https://app.workeasy360.com/) its sign-in, on
+ * its own address: the owner, 30 Nov 2026 - no front page there, and no
+ * redirect to WorkEasy360 Accounts. A signed-in visit never gets here (the
+ * proxy opens the dashboard). The public front page is served only in
+ * single-host mode.
  *
  * ADR-065: on the Digital Store's own host the root *is* the marketplace
  * (https://store.workeasy360.com/), served here rather than rewritten, so the
@@ -40,6 +49,7 @@ export default async function HomePage() {
       </StoreShell>
     );
   }
+  if (await onCustomerPortal()) return <LoginScreen portal="app" />;
   return (
     <SiteShell>
       <LandingPage />

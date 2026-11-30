@@ -173,7 +173,14 @@ function reauthenticating(params: URLSearchParams): boolean {
   return Boolean(params.get("resume")) && params.get("reauth") === "1";
 }
 
-export function AccountsLoginScreen({ accountsHost }: { accountsHost?: string }) {
+/**
+ * `onSignedIn`: what a sign-in on *another* host does instead of Accounts' own
+ * hand-off - the customer portal, which shows this same page on its own address
+ * (owner, 30 Nov 2026) and then hands the sign-in on to Accounts
+ * (`signInToAccountsToo`). `accountsHost` is the address shown at the foot of the
+ * card: the host the page is on.
+ */
+export function AccountsLoginScreen({ accountsHost, onSignedIn }: { accountsHost?: string; onSignedIn?: () => void }) {
   const searchParams = useSearchParams();
   const resume = searchParams.get("resume");
   const reauth = reauthenticating(searchParams);
@@ -197,6 +204,10 @@ export function AccountsLoginScreen({ accountsHost }: { accountsHost?: string })
       // just set, and runs the account chooser and the access checks next.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = `/api/v1/integrations/oauth/resume?resume=${encodeURIComponent(resume)}`;
+      return;
+    }
+    if (onSignedIn) {
+      onSignedIn();
       return;
     }
     // ADR-071: hand the sign-in to the portal that asked, or open the account.

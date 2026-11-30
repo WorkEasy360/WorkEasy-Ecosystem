@@ -100,6 +100,10 @@ SURFACE_RULES: Final[tuple[tuple[str, bool, frozenset[str]], ...]] = (
     # ADR-065: the Store's "My Account" - issued on the Store, spent on User Admin.
     ("/api/v1/auth/account-pass/enter", True, frozenset({portals.APP})),
     ("/api/v1/auth/account-pass", True, frozenset({portals.STORE})),
+    # 2026-11-30: the customer portal's sign-in handed to WorkEasy360 Accounts -
+    # issued on the customer portal, spent on Accounts.
+    ("/api/v1/auth/accounts-pass/enter", True, frozenset({portals.AUTH})),
+    ("/api/v1/auth/accounts-pass", True, frozenset({portals.APP})),
     ("/api/v1/auth/handoff", True, frozenset({portals.AUTH})),
     # The OIDC authorization endpoint needs the central sign-in session.
     ("/api/v1/integrations/oauth/authorize", True, frozenset({portals.AUTH})),
@@ -173,6 +177,23 @@ def _account_pass_from_store(
         and path == STORE_ACCOUNT_ENTER_PATH
         and portal == portals.APP
         and portals.parse_origin(origin) == portals.parse_origin(store)
+    )
+
+
+#: 2026-11-30: the third - the customer portal's form post of its pass to
+#: WorkEasy360 Accounts, right after signing in there. Exactly this path, exactly
+#: that pair of origins; the view checks the Origin again and spends the pass
+#: (``accounts_pass_enter_view``).
+ACCOUNTS_ENTER_PATH: Final = "/api/v1/auth/accounts-pass/enter"
+
+
+def _accounts_pass_from_app(
+    path: str, portal: str | None, origin: str, origins: dict[str, str]
+) -> bool:
+    return (
+        path == ACCOUNTS_ENTER_PATH
+        and portal == portals.AUTH
+        and portals.parse_origin(origin) == portals.parse_origin(origins[portals.APP])
     )
 
 
@@ -295,6 +316,7 @@ class PortalSurfaceMiddleware:
                 and portals.parse_origin(origin) != portals.parse_origin(origins[portal])
                 and not _guest_entry_from_admin(request.path, portal, origin, origins)
                 and not _account_pass_from_store(request.path, portal, origin, origins)
+                and not _accounts_pass_from_app(request.path, portal, origin, origins)
             ):
                 return JsonResponse(
                     {"code": "csrf_failed", "detail": "Refused: another origin."},

@@ -1,4 +1,4 @@
-import { issueHandoff } from "@/lib/api/auth";
+import { issueAccountsPass, issueHandoff } from "@/lib/api/auth";
 import { isState } from "@/lib/portals";
 
 /**
@@ -43,4 +43,45 @@ export async function continueFromAccounts(params: URLSearchParams, go: (url: st
     }
   }
   go(accountsPage(params.get("next")));
+}
+
+/**
+ * The customer portal signs in on its own host (owner, 30 Nov 2026), and while
+ * WorkEasy360 Accounts hosts identity it hands that sign-in on to Accounts at
+ * once, so the products opened next - which sign in there - need no second
+ * password: a single-use pass, posted to Accounts in a form body (a top-level
+ * navigation, never a URL), and Accounts sends the browser straight back to
+ * `destination` here. The address bar never stays on Accounts.
+ *
+ * Without a pass (Accounts does not host identity, or it was refused) the
+ * person simply goes on to `destination`, signed in here.
+ */
+export async function signInToAccountsToo(
+  authOrigin: string,
+  destination: string,
+  go: (url: string) => void = (u) => window.location.assign(u),
+  submit: (action: string, code: string) => void = postPass,
+): Promise<void> {
+  try {
+    const pass = await issueAccountsPass(destination);
+    // Only ever to WorkEasy360 Accounts' own address, whatever an answer says.
+    if (new URL(pass.action).origin !== new URL(authOrigin).origin) throw new Error("unexpected pass target");
+    submit(pass.action, pass.code);
+  } catch {
+    go(destination);
+  }
+}
+
+function postPass(action: string, code: string): void {
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = action;
+  form.style.display = "none";
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "code";
+  input.value = code;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
 }

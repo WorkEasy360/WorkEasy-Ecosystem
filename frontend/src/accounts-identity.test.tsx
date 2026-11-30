@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { routePortalRequest } from "./proxy";
+import { contentSecurityPolicy, formTargetsFor, routePortalRequest } from "./proxy";
 import { pageOwner, readPortalOrigins, servesPage, type PortalOrigins } from "@/lib/portals";
 import { accountsPage, continueFromAccounts, handsOffToApp } from "@/features/auth/accountsSignIn";
 import { AccountHome } from "@/features/account/AccountHome";
@@ -97,36 +97,37 @@ describe("on: identity lives on WorkEasy360 Accounts", () => {
     expect(route(ON, "accounts.workeasy360.com", "/account", true)).toEqual({ kind: "serve" });
   });
 
-  it("the customer portal signs in through Accounts, bound to its own host by a state cookie", () => {
-    const signedOut = route(ON, "app.workeasy360.com", "/o/acme/members");
-    expect(signedOut).toEqual({
-      kind: "redirect",
-      location: `https://accounts.workeasy360.com/login?mode=user&next=%2Fo%2Facme%2Fmembers&state=${STATE}`,
-      bind: STATE,
-    });
-    // Its root has no front page: it opens the Accounts sign-in straight away.
-    expect(route(ON, "app.workeasy360.com", "/")).toEqual({
-      kind: "redirect",
-      location: `https://accounts.workeasy360.com/login?mode=user&state=${STATE}`,
-      bind: STATE,
-    });
+  it("the customer portal signs in on its own address - never a redirect to Accounts (owner, 30 Nov 2026)", () => {
+    // Its root is its sign-in for a signed-out visit, and its dashboard otherwise.
+    expect(route(ON, "app.workeasy360.com", "/")).toEqual({ kind: "serve" });
     expect(route(ON, "app.workeasy360.com", "/", true)).toEqual({
       kind: "redirect",
       location: "https://app.workeasy360.com/dashboard",
     });
-    // Its old sign-in address starts the same flow, keeping a safe `next` only.
-    expect(route(ON, "app.workeasy360.com", "/login?next=%2Fbilling")).toEqual({
+    // Its sign-in page stays here, with or without `mode=user` and `next`.
+    for (const path of ["/login", "/login?mode=user", "/login?next=%2Fbilling", "/login?switched=1"]) {
+      expect(route(ON, "app.workeasy360.com", path), path).toEqual({ kind: "serve" });
+    }
+    // A signed-out visit to one of its pages signs in here and comes back.
+    expect(route(ON, "app.workeasy360.com", "/o/acme/members")).toEqual({
       kind: "redirect",
-      location: `https://accounts.workeasy360.com/login?mode=user&next=%2Fbilling&state=${STATE}`,
-      bind: STATE,
+      location: "https://app.workeasy360.com/login?next=%2Fo%2Facme%2Fmembers",
     });
-    expect(route(ON, "app.workeasy360.com", "/login?next=https%3A%2F%2Fevil.example")).toEqual({
-      kind: "redirect",
-      location: `https://accounts.workeasy360.com/login?mode=user&state=${STATE}`,
-      bind: STATE,
-    });
-    // ...and the hand-off lands on its own continue page, which needs no session.
+    // A hand-off from Accounts (someone who signed in there) still lands on its continue page.
     expect(route(ON, "app.workeasy360.com", "/auth/continue")).toEqual({ kind: "serve" });
+    // The Admin and Partner sign-ins it names still move to their own hosts.
+    expect(route(ON, "app.workeasy360.com", "/login?mode=admin")).toEqual({
+      kind: "redirect",
+      location: "https://admin.workeasy360.com/login",
+    });
+  });
+
+  it("the customer portal may post its sign-in's pass to Accounts, and nowhere else", () => {
+    expect(formTargetsFor("app.workeasy360.com", ON)).toEqual(["https://accounts.workeasy360.com"]);
+    expect(formTargetsFor("app.workeasy360.com", OFF)).toEqual([]);
+    expect(formTargetsFor("accounts.workeasy360.com", ON)).toEqual([]);
+    const csp = contentSecurityPolicy("N", false, formTargetsFor("app.workeasy360.com", ON));
+    expect(csp).toMatch(/form-action 'self' https:\/\/accounts\.workeasy360\.com( |;|$)/);
   });
 
   it("the customer portal's old identity pages move to the same address on Accounts", () => {
