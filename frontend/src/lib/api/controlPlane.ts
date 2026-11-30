@@ -315,6 +315,9 @@ export interface ProductChanges {
   badge_new?: boolean;
   // 2026-11-04 marketplace.
   best_seller?: boolean;
+  /** Store redesign (2026-11-30): the "Best for Teams" collection and the card accent ("" = automatic). */
+  best_for_teams?: boolean;
+  accent?: string;
   product_type?: ProductType;
   best_for?: string[];
   integrations?: string[];
@@ -605,6 +608,9 @@ export interface ConsoleProduct {
   popular: boolean;
   badge_new: boolean;
   best_seller?: boolean;
+  /** Store redesign (2026-11-30): the "Best for Teams" collection and the card accent ("" = automatic). */
+  best_for_teams?: boolean;
+  accent?: string;
   product_type?: ProductType;
   best_for?: string[];
   integrations?: string[];

@@ -25,6 +25,7 @@ vi.mock("next/navigation", () => ({
 
 const PLAN_PRO = "11111111-1111-1111-1111-111111111111";
 const TRIAL_ID = "66666666-6666-6666-6666-666666666666";
+const PLAN_FREE_ID = "22222222-2222-2222-2222-222222222222";
 
 const CRM = {
   code: "easy_crm",
@@ -146,7 +147,7 @@ afterEach(() => {
 });
 
 describe("a product card's access action", () => {
-  it("Start Free Trial: one click starts it, and then Sign in to the product opens it", async () => {
+  it("Try Free: one click starts it, and then Sign In opens the product", async () => {
     const calls = mockApi(
       routes({
         "GET /api/v1/orgs/acme/product-access": [ok({ products: { easy_crm: access("start_trial", { trial_plan_code: "crm_pro", trial_days: 7 }) } })],
@@ -155,14 +156,17 @@ describe("a product card's access action", () => {
       }),
     );
     const { container } = card();
-    fireEvent.click(await screen.findByRole("button", { name: "Start 7-day Free Trial: WorkEasy CRM" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try Free: WorkEasy CRM" }));
     const openButton = await screen.findByRole("button", { name: "Sign in to WorkEasy CRM" });
     const started = calls.find((c) => c.key === "POST /api/v1/orgs/acme/product-access/easy_crm/trial");
     expect(started?.body).toEqual({ plan_code: "crm_pro" });
     expect(started?.headers["idempotency-key"]).toBeTruthy();
     // No checkout, no seat screen, no organization step.
     expect(calls.some((c) => c.key.includes("/orders") || c.key.includes("/seats") || c.key.includes("/workspace"))).toBe(false);
-    expect(screen.getByRole("link", { name: "Upgrade Plan: WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm#plans");
+    // The card keeps to two buttons: the trial's upgrade is on the product page.
+    expect(openButton).toHaveTextContent("Sign In");
+    expect(screen.queryByRole("link", { name: "Upgrade Plan: WorkEasy CRM" })).toBeNull();
+    expect(screen.getByRole("link", { name: "View details: WorkEasy CRM" })).toBeInTheDocument();
     await expectNoViolations(container);
 
     const assign = vi.fn();
@@ -185,7 +189,7 @@ describe("a product card's access action", () => {
       ),
     );
     card();
-    fireEvent.click(await screen.findByRole("button", { name: "Start 7-day Free Trial: WorkEasy CRM" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try Free: WorkEasy CRM" }));
     expect(await screen.findByRole("button", { name: "Sign in to WorkEasy CRM" })).toBeInTheDocument();
     const order = calls.map((c) => c.key).filter((k) => k.startsWith("POST"));
     expect(order).toEqual(["POST /api/v1/organizations/workspace", "POST /api/v1/orgs/new-ws/product-access/easy_crm/trial"]);
@@ -208,7 +212,7 @@ describe("a product card's access action", () => {
   it("Setting Up is shown disabled while provisioning is still running", async () => {
     mockApi(routes({ "GET /api/v1/orgs/acme/product-access": [ok({ products: { easy_crm: access("setting_up", { holding: "trial" }) } })] }));
     card();
-    const button = await screen.findByRole("button", { name: "Setting Up Your Product…" });
+    const button = await screen.findByRole("button", { name: "Setting Up…" });
     expect(button).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Sign in to/ })).toBeNull();
   });
@@ -218,6 +222,56 @@ describe("a product card's access action", () => {
     card();
     expect(await screen.findByRole("link", { name: "Upgrade Plan: WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm#plans");
     expect(screen.queryByRole("button", { name: /Free Trial/ })).toBeNull();
+  });
+
+  it("a free plan without a trial is Start Free - the plan's own checkout, by identifiers only", async () => {
+    mockApi(
+      routes({
+        "GET /api/v1/orgs/acme/product-access": [
+          ok({ products: { easy_crm: access("start_free", { plan_code: "crm_free", plan_version_id: PLAN_FREE_ID, interval: "monthly" }) } }),
+        ],
+      }),
+    );
+    card();
+    const link = await screen.findByRole("link", { name: "Start Free: WorkEasy CRM" });
+    expect(link).toHaveAttribute("href", `/store/checkout?plan=${PLAN_FREE_ID}&interval=monthly`);
+    expect(screen.queryByRole("button", { name: /Try Free/ })).toBeNull();
+  });
+
+  it("an ended paid plan is Renew Plan, back to that plan's checkout", async () => {
+    mockApi(
+      routes({
+        "GET /api/v1/orgs/acme/product-access": [
+          ok({
+            products: {
+              easy_crm: access("renew", {
+                reason: "expired",
+                plan_code: "crm_pro",
+                plan_version_id: PLAN_PRO,
+                interval: "annual",
+                ended_at: "2026-11-20T10:00:00Z",
+                lapsed_plan_name: "Advanced",
+              }),
+            },
+          }),
+        ],
+      }),
+    );
+    card();
+    expect(await screen.findByRole("link", { name: "Renew Plan: WorkEasy CRM" })).toHaveAttribute("href", `/store/checkout?plan=${PLAN_PRO}&interval=annual`);
+    expect(screen.queryByRole("button", { name: /Try Free|Sign in to/ })).toBeNull();
+  });
+
+  it("a renewal whose plan is no longer sold goes to the product's plans", async () => {
+    mockApi(routes({ "GET /api/v1/orgs/acme/product-access": [ok({ products: { easy_crm: access("renew", { reason: "expired" }) } })] }));
+    card();
+    expect(await screen.findByRole("link", { name: "Renew Plan: WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm#plans");
+  });
+
+  it("paid plans only is Buy Now", async () => {
+    mockApi(routes({ "GET /api/v1/orgs/acme/product-access": [ok({ products: { easy_crm: access("buy") } })] }));
+    card();
+    expect(await screen.findByRole("link", { name: "Buy Now: WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm#plans");
   });
 
   it("a member who may not start trials is told who can", async () => {
@@ -235,7 +289,7 @@ describe("a product card's access action", () => {
       }),
     );
     card();
-    fireEvent.click(await screen.findByRole("button", { name: "Start 7-day Free Trial: WorkEasy CRM" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try Free: WorkEasy CRM" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already used its free trial");
   });
 });

@@ -115,6 +115,11 @@ export interface PublicStoreCard extends PublicProduct {
   product_type?: "saas" | "ai_tool" | "business_suite";
   best_for?: string[];
   integrations?: string[];
+  /** Store redesign (2026-11-30): the card's accent chosen in Super Admin
+   * (`green`, `blue`, `purple`, `orange`, `sky`, `pink`, `teal`; "" = automatic). */
+  accent?: string;
+  /** The product's key features (searched on the Store's home). */
+  highlights?: string[];
   plan_types: string[];
   trial_days: number | null;
   logo_url: string | null;

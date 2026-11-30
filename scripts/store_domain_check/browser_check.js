@@ -142,14 +142,16 @@ async function audit(page, name, url) {
     // ------------------------------------------------------------ the marketplace at /
     const home = await go(page, `${STORE}/`);
     check("store.workeasy360.com/ serves the marketplace (no redirect)", home.status() === 200 && page.url() === `${STORE}/`, page.url());
-    await waitText(page, "Popular Products");
+    // ADR-079: the redesigned home (compact hero, then the products).
+    await waitText(page, "All Your Business Apps");
+    await page.waitForSelector('#products a[aria-label^="View details: "]', { timeout: 30000 });
     const menus = await page.$$eval('nav[aria-label="Store"] > div > button', (els) => els.map((e) => e.textContent.trim()));
     check("the header's four menus: Products, Recharge, Partners, Help", JSON.stringify(menus) === JSON.stringify(["Products", "Recharge", "Partners", "Help"]), menus.join(","));
     const header = await page.$eval("header", (el) => el.innerText);
     check("signed out: Sign In and Get Started, no cart", /Sign In/.test(header) && /Get Started/.test(header) && !/cart/i.test(header), header.replace(/\s+/g, " "));
     const t = await bodyText(page);
     check("the shelf: WorkEasy Books for sale at its server price", /WorkEasy Books/.test(t) && /24,000/.test(t), "");
-    const soonBuy = await page.$('a[aria-label="Buy now: Easy Project"]');
+    const soonBuy = await page.$('a[aria-label="Buy Now: Easy Project"], a[aria-label="Start Free: Easy Project"], a[aria-label="Try Free: Easy Project"]');
     check("Coming Soon has no purchase action", soonBuy === null && /Coming Soon/.test(t));
     const canonical = await page.$eval('link[rel="canonical"]', (el) => el.href).catch(() => "");
     // This local run is plain http; production's origin is https (the same rule).

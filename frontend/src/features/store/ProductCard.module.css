@@ -1,0 +1,262 @@
+/* The compact Store card (Store redesign, 2026-11-30): ~220-250px tall, equal
+ * heights in a row, the price and the two buttons pinned to the bottom. The
+ * accent is a soft tint behind the icon and a 3px top edge - the product's own
+ * colour, with the WorkEasy360 green kept for every action. */
+
+.card {
+  --accent: #008c45;
+  --accent-soft: #e6f4ec;
+  --accent-ink: #006b35;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 16px 16px 14px;
+  background: var(--store-surface);
+  border: 1px solid var(--store-line);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--store-radius);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.card:hover,
+.card:focus-within {
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.08);
+}
+
+.green {
+  --accent: #008c45;
+  --accent-soft: #e6f4ec;
+  --accent-ink: #006b35;
+}
+.blue {
+  --accent: #2563eb;
+  --accent-soft: #e8f0fe;
+  --accent-ink: #1d4ed8;
+}
+.purple {
+  --accent: #7c3aed;
+  --accent-soft: #f1eafe;
+  --accent-ink: #6d28d9;
+}
+.orange {
+  --accent: #ea580c;
+  --accent-soft: #fff1e6;
+  --accent-ink: #c2410c;
+}
+.sky {
+  --accent: #0284c7;
+  --accent-soft: #e6f5fd;
+  --accent-ink: #0369a1;
+}
+.pink {
+  --accent: #db2777;
+  --accent-soft: #fdecf4;
+  --accent-ink: #be185d;
+}
+.teal {
+  --accent: #0d9488;
+  --accent-soft: #e3f6f4;
+  --accent-ink: #0f766e;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  overflow: hidden;
+}
+
+.icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+  background: #fff;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--store-ink);
+  /* A long name wraps to a second line rather than being cut off beside a
+   * badge; never a third. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.titleLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The whole card is the product's link target for a pointer, while the buttons
+ * stay their own (they sit above this layer). */
+.titleLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.titleLink:focus-visible {
+  outline: none;
+}
+
+.card:has(.titleLink:focus-visible) {
+  outline: 3px solid var(--store-brand);
+  outline-offset: 2px;
+}
+
+.badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--store-brand-soft);
+  color: #00552b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badgeSoon {
+  background: #fff4d6;
+  color: #7a4b00;
+}
+
+.summary {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: calc(0.88rem * 1.45 * 2);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tags li {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60%;
+}
+
+.price {
+  margin: auto 0 0;
+  padding-top: 4px;
+  color: var(--store-ink);
+  font-size: 0.86rem;
+  line-height: 1.3;
+}
+
+.price strong {
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+
+.per {
+  color: var(--store-ink);
+  font-weight: 600;
+}
+
+.priceNote {
+  color: var(--store-muted);
+  font-size: 0.8rem;
+}
+
+.actions {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.primary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.actions :is(a, button, span[aria-disabled]) {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  justify-content: center;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+/* A short sentence under the primary button (Ask your owner, a failed start):
+ * kept to two lines so one card never towers over its row. */
+.primary p {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--store-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.details {
+  background: var(--store-surface);
+}
+
+.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

@@ -234,6 +234,8 @@ COLLECTIONS: dict[str, str] = {
     "best_seller": "Best Seller",
     "featured": "Featured",
     "popular": "Popular",
+    # The Store redesign (2026-11-30): Super Admin's "Best for Teams" flag.
+    "teams": "Best for Teams",
     "new": "New",
 }
 
@@ -243,6 +245,8 @@ def badges_of(row: dict[str, Any] | None, now: datetime) -> list[str]:
     if row is None:
         return []
     badges = [key for key in ("best_seller", "featured", "popular") if row.get(key)]
+    if row.get("best_for_teams"):
+        badges.append("teams")
     activated = row.get("activated_at")
     recent = bool(activated) and now - datetime.fromisoformat(str(activated)) <= NEW_FOR
     if row.get("badge_new") or recent:
@@ -260,6 +264,8 @@ def merchandising_of(row: dict[str, Any] | None, now: datetime) -> dict[str, Any
         "product_type": (row or {}).get("product_type") or "saas",
         "best_for": list((row or {}).get("best_for", [])),
         "integrations": list((row or {}).get("integrations", [])),
+        # The Store redesign (2026-11-30): the card's accent ("" = automatic).
+        "accent": (row or {}).get("accent") or "",
         # ADR-058: the refund promise the product page shows, if any.
         "refund_days": (row or {}).get("refund_days") or None,
     }
@@ -492,6 +498,8 @@ def browse(
                 c["category"],
                 c.get("subcategory", ""),
                 " ".join(c.get("tags", [])),
+                # The Store redesign (2026-11-30): its key features too.
+                " ".join(c.get("highlights", [])),
             )
         ),
         "collection": lambda c: query.collection == "all"

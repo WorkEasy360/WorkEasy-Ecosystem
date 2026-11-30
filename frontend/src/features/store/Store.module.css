@@ -1,20 +1,29 @@
 /* The Digital Store's frame and shared pieces (ADR-065, the owner's two reference
- * images). Colours are the platform's tokens (globals.css): the deep teal hero
- * band, the console green for actions (white text, AA), the mint surfaces. */
+ * images; restyled by the 2026-11-30 Store redesign). Colours are the Store's
+ * own tokens below: the dark green band, the action green (white text, AA),
+ * the mint surfaces. */
 
 .shell {
-  --store-ink: var(--w360-text);
-  --store-muted: var(--w360-text-muted);
-  --store-line: var(--w360-border);
-  --store-surface: var(--w360-surface);
-  --store-canvas: var(--w360-shell-canvas);
-  --store-green: var(--w360-admin-action);
-  --store-green-hover: var(--w360-admin-action-hover);
-  --store-green-text: var(--w360-admin-action-text);
-  --store-green-soft: var(--w360-admin-accent-soft);
-  --store-teal: var(--w360-hero-start);
-  --store-teal-mid: var(--w360-hero-mid);
-  --store-teal-end: var(--w360-hero-end);
+  /* The Store redesign (2026-11-30, the owner's brief): WorkEasy360 green on a
+   * near-white canvas. #008C45 is the brand green for fills, rules and icons;
+   * white text on it is 4.3:1 (below WCAG AA for small text), so buttons and
+   * links use the next shade down, #007A3D (5.4:1). */
+  --store-brand: #008c45;
+  --store-brand-dark: #003b32;
+  --store-brand-accent: #00c853;
+  --store-brand-soft: #e6f4ec;
+  --store-ink: #101828;
+  --store-muted: #475467;
+  --store-line: #e5e7eb;
+  --store-surface: #ffffff;
+  --store-canvas: #f7f9f8;
+  --store-green: #007a3d;
+  --store-green-hover: #00662f;
+  --store-green-text: #ffffff;
+  --store-green-soft: #e6f4ec;
+  --store-teal: #003b32;
+  --store-teal-mid: #004a3c;
+  --store-teal-end: #00553f;
   --store-radius: 14px;
   --store-width: 1240px;
   min-height: 100vh;
@@ -478,8 +487,8 @@
 /* --- footer -------------------------------------------------------------------- */
 
 .footer {
-  margin-top: 56px;
-  background: linear-gradient(135deg, var(--store-teal) 0%, var(--store-teal-mid) 100%);
+  margin-top: 40px;
+  background: var(--store-brand-dark);
   color: var(--w360-hero-text);
 }
 

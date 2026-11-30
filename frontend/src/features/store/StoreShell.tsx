@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
@@ -28,18 +28,39 @@ import styles from "./Store.module.css";
 
 /** The Store's public catalog for the menus and the footer - loaded once per page. */
 export function useStoreCatalog(): PublicStorePage | null {
+  return useLoadedCatalog().page;
+}
+
+interface LoadedCatalog {
+  page: PublicStorePage | null;
+  /** The last load failed (the page shows an error with Retry). */
+  failed: boolean;
+  retry: () => void;
+}
+
+function useLoadedCatalog(): LoadedCatalog {
   const [page, setPage] = useState<PublicStorePage | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     publicApi.store({}).then(
-      (p) => live && setPage(p),
-      () => undefined,
+      (p) => {
+        if (!live) return;
+        setPage(p);
+        setFailed(false);
+      },
+      () => live && setFailed(true),
     );
     return () => {
       live = false;
     };
+  }, [attempt]);
+  const retry = useCallback(() => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
   }, []);
-  return page;
+  return useMemo(() => ({ page, failed, retry }), [page, failed, retry]);
 }
 
 export function useSite(): SiteSettings | null {
@@ -614,18 +635,25 @@ export function StoreShell({ children }: { children: ReactNode }) {
   );
 }
 
-const CatalogContext = createContext<PublicStorePage | null>(null);
+const CatalogContext = createContext<LoadedCatalog | null>(null);
 
 /** The public catalog the frame already loaded (menus, footer) - `null` while it
  * loads, or outside a Store frame. */
 export function useShellCatalog(): PublicStorePage | null {
-  return useContext(CatalogContext);
+  return useContext(CatalogContext)?.page ?? null;
+}
+
+/** The same, with whether its load failed and a way to try again (the Store
+ * home's error state). Outside a Store frame: nothing loaded, nothing failed. */
+export function useShellCatalogState(): LoadedCatalog {
+  return useContext(CatalogContext) ?? { page: null, failed: false, retry: () => undefined };
 }
 
 function ShellBody({ children }: { children: ReactNode }) {
-  const page = useStoreCatalog();
+  const loaded = useLoadedCatalog();
+  const page = loaded.page;
   return (
-    <CatalogContext.Provider value={page}>
+    <CatalogContext.Provider value={loaded}>
       <div className={styles.shell}>
         <StoreHeaderBar page={page} />
         <main id="w360-main" className={styles.main}>

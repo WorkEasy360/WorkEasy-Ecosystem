@@ -23,7 +23,11 @@ export type AccessAction =
   | "retry_setup"
   | "ask_owner"
   | "unavailable"
-  | "contact_sales";
+  | "contact_sales"
+  /** Store redesign (2026-11-30): a no-cost plan ("Start Free") and a paid
+   * product whose access ended ("Renew Plan") - both through the checkout. */
+  | "start_free"
+  | "renew";
 
 export interface ProductAccess {
   action: AccessAction;
@@ -40,6 +44,15 @@ export interface ProductAccess {
   trial_plan_code?: string;
   trial_days?: number | null;
   trial_outcome?: string | null;
+  /** `start_free` / `renew`: the plan to check out - identifiers only; the
+   * checkout prices and authorises the order again. Absent on `renew` when the
+   * plan held is no longer sold (the product's plans are shown instead). */
+  plan_code?: string;
+  plan_version_id?: string;
+  interval?: string;
+  /** `renew`: when access ended, and the plan it was on. */
+  ended_at?: string;
+  lapsed_plan_name?: string;
 }
 
 export interface ProductAccessMap {

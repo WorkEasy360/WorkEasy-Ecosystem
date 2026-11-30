@@ -20,6 +20,9 @@ from uuid import UUID
 from django.db.models import Prefetch, Q
 
 from workeasy360.commercial.catalog.domain import (
+    ACCENTS as ACCENTS,  # re-exported: the Store card's accent choices
+)
+from workeasy360.commercial.catalog.domain import (
     BEST_FOR as BEST_FOR,  # re-exported: the Store's "Best for" choices
 )
 from workeasy360.commercial.catalog.domain import (
@@ -423,6 +426,8 @@ def merchandising(product: Any) -> dict[str, Any]:
         "popular": product.popular,
         "badge_new": product.badge_new,
         "best_seller": product.best_seller,
+        "best_for_teams": product.best_for_teams,
+        "accent": product.accent,
         "product_type": product.product_type,
         "best_for": list(product.best_for or []),
         "integrations": list(product.integrations or []),

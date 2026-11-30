@@ -19,6 +19,7 @@ const FLAGS = [
   { key: "featured", label: "Featured", hint: "Shown in the store's Featured collection." },
   { key: "popular", label: "Popular", hint: "Shown in the Popular collection." },
   { key: "badge_new", label: "New", hint: "Marked New now (a product is also New for 30 days after launch)." },
+  { key: "best_for_teams", label: "Best for Teams", hint: "Shown in the Store's Best for Teams view." },
 ] as const;
 type FlagKey = (typeof FLAGS)[number]["key"];
 
@@ -43,6 +44,18 @@ export const BEST_FOR: { value: string; label: string }[] = [
   { value: "real_estate", label: "Real estate" },
 ];
 const MAX_INTEGRATION = 32;
+/** The Store card's accent (`catalog.domain.ACCENTS`, checked again on the
+ * server); empty lets the Store pick one from the product's category. */
+export const ACCENT_CHOICES: { value: string; label: string }[] = [
+  { value: "", label: "Automatic (from the category)" },
+  { value: "green", label: "Green" },
+  { value: "blue", label: "Blue" },
+  { value: "purple", label: "Purple" },
+  { value: "orange", label: "Orange" },
+  { value: "sky", label: "Sky blue" },
+  { value: "pink", label: "Pink" },
+  { value: "teal", label: "Teal" },
+];
 /** The longest refund promise (`catalog.domain.MAX_REFUND_DAYS`). */
 const MAX_REFUND_DAYS = 365;
 
@@ -68,6 +81,7 @@ const flagsOf = (p: ConsoleProduct): Record<FlagKey, boolean> => ({
   featured: !!p.featured,
   popular: !!p.popular,
   badge_new: !!p.badge_new,
+  best_for_teams: !!p.best_for_teams,
 });
 
 function ListField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (v: string) => void }) {
@@ -100,7 +114,9 @@ export function MerchandisingForm({ product: p, busy, reload }: { product: Conso
   const [integrations, setIntegrations] = useState((p.integrations ?? []).join(", "));
   // ADR-058: the refund promise the product page shows; empty = none.
   const [refundDays, setRefundDays] = useState(p.refund_days ? String(p.refund_days) : "");
+  const [accent, setAccent] = useState(p.accent ?? "");
   const typeId = useId();
+  const accentId = useId();
   const [flags, setFlags] = useState<Record<FlagKey, boolean>>(() => flagsOf(p));
 
   function prefill() {
@@ -112,6 +128,7 @@ export function MerchandisingForm({ product: p, busy, reload }: { product: Conso
     setIntegrations((p.integrations ?? []).join(", "));
     setRefundDays(p.refund_days ? String(p.refund_days) : "");
     setFlags(flagsOf(p));
+    setAccent(p.accent ?? "");
   }
 
   const tagList = tags
@@ -125,6 +142,7 @@ export function MerchandisingForm({ product: p, busy, reload }: { product: Conso
   const chosenBestFor = BEST_FOR.map((b) => b.value).filter((v) => bestFor.includes(v));
   const changes: ProductChanges = {};
   if (productType !== (p.product_type ?? "saas")) changes.product_type = productType;
+  if (accent !== (p.accent ?? "")) changes.accent = accent;
   if (!same(chosenBestFor, p.best_for ?? [])) changes.best_for = chosenBestFor;
   if (!same(integrationList, p.integrations ?? [])) changes.integrations = integrationList;
   if (subcategory.trim() !== (p.subcategory ?? "")) changes.subcategory = subcategory.trim();
@@ -159,6 +177,7 @@ export function MerchandisingForm({ product: p, busy, reload }: { product: Conso
     ["Subcategory", p.subcategory || "—"],
     ["Search tags", (p.tags ?? []).join(", ") || "—"],
     ["Product type", typeLabel ?? "—"],
+    ["Card accent", ACCENT_CHOICES.find((a) => a.value === (p.accent ?? ""))?.label ?? "—"],
     ["Integrations", (p.integrations ?? []).join(", ") || "—"],
     ["Refund policy", p.refund_days ? `${p.refund_days} days` : "No refund promise"],
     ["Best for", bestForLabels.join(", ") || "—"],
@@ -205,6 +224,19 @@ export function MerchandisingForm({ product: p, busy, reload }: { product: Conso
                 ))}
               </select>
               <p className="w360-hint">The Store&apos;s Product Type filter and the header&apos;s Business Suite and AI Tools menus.</p>
+            </div>
+            <div className={cp.field}>
+              <label className="w360-label" htmlFor={accentId}>
+                Card accent colour
+              </label>
+              <select id={accentId} className="w360-input" value={accent} onChange={(e) => setAccent(e.target.value)}>
+                {ACCENT_CHOICES.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+              <p className="w360-hint">The soft colour behind the product&apos;s icon and the top edge of its Store card.</p>
             </div>
             <TextField
               label="Integrations"

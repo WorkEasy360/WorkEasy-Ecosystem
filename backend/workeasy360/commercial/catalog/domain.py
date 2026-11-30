@@ -350,7 +350,40 @@ MERCHANDISING_LISTS: Final = (
 )
 #: The store's hand-set badges (``New`` is also shown for 30 days after launch;
 #: ``best_seller`` is the marketplace's "Best Seller", 2026-11-04).
-MERCHANDISING_FLAGS: Final = ("featured", "popular", "badge_new", "best_seller")
+MERCHANDISING_FLAGS: Final = (
+    "featured",
+    "popular",
+    "badge_new",
+    "best_seller",
+    # The Store redesign (2026-11-30): the "Best for Teams" collection.
+    "best_for_teams",
+)
+
+#: A product card's accent (Store redesign, 2026-11-30): a soft tint behind
+#: its icon and a thin top edge. Design defaults the Super Admin picks per
+#: product - never a product dependency. ``""`` lets the Store pick one from
+#: the product's code.
+ACCENTS: Final[dict[str, str]] = {
+    "green": "Green",
+    "blue": "Blue",
+    "purple": "Purple",
+    "orange": "Orange",
+    "sky": "Sky blue",
+    "pink": "Pink",
+    "teal": "Teal",
+}
+
+
+def validate_accent(raw: Any) -> str:
+    """One of ``ACCENTS``' keys, or ``""`` for automatic."""
+    value = "" if raw is None else raw
+    if not isinstance(value, str) or (value and value not in ACCENTS):
+        raise CatalogValidationError(
+            "accent is empty (automatic) or one of: " + ", ".join(ACCENTS) + ".",
+            field="accent",
+        )
+    return value
+
 
 #: The marketplace's "Product type" (2026-11-04): what kind of offering a
 #: product is. Presentation and filtering only - never an access decision.

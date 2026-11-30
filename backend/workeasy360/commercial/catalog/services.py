@@ -38,6 +38,7 @@ from workeasy360.commercial.catalog.domain import (
     assert_catalog_transition,
     assert_product_transition,
     slug_for_code,
+    validate_accent,
     validate_best_for,
     validate_bullets,
     validate_category,
@@ -267,6 +268,7 @@ EDITABLE_PRODUCT_FIELDS = (
     "best_for",
     "integrations",
     "refund_days",
+    "accent",
     *MERCHANDISING_LISTS,
     *MERCHANDISING_FLAGS,
     *LISTING_DETAIL_FIELDS,
@@ -351,6 +353,8 @@ def _clean_product_changes(changes: dict[str, Any]) -> dict[str, Any]:
         clean["integrations"] = validate_integrations(changes["integrations"])
     if "refund_days" in changes:
         clean["refund_days"] = validate_refund_days(changes["refund_days"])
+    if "accent" in changes:
+        clean["accent"] = validate_accent(changes["accent"])
     for key in MERCHANDISING_LISTS:
         if key in changes:
             clean[key] = validate_bullets(changes[key], field=key)

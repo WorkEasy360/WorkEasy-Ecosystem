@@ -647,6 +647,26 @@ describe("Product detail", () => {
     expect(await screen.findByText("Store merchandising saved.")).toBeInTheDocument();
   });
 
+  it("merchandising sets the Store card's accent colour and the Best for Teams view (Store redesign)", async () => {
+    query = "tab=listing";
+    const calls = mockApi({
+      [`GET ${ADMIN}/products/p1`]: [ok(managed())],
+      [`PATCH ${ADMIN}/catalog/products/p1`]: [ok({})],
+    });
+    renderAs(MANAGE, <ProductDetail productId="p1" />);
+    expect(await screen.findByText("Automatic (from the category)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit merchandising" }));
+    const form = screen.getByRole("dialog", { name: "Store merchandising" });
+    const accent = within(form).getByLabelText("Card accent colour");
+    expect(within(accent).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["", "green", "blue", "purple", "orange", "sky", "pink", "teal"]);
+    fireEvent.change(accent, { target: { value: "purple" } });
+    fireEvent.click(within(form).getByLabelText(/Best for Teams/));
+    fireEvent.click(within(form).getByRole("button", { name: "Save merchandising" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === `PATCH ${ADMIN}/catalog/products/p1`)?.body).toEqual({ accent: "purple", best_for_teams: true }),
+    );
+  });
+
   it("merchandising refuses an integration name the server would refuse", async () => {
     query = "tab=listing";
     const calls = mockApi({ [`GET ${ADMIN}/products/p1`]: [ok(managed())] });

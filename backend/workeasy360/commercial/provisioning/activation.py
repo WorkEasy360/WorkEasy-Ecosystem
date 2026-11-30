@@ -83,6 +83,12 @@ class Action(StrEnum):
     ASK_OWNER = "ask_owner"
     UNAVAILABLE = "unavailable"
     CONTACT_SALES = "contact_sales"
+    #: The Store redesign (2026-11-30): a free plan the organization can
+    #: check out at no cost ("Start Free"), and a paid product whose access
+    #: ended ("Renew Plan"). Both go through the ordinary checkout, which
+    #: prices and authorises the order again.
+    START_FREE = "start_free"
+    RENEW = "renew"
 
 
 # --- reading ----------------------------------------------------------------------------
@@ -97,6 +103,50 @@ def _buyable(product: dict[str, Any]) -> bool:
         and any(price.get("amount_minor") is not None for price in plan.get("prices", []))
         for plan in product.get("plans", [])
     )
+
+
+#: The billing periods a Store checkout link can carry (``checkoutLinks.ts``).
+_CHECKOUT_INTERVALS = ("monthly", "quarterly", "semi_annual", "annual")
+
+
+def _standard_prices(
+    product: dict[str, Any],
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    return [
+        (plan, price)
+        for plan in product.get("plans", [])
+        if plan.get("kind") == "standard" and plan.get("billing_type") != "free_trial"
+        for price in plan.get("prices", [])
+        if price.get("amount_minor") is not None
+        and price.get("interval") in _CHECKOUT_INTERVALS
+    ]
+
+
+def _checkout(plan: dict[str, Any], price: dict[str, Any]) -> dict[str, Any]:
+    """What a checkout link needs: identifiers only, never a price."""
+    return {
+        "plan_code": plan.get("plan_code"),
+        "plan_version_id": str(plan.get("plan_version_id")),
+        "interval": price.get("interval"),
+    }
+
+
+def _free_plan(product: dict[str, Any]) -> dict[str, Any] | None:
+    """The product's free plan on sale (a standard plan at no cost), if any."""
+    for plan, price in _standard_prices(product):
+        if price.get("amount_minor") == 0:
+            return _checkout(plan, price)
+    return None
+
+
+def _renewal(product: dict[str, Any], plan_code: str) -> dict[str, Any] | None:
+    """The plan the organization held, as it is on sale now (its yearly price
+    first, else its first period) - ``None`` when that plan is no longer sold."""
+    rows = [
+        (p, x) for p, x in _standard_prices(product) if p.get("plan_code") == plan_code
+    ]
+    rows.sort(key=lambda r: r[1].get("interval") != "annual")
+    return _checkout(*rows[0]) if rows else None
 
 
 def _trial_plan(product: dict[str, Any]) -> str | None:
@@ -169,9 +219,14 @@ def _held_result(
 
 
 def _open_result(
-    ctx: TenantContext, product: dict[str, Any], *, may_start: bool
+    ctx: TenantContext,
+    product: dict[str, Any],
+    *,
+    may_start: bool,
+    lapsed: Any = None,
 ) -> dict[str, Any]:
-    """The action for a product the organization does not hold."""
+    """The action for a product the organization does not hold. ``lapsed`` is
+    the paid plan it held until recently (``my_products.directory_state``)."""
     facts: dict[str, Any] = {
         "holding": None,
         "launch_state": None,
@@ -183,6 +238,14 @@ def _open_result(
         return _result(Action.UNAVAILABLE, "coming_soon", **facts)
     buyable = _buyable(product)
     state = product.get("trial_state")
+    if lapsed is not None and buyable:
+        # A paid subscription that ended (Store redesign, 2026-11-30): renew
+        # the plan it had - before any trial offer - where that plan is still
+        # sold (else the product's plans, to choose again).
+        facts["ended_at"] = lapsed.ended_at.isoformat()
+        facts["lapsed_plan_name"] = lapsed.plan_name
+        renewal = _renewal(product, lapsed.plan_code)
+        return _result(Action.RENEW, "expired", **facts, **(renewal or {}))
     if state == "available" and _trial_plan(product):
         decision = can_launch_product(ctx, product["code"])
         if decision.state is AppAccessState.PRODUCT_UNAVAILABLE:
@@ -202,6 +265,9 @@ def _open_result(
         if buyable:
             return _result(Action.UPGRADE, "trial_ended", **facts)
         return _result(Action.CONTACT_SALES, "trial_ended", **facts)
+    free = _free_plan(product)
+    if free is not None:
+        return _result(Action.START_FREE, **facts, **free)
     if buyable:
         return _result(Action.BUY, **facts)
     return _result(Action.CONTACT_SALES, **facts)
@@ -217,13 +283,21 @@ def product_access(ctx: TenantContext, listing: dict[str, Any]) -> dict[str, Any
     authz.require(ctx, VIEW)
     now = timezone.now()
     may_start = bool(authz.check(ctx, trials.MANAGE))
-    held = my_products.holdings(at=now)
+    held, lapsed = my_products.directory_state(at=now)
     out: dict[str, Any] = {}
     # One fresh memo for the whole page: it may follow a command in the same
     # request (the activation's own answer), whose writes an earlier memo
     # would not show.
     with entitlement_request_scope():
-        _fill(ctx, listing, held=held, may_start=may_start, now=now, out=out)
+        _fill(
+            ctx,
+            listing,
+            held=held,
+            lapsed=lapsed,
+            may_start=may_start,
+            now=now,
+            out=out,
+        )
     return {"products": out}
 
 
@@ -235,12 +309,15 @@ def _fill(
     may_start: bool,
     now: Any,
     out: dict[str, Any],
+    lapsed: dict[str, Any] | None = None,
 ) -> None:
     for product in listing["products"]:
         code = product["code"]
         holding = held.get(code)
         if holding is None:
-            out[code] = _open_result(ctx, product, may_start=may_start)
+            out[code] = _open_result(
+                ctx, product, may_start=may_start, lapsed=(lapsed or {}).get(code)
+            )
             continue
         out[code] = _held_result(
             ctx,

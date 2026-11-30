@@ -158,6 +158,10 @@ class Product(models.Model):
     product_type = models.CharField(max_length=16, default="saas", db_default="saas")
     best_for = models.JSONField(default=list, blank=True, db_default=[])
     integrations = models.JSONField(default=list, blank=True, db_default=[])
+    #: The Store redesign (2026-11-30): the "Best for Teams" collection and the
+    #: card's accent colour (``domain.ACCENTS``; ``""`` = automatic).
+    best_for_teams = models.BooleanField(default=False, db_default=False)
+    accent = models.CharField(max_length=16, blank=True, default="", db_default="")
     #: ADR-058: the refund promise the product page shows ("30-Day Refund
     #: Policy"), set by the Super Admin. Empty = no refund promise is shown.
     #: Presentation only: refunds themselves are staff's (``payments.refunds``).

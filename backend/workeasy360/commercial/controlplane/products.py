@@ -133,6 +133,9 @@ PRODUCT_FIELDS = (
     "best_for",
     "integrations",
     "refund_days",
+    # The Store redesign (2026-11-30).
+    "best_for_teams",
+    "accent",
     "created_at",
     "updated_at",
     "activated_at",

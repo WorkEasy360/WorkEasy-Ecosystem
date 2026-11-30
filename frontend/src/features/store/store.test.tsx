@@ -243,29 +243,139 @@ describe("the Store's frame", () => {
 });
 
 describe("the marketplace", () => {
-  it("shows each product's price, free plan and trial - and never sells Coming Soon", async () => {
+  it("compact cards: price with its period and GST, two buttons side by side - and never sells Coming Soon", async () => {
     mockApi(shellRoutes(false));
-    render(
+    const { container } = render(
       <StoreShell>
         <StoreHomeScreen />
       </StoreShell>,
     );
     // A visitor: a product with a trial offers it on the card (the checkout signs
-    // them in or creates the account, then starts it); one without, Buy Now.
-    const trialLink = await screen.findByRole("link", { name: "Start 7-day Free Trial: WorkEasy CRM" });
+    // them in or creates the account, then starts it).
+    const trialLink = await screen.findByRole("link", { name: "Try Free: WorkEasy CRM" });
+    expect(trialLink).toHaveTextContent("Try Free");
     expect(trialLink.getAttribute("href")).toMatch(/^\/store\/checkout\?trial=easy_crm&trial_plan=/);
-    expect(screen.getAllByText("/user/year").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Free plan").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("7-day free trial").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("link", { name: "Buy now: WorkEasy HR" })).toBeNull();
+    const crm = trialLink.closest("li") as HTMLElement;
+    expect(within(crm).getByText("/user/year")).toBeInTheDocument();
+    expect(within(crm).getByText("+ GST")).toBeInTheDocument();
+    expect(within(crm).getByText("Popular")).toBeInTheDocument(); // the Super Admin's flag
+    // At most two tags, and no long feature list on the card.
+    expect(within(crm).getAllByRole("listitem").length).toBeLessThanOrEqual(2);
+    expect(within(crm).queryByText("Lead Management")).toBeNull();
+    expect(within(crm).getByRole("link", { name: "View details: WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm");
+    // Coming Soon: details only, nothing to buy.
+    expect(screen.queryByRole("link", { name: /Buy Now: WorkEasy HR|Try Free: WorkEasy HR|Start Free: WorkEasy HR/ })).toBeNull();
     expect(screen.getByRole("link", { name: "View details: WorkEasy HR" })).toBeInTheDocument();
-    // A department tab filters; an empty department is not a tab.
-    expect(screen.queryByRole("button", { name: "Empty" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "HR" }));
+    // A category filters without leaving the page; an empty category is not offered.
+    const categories = screen.getByRole("navigation", { name: "Product categories" });
+    expect(within(categories).queryByRole("button", { name: "Empty" })).toBeNull();
+    fireEvent.click(within(categories).getByRole("button", { name: "HR" }));
+    expect(within(categories).getByRole("button", { name: "HR" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("link", { name: "View details: WorkEasy CRM" })).toBeNull();
-    // A benefit is named only when the catalog bears it out.
+    expect(screen.getByRole("link", { name: "View All Products" })).toHaveAttribute("href", "/store/products?category=HR");
+    // A benefit is named only when the catalog bears it out; four steps and the guide.
     expect(screen.getByText("Start Free")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "How It Works" })).toBeInTheDocument();
+    expect(screen.getAllByText(/^Step \d$/)).toHaveLength(4);
+    expect(screen.getByRole("link", { name: "View Detailed Guide" })).toHaveAttribute("href", "/store/help#purchase");
+    // The hero's two buttons and the two promotional cards.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("All Your Business Apps in One Platform");
+    expect(screen.getByRole("link", { name: "Explore Products" })).toHaveAttribute("href", "#products");
+    expect(screen.getByRole("link", { name: "How It Works" })).toHaveAttribute("href", "#how-it-works");
+    expect(screen.getByRole("link", { name: "Recharge Now" })).toHaveAttribute("href", "/store/recharge");
+    expect(screen.getByRole("link", { name: "Join Partner Program" })).toHaveAttribute("href", "/store/partners");
+    await expectNoViolations(container);
+  });
+
+  it("a visitor sees Start Free for a free plan, and Buy Now when only paid plans are sold", async () => {
+    const free = { ...CRM, code: "easy_free", slug: "easy-free", title: "Free Thing", trial: SOON.trial, badges: [] };
+    const paid = { ...CRM, code: "easy_paid", slug: "easy-paid", title: "Paid Thing", trial: SOON.trial, badges: [], plans: [CRM.plans[0]] };
+    mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok({ ...CATALOG, products: [free, paid] })] });
+    render(
+      <StoreShell>
+        <StoreHomeScreen />
+      </StoreShell>,
+    );
+    expect(await screen.findByRole("link", { name: "Start Free: Free Thing" })).toHaveAttribute("href", `/store/checkout?plan=${PLAN_FREE}&interval=annual`);
+    expect(screen.getByRole("link", { name: "Buy Now: Paid Thing" })).toHaveAttribute("href", "/store/product/easy-paid#plans");
+  });
+
+  it("shows six products first, says how many there are, and links to all of them", async () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ ...CRM, code: `p${i}`, slug: `p-${i}`, title: `Product ${i}`, badges: [] }));
+    mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok({ ...CATALOG, products: many })] });
+    render(
+      <StoreShell>
+        <StoreHomeScreen />
+      </StoreShell>,
+    );
+    expect(await screen.findByText("Showing 6 of 8 products")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^View details: / })).toHaveLength(6);
+    expect(screen.getByRole("link", { name: "View All Products" })).toHaveAttribute("href", "/store/products");
+  });
+
+  it("searches name, description, category and features, counts the results and clears", async () => {
+    const hr = { ...SOON, summary: "People, leave and payroll.", tagline: "", highlights: ["Payroll runs"] };
+    mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok({ ...CATALOG, products: [CRM, hr] })] });
+    render(
+      <StoreShell>
+        <StoreHomeScreen />
+      </StoreShell>,
+    );
+    await screen.findByRole("link", { name: "View details: WorkEasy CRM" });
+    const box = screen.getByRole("searchbox", { name: /Search products by name/ });
+    fireEvent.change(box, { target: { value: "pipeline" } }); // one of CRM's key features
+    expect(screen.getByText("1 product for “pipeline”")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "payroll" } }); // HR's description and feature
+    expect(screen.getByRole("link", { name: "View details: WorkEasy HR" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View details: WorkEasy CRM" })).toBeNull();
+    fireEvent.change(box, { target: { value: "pipeline" } });
+    expect(screen.queryByRole("link", { name: "View details: WorkEasy HR" })).toBeNull();
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    expect(screen.getByText(/No product matches that/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /Clear filters/ })[0]);
+    expect(box).toHaveValue("");
+    expect(screen.getByRole("link", { name: "View details: WorkEasy HR" })).toBeInTheDocument();
+  });
+
+  it("Featured, Popular and Best for Teams are the Super Admin's flags - shown only when a product has one", async () => {
+    const collections = [
+      { value: "all", label: "All products", count: 2 },
+      { value: "featured", label: "Featured", count: 0 },
+      { value: "popular", label: "Popular", count: 1 },
+      { value: "teams", label: "Best for Teams", count: 0 },
+    ];
+    mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok({ ...CATALOG, facets: { ...CATALOG.facets, collections } })] });
+    render(
+      <StoreShell>
+        <StoreHomeScreen />
+      </StoreShell>,
+    );
+    const views = await screen.findByRole("group", { name: "Show" });
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Popular", "All Products"]);
+    fireEvent.click(within(views).getByRole("button", { name: "Popular" }));
+    expect(screen.getByRole("link", { name: "View details: WorkEasy CRM" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View details: WorkEasy HR" })).toBeNull();
+    // A category looks across every product - never an empty Popular-and-HR page.
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Product categories" })).getByRole("button", { name: "HR" }));
+    expect(screen.getByRole("link", { name: "View details: WorkEasy HR" })).toBeInTheDocument();
+    expect(within(views).getByRole("button", { name: "All Products" })).toHaveAttribute("aria-pressed", "true");
+    // Picking a view again clears the category.
+    fireEvent.click(within(views).getByRole("button", { name: "Popular" }));
+    expect(within(screen.getByRole("navigation", { name: "Product categories" })).getByRole("button", { name: "All Products" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("link", { name: "View details: WorkEasy HR" })).toBeNull();
+  });
+
+  it("a catalog that did not load says so, and Try again loads it", async () => {
+    const calls = mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [{ status: 503, body: { code: "unavailable" } }, ok(CATALOG)] });
+    render(
+      <StoreShell>
+        <StoreHomeScreen />
+      </StoreShell>,
+    );
+    expect(await screen.findByText("We could not load the products just now.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("link", { name: "View details: WorkEasy CRM" })).toBeInTheDocument();
+    expect(calls.filter((c) => c.key === "GET /api/v1/public/store")).toHaveLength(2);
   });
 });
 

@@ -512,4 +512,8 @@ def test_phase_10_leaves_the_legacy_catalog_alone():
         # the product's default-role policy (one column, default {} = the
         # platform default) - no catalog row is rewritten (tests/auto_trial).
         "0016_trial_and_role_policy.py",
+        # ADR-079 (Store redesign): two presentation columns with database
+        # defaults (Product.best_for_teams, Product.accent) - no catalog row is
+        # rewritten (tests/portal_store/test_store_redesign_cards.py).
+        "0017_store_card_accent_and_teams.py",
     ]

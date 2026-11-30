@@ -14,7 +14,7 @@ import { useMyAccount, useStoreAccount } from "./account";
 import { CheckoutBand, TrustStrip } from "./Checkout";
 import { StoreSignInForm } from "./StoreAuth";
 import { takeReturnTo } from "./returnTo";
-import { AccessActions } from "./productAccess";
+import { AccessActions, useProductAccess } from "./productAccess";
 import { useShellCatalog } from "./StoreShell";
 import { myAccountLinks, storePaths } from "./links";
 import styles from "./Checkout.module.css";
@@ -169,6 +169,20 @@ function Confirmation({ found, slug, back, open }: { found: Found; slug: string;
   const catalog = useShellCatalog();
   const trialCard = trial ? catalog?.products.find((p) => p.code === trial.product_code) : undefined;
   const trialName = trialCard?.title ?? trial?.product_code ?? "";
+  // Store redesign (2026-11-30): a plan bought for one product (paid, or a
+  // no-cost plan) shows the same server-decided action as a trial - Setting Up
+  // until provisioning is done, then Sign In - for the organization the Store
+  // is reading access for. Any other case keeps My Products.
+  const access = useProductAccess();
+  const boughtCode =
+    outcome === "success" && !trial && order && order.kind !== "wallet" && order.product_codes?.length === 1 ? order.product_codes[0] : null;
+  const boughtCard = boughtCode ? catalog?.products.find((p) => p.code === boughtCode) : undefined;
+  const showAccess = Boolean(boughtCode && access.slug === slug);
+  const refreshAccess = access.refresh;
+  useEffect(() => {
+    // The order just changed what this organization holds: read access afresh.
+    if (showAccess) refreshAccess();
+  }, [showAccess, refreshAccess]);
   const links = myAccountLinks(slug);
   const wallet = order?.kind === "wallet" ? (order.lines?.[0] as { wallet_kind?: string } | undefined)?.wallet_kind : undefined;
   const currency = order?.currency ?? attempt?.currency ?? "INR";
@@ -265,6 +279,8 @@ function Confirmation({ found, slug, back, open }: { found: Found; slug: string;
         {trial && outcome === "success" ? (
           // 2026-11-28: the product itself, once the server says it opens.
           <AccessActions code={trial.product_code} title={trialName} productSlug={trialCard?.slug ?? trial.product_code} showBuy={false} />
+        ) : showAccess && boughtCode ? (
+          <AccessActions code={boughtCode} title={boughtCard?.title ?? order?.description ?? boughtCode} productSlug={boughtCard?.slug ?? boughtCode} showBuy={false} />
         ) : order?.kind === "wallet" ? (
           <button type="button" className={shell.primary} onClick={() => open(links[2].path)}>
             <Icon name="wallet" size={18} /> View Transaction

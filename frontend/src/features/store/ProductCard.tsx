@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/sidebar/icons";
 import type { PublicStoreCard } from "@/lib/api/public";
@@ -7,14 +8,20 @@ import { shelfPrice, taxNote } from "@/features/storefront/StoreBrowser";
 import { storePaths } from "./links";
 import { AccessActions, useProductAccess } from "./productAccess";
 import styles from "./StorePages.module.css";
+import card from "./ProductCard.module.css";
 import shell from "./Store.module.css";
 
 /**
- * One product on the Store's shelf (the owner's marketplace image): its logo or
- * icon tile, name, short description, category, three of its features, the
- * starting price per seat or per account, what is free or on trial, whether it is
- * available - and View Details / Buy Now. Coming Soon has no purchase action.
- * Every value is the server's (`GET public/store`); nothing here prices anything.
+ * One product on the Store's shelf - the compact card of the Store redesign
+ * (2026-11-30): icon, name, one optional badge, a two-line description, at most
+ * two tags, the starting price with its period and GST, and two buttons side by
+ * side - the product's one primary action and View Details. Everything longer
+ * (features, plans, setup) is on the product page.
+ *
+ * Every value is the server's (`GET public/store`); nothing here prices
+ * anything. The primary action is the server's access decision once the
+ * customer is signed in; for a visitor it is Try Free / Start Free / Buy Now from
+ * what the public catalog offers - the checkout signs in and checks again.
  */
 
 const PER: Record<string, string> = { monthly: "month", quarterly: "quarter", semi_annual: "6 months", annual: "year" };
@@ -22,29 +29,60 @@ const PER: Record<string, string> = { monthly: "month", quarterly: "quarter", se
 /** Which icon a product tile shows: the Product Manager's icon key where it maps
  * to one of ours, else one picked from the category's words. */
 const ICON_FOR: [RegExp, string][] = [
-  [/crm|sales|lead/i, "users"],
+  [/crm|sales|lead|customer/i, "users"],
   [/help ?desk|support|ticket/i, "headset"],
+  [/appointment|booking|schedul/i, "calendar"],
   [/book|account|invoice|financ|bill/i, "receipt"],
   [/project|task|operat/i, "layers"],
+  [/\blms\b|learn|course|training/i, "book"],
   [/market|campaign/i, "megaphone"],
-  [/\bhr\b|people|attendance|payroll/i, "users"],
+  [/\bhr|people|attendance|payroll/i, "users"],
   [/\bai\b|bot|gpt|intelligen/i, "sparkles"],
   [/chat|whatsapp|messag|communicat/i, "chat"],
 ];
 
-export function tileIcon(card: { icon?: string; category?: string; name?: string; title?: string }): string {
-  const words = `${card.icon ?? ""} ${card.category ?? ""} ${card.name ?? ""} ${card.title ?? ""}`;
+export function tileIcon(item: { icon?: string; category?: string; name?: string; title?: string }): string {
+  const words = `${item.icon ?? ""} ${item.category ?? ""} ${item.name ?? ""} ${item.title ?? ""}`;
   for (const [re, icon] of ICON_FOR) if (re.test(words)) return icon;
   return "box";
 }
 
+/** The card accents (the Super Admin's choice, `catalog.domain.ACCENTS`). */
+export const ACCENTS = ["green", "blue", "purple", "orange", "sky", "pink", "teal"] as const;
+export type Accent = (typeof ACCENTS)[number];
+
+/** Design defaults when the Super Admin left the accent automatic: picked from
+ * the product's own words - never tied to a product code - else from a hash of
+ * its code, so every product keeps one colour. */
+const ACCENT_FOR: [RegExp, Accent][] = [
+  [/crm|sales|lead/i, "green"],
+  [/help ?desk|support|ticket/i, "orange"],
+  [/appointment|booking|schedul/i, "pink"],
+  [/\blms\b|learn|course|training|educat/i, "sky"],
+  [/\bhrms?\b|people|payroll|attendance/i, "teal"],
+  [/project|task|operat/i, "purple"],
+  [/book|account|invoice|financ|bill/i, "blue"],
+];
+
+function hashOf(text: string): number {
+  let hash = 2166136261;
+  for (const ch of text) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return hash;
+}
+
+export function accentOf(item: { code: string; accent?: string; category?: string; name?: string; title?: string }): Accent {
+  if (item.accent && (ACCENTS as readonly string[]).includes(item.accent)) return item.accent as Accent;
+  const words = `${item.category ?? ""} ${item.name ?? ""} ${item.title ?? ""}`;
+  for (const [re, accent] of ACCENT_FOR) if (re.test(words)) return accent;
+  return ACCENTS[hashOf(item.code) % ACCENTS.length];
+}
+
 const TONES = ["toneGreen", "tonePurple", "toneBlue", "toneOrange", "toneTeal"] as const;
 
-/** A colour for a product's tile, from its code (FNV-1a), never from the server. */
+/** A colour for a product's tile elsewhere in the Store (checkout, product
+ * page), from its code (FNV-1a), never from the server. */
 export function toneOf(code: string): (typeof TONES)[number] {
-  let hash = 2166136261;
-  for (const ch of code) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
-  return TONES[hash % TONES.length];
+  return TONES[hashOf(code) % TONES.length];
 }
 
 export function ProductTile({ code, logo, icon, size = 56 }: { code: string; logo: string | null; icon: string; size?: number }) {
@@ -60,11 +98,40 @@ export function ProductTile({ code, logo, icon, size = 56 }: { code: string; log
   );
 }
 
+/** The card's icon: the product's logo when it is roughly square (a wide
+ * wordmark is unreadable at this size), else its icon on the accent tint. */
+export function CardIcon({ item, accent, size = 44 }: { item: Pick<PublicStoreCard, "logo_url" | "icon" | "category" | "name" | "title">; accent: Accent; size?: number }) {
+  const [wide, setWide] = useState(false);
+  const logo = item.logo_url && !wide ? item.logo_url : null;
+  return (
+    <span className={`${card.icon} ${card[accent]}`} style={{ width: size, height: size }} aria-hidden="true">
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image
+        <img
+          src={logo}
+          alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          onLoad={(e) => {
+            const img = e.currentTarget;
+            if (img.naturalHeight > 0 && img.naturalWidth / img.naturalHeight > 1.6) setWide(true);
+          }}
+          onError={() => setWide(true)}
+        />
+      ) : (
+        <Icon name={tileIcon(item)} size={Math.round(size * 0.5)} />
+      )}
+    </span>
+  );
+}
+
 /** "₹200 /user/month": the cheapest *paid* price (monthly first, as the server's
  * own "from" price), per seat when that plan is priced per seat. A free plan is its
  * own label ("Free plan"), never "₹0". */
-export function startingPrice(card: Pick<PublicStoreCard, "price" | "plans">): { amount: string; per: string; tax: string } | null {
-  const paid = (card.plans ?? []).flatMap((plan) =>
+export function startingPrice(item: Pick<PublicStoreCard, "price" | "plans">): { amount: string; per: string; tax: string } | null {
+  const paid = (item.plans ?? []).flatMap((plan) =>
     plan.prices.filter((x) => (x.amount_minor ?? 0) > 0 && x.interval !== "one_time").map((x) => ({ plan, row: x })),
   );
   const pool = paid.filter((p) => p.row.interval === "monthly");
@@ -77,111 +144,146 @@ export function startingPrice(card: Pick<PublicStoreCard, "price" | "plans">): {
       tax: taxNote(best.row.currency),
     };
   }
-  const price = card.price;
+  const price = item.price;
   if (!price || price.amount_minor <= 0) return null;
   const period = PER[price.interval] ?? price.interval.replace(/_/g, " ");
   return { amount: shelfPrice(price.amount_minor, price.currency), per: `/${period}`, tax: taxNote(price.currency) };
 }
 
+const CHECKOUT_INTERVALS = ["monthly", "quarterly", "semi_annual", "annual"];
+
+/** The product's no-cost standard plan on sale, as a checkout link's
+ * identifiers (the checkout prices it again). */
+export function freePlanOf(item: Pick<PublicStoreCard, "plans" | "status">): { plan: string; interval: string } | null {
+  if (item.status !== "available") return null;
+  for (const plan of item.plans ?? []) {
+    if (plan.kind !== "standard" || plan.billing_type === "free_trial") continue;
+    const row = plan.prices.find((x) => x.amount_minor === 0 && CHECKOUT_INTERVALS.includes(x.interval));
+    if (row) return { plan: plan.plan_version_id, interval: row.interval };
+  }
+  return null;
+}
+
 /** Free plan or trial, only where the server says so. */
-export function freeOffers(card: Pick<PublicStoreCard, "plans" | "trial" | "status">): string[] {
-  if (card.status !== "available") return [];
+export function freeOffers(item: Pick<PublicStoreCard, "plans" | "trial" | "status">): string[] {
+  if (item.status !== "available") return [];
   const offers: string[] = [];
-  if (card.plans?.some((p) => p.prices.some((x) => x.amount_minor === 0))) offers.push("Free plan");
-  if (card.trial?.available) offers.push(card.trial.duration_days ? `${card.trial.duration_days}-day free trial` : "Free trial");
+  if (item.plans?.some((p) => p.prices.some((x) => x.amount_minor === 0))) offers.push("Free plan");
+  if (item.trial?.available) offers.push(item.trial.duration_days ? `${item.trial.duration_days}-day free trial` : "Free trial");
   return offers;
 }
 
-export function ProductCard({ card }: { card: PublicStoreCard & { highlights?: string[] } }) {
-  const soon = card.status === "coming_soon";
-  const price = startingPrice(card);
-  const offers = freeOffers(card);
-  const popular = card.badges?.find((b) => b === "best_seller" || b === "popular");
-  const href = storePaths.product(card.slug);
-  const features = (card.highlights ?? []).slice(0, 3);
+/** The one badge a card shows: the Super Admin's own flags, most telling first. */
+const BADGES: [string, string][] = [
+  ["best_seller", "Best Seller"],
+  ["popular", "Popular"],
+  ["featured", "Featured"],
+  ["new", "New"],
+  ["teams", "Best for Teams"],
+];
+
+export function badgeOf(item: Pick<PublicStoreCard, "badges" | "status">): string | null {
+  if (item.status === "coming_soon") return "Coming Soon";
+  const badges = item.badges ?? [];
+  return BADGES.find(([key]) => badges.includes(key))?.[1] ?? null;
+}
+
+/** At most two tags: the category, then the Super Admin's own tags. */
+export function tagsOf(item: Pick<PublicStoreCard, "category" | "tags" | "subcategory">): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [item.category, ...(item.tags ?? []), item.subcategory ?? ""]) {
+    const tag = (raw ?? "").trim();
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    out.push(tag);
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+export function ProductCard({ card: item }: { card: PublicStoreCard & { highlights?: string[] } }) {
+  const soon = item.status === "coming_soon";
+  const price = startingPrice(item);
+  const free = freePlanOf(item);
+  const accent = accentOf(item);
+  const badge = badgeOf(item);
+  const href = storePaths.product(item.slug);
+  const tags = tagsOf(item);
   return (
-    <li className={`${shell.card} ${styles.productCard}`}>
-      {popular && <span className={styles.ribbon}>{popular === "best_seller" ? "Best Seller" : "Popular"}</span>}
-      {soon && <span className={`${styles.ribbon} ${styles.ribbonSoon}`}>Coming Soon</span>}
-      <ProductTile code={card.code} logo={card.logo_url} icon={tileIcon(card)} />
-      <h3 className={styles.cardTitle}>
-        <Link href={href} className={styles.cardLink}>
-          {card.title}
-        </Link>
-      </h3>
-      <p className={styles.cardSummary}>{card.summary || card.tagline}</p>
-      <ul className={shell.chips} aria-label={`About ${card.title}`}>
-        {card.category && <li className={`${shell.chip} ${shell.chipQuiet}`}>{card.category}</li>}
-        <li className={`${shell.chip} ${soon ? shell.chipSoon : ""}`}>{soon ? "Coming Soon" : "Available"}</li>
-        {offers.map((o) => (
-          <li key={o} className={shell.chip}>
-            {o}
-          </li>
-        ))}
-      </ul>
-      {features.length > 0 && (
-        <ul className={`${shell.ticks} ${styles.cardTicks}`}>
-          {features.map((f) => (
-            <li key={f}>
-              <Icon name="check" size={16} />
-              <span>{f}</span>
-            </li>
+    <li className={`${card.card} ${card[accent]}`}>
+      <div className={card.head}>
+        <CardIcon item={item} accent={accent} />
+        <h3 className={card.title}>
+          <Link href={href} className={card.titleLink}>
+            {item.title}
+          </Link>
+        </h3>
+        {badge && <span className={`${card.badge} ${soon ? card.badgeSoon : ""}`}>{badge}</span>}
+      </div>
+      <p className={card.summary}>{item.summary || item.tagline}</p>
+      {tags.length > 0 && (
+        <ul className={card.tags} aria-label={`${item.title} categories`}>
+          {tags.map((t) => (
+            <li key={t}>{t}</li>
           ))}
         </ul>
       )}
-      <div className={styles.cardFoot}>
-        <p className={styles.cardPrice}>
+      <p className={card.price}>
+        {soon ? (
+          <span className={card.priceNote}>Not on sale yet</span>
+        ) : price ? (
+          <>
+            <span className={card.priceNote}>From</span> <strong>{price.amount}</strong>
+            <span className={card.per}>{price.per}</span> {price.tax && <span className={card.priceNote}>{price.tax}</span>}
+          </>
+        ) : free ? (
+          <strong>Free</strong>
+        ) : (
+          <span className={card.priceNote}>Pricing on request</span>
+        )}
+      </p>
+      <div className={card.actions}>
+        <div className={card.primary}>
           {soon ? (
-            <span className={styles.cardPriceNote}>Not on sale yet</span>
-          ) : price ? (
-            <>
-              <strong>{price.amount}</strong> <span>{price.per}</span> <span className={styles.cardPriceNote}>{price.tax}</span>
-            </>
-          ) : offers.includes("Free plan") ? (
-            <strong>Free</strong>
-          ) : (
-            <span className={styles.cardPriceNote}>Pricing on request</span>
-          )}
-        </p>
-        <div className={styles.cardButtons}>
-          <Link href={href} className={shell.secondary} aria-label={`View details: ${card.title}`}>
-            View Details
-          </Link>
-          {soon ? (
-            <span className={`${shell.primary} ${styles.disabledLink}`} aria-disabled="true">
+            <span className={`${shell.primary} ${card.disabled}`} aria-disabled="true">
               Coming Soon
             </span>
           ) : (
-            <CardAction card={card} href={href} />
+            <CardAction item={item} href={href} free={free} />
           )}
         </div>
+        <Link href={href} className={`${shell.secondary} ${card.details}`} aria-label={`View details: ${item.title}`}>
+          View Details
+        </Link>
       </div>
     </li>
   );
 }
 
-/** The card's primary action (2026-11-28): the server's access answer once the
- * customer is signed in (Open Product, Start Free Trial, Setting Up, Retry Setup,
- * Upgrade Plan, Buy Plan); for a visitor, Start Free Trial where the product has
- * one, else Buy Now. */
-function CardAction({ card, href }: { card: PublicStoreCard; href: string }) {
+/** The card's primary action: the server's access answer once the customer is
+ * signed in (Sign In, Try Free, Start Free, Buy Now, Renew Plan, Setting Up,
+ * Retry Setup); for a visitor, Try Free where the product has a trial, Start
+ * Free where it has a free plan, else Buy Now. */
+function CardAction({ item, href, free }: { item: PublicStoreCard; href: string; free: { plan: string; interval: string } | null }) {
   const access = useProductAccess();
-  const trialPlan = card.trial?.available ? (card.trial.plan_codes?.[0] ?? null) : null;
-  const known = access.products[card.code] !== undefined;
-  if (!known && !trialPlan) {
+  const trialPlan = item.trial?.available ? (item.trial.plan_codes?.[0] ?? null) : null;
+  const known = access.products[item.code] !== undefined;
+  if (!known && !trialPlan && !free && access.status !== "loading") {
     return (
-      <Link href={`${href}#plans`} className={shell.primary} aria-label={`Buy now: ${card.title}`}>
-        Buy Now <Icon name="chevronRight" size={16} />
+      <Link href={`${href}#plans`} className={shell.primary} aria-label={`Buy Now: ${item.title}`}>
+        Buy Now
       </Link>
     );
   }
   return (
     <AccessActions
-      code={card.code}
-      title={card.title}
-      productSlug={card.slug}
+      code={item.code}
+      title={item.title}
+      productSlug={item.slug}
       trialPlan={trialPlan}
-      trialDays={card.trial?.duration_days ?? null}
+      trialDays={item.trial?.duration_days ?? null}
+      freePlan={free}
       buyHref={`${href}#plans`}
       compact
     />

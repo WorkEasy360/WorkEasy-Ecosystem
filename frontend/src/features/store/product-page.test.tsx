@@ -248,7 +248,8 @@ describe("the product page", () => {
       expect(screen.getByRole("radio", { name: /Free/ })).toBeChecked();
       expect(screen.getByRole("radio", { name: /Free/ })).toHaveFocus();
       expect(screen.getByRole("link", { name: "Start Free Plan" })).toHaveAttribute("href", `/store/checkout?plan=${FREE}&interval=annual`);
-      expect(screen.queryByRole("link", { name: /Buy Now/ })).toBeNull();
+      // The buy box's own button (a related product's card is "Buy Now: <name>").
+      expect(screen.queryByRole("link", { name: /^Buy Now$/ })).toBeNull();
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }

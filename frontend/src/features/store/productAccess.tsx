@@ -8,7 +8,7 @@ import { productAccessApi, type ProductAccess } from "@/lib/api/productAccess";
 import { describeError } from "@/features/controlplane/ui";
 import { launchDenialMessage } from "@/features/launcher/launchCopy";
 import { useMyAccount, useStoreAccount } from "./account";
-import { trialHref } from "./checkoutLinks";
+import { checkoutHref, trialHref } from "./checkoutLinks";
 import { storePaths } from "./links";
 import shell from "./Store.module.css";
 
@@ -118,6 +118,12 @@ export function accessNote(access: ProductAccess | undefined): string | null {
       if (access.reason === "owner_starts_trials") return "Only your organization's owner can start a trial. Ask them to start it.";
       if (access.reason === "seats_full") return "All user seats are in use. Your organization's owner can free one or add seats.";
       return "Ask your organization's owner to give you a seat for this product.";
+    case "renew": {
+      const ended = access.ended_at ? new Date(access.ended_at) : null;
+      const when = ended && !Number.isNaN(ended.getTime()) ? ended.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+      const plan = access.lapsed_plan_name ? `Your ${access.lapsed_plan_name} plan` : "Your plan";
+      return `${plan} ended${when ? ` on ${when}` : ""}. Renew it to continue.`;
+    }
     case "unavailable":
       if (access.reason === "temporarily_unavailable") return "This product is temporarily unavailable. Please try again shortly.";
       if (access.reason === "coming_soon") return null;
@@ -142,7 +148,12 @@ export interface AccessActionsProps {
   /** Whether to show Buy/Upgrade here at all - the product page has its own buy
    * box, so it shows only the access actions. */
   showBuy?: boolean;
+  /** A Store card: short labels ("Sign In", "Try Free", "Start Free"), each
+   * still named for its product, and no secondary links. */
   compact?: boolean;
+  /** The product's no-cost plan from the public catalog, for a visitor who is
+   * signed out ("Start Free" - the checkout signs in first). */
+  freePlan?: { plan: string; interval: string } | null;
 }
 
 /**
@@ -150,7 +161,7 @@ export interface AccessActionsProps {
  * checkout, which signs in or creates the account first) or nothing (the
  * caller's own Buy Now stays). Signed in: the server's action.
  */
-export function AccessActions({ code, title, productSlug, trialPlan, trialDays, buyHref, showBuy = true, compact = false }: AccessActionsProps) {
+export function AccessActions({ code, title, productSlug, trialPlan, trialDays, buyHref, showBuy = true, compact = false, freePlan = null }: AccessActionsProps) {
   const account = useStoreAccount();
   const access = useProductAccess();
   const myAccount = useMyAccount();
@@ -162,7 +173,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   const [own, setOwn] = useState<ProductAccess | null>(null);
   const current = access.products[code] ?? own ?? undefined;
   const days = current?.trial_days ?? trialDays;
-  const trialLabel = `Start ${days ? `${days}-day ` : ""}Free Trial`;
+  const trialLabel = compact ? "Try Free" : `Start ${days ? `${days}-day ` : ""}Free Trial`;
   const buyTo = buyHref ?? `${storePaths.product(productSlug)}#plans`;
 
   // "Setting Up": ask again a few times, then the server's answer stands.
@@ -178,7 +189,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   if (account.status === "loading" || (account.status === "signed_in" && account.organizations.length > 0 && access.status === "loading")) {
     return (
       <button type="button" className={shell.primary} disabled aria-busy="true">
-        Checking access…
+        {compact ? "Checking…" : "Checking access…"}
       </button>
     );
   }
@@ -186,12 +197,21 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   // Signed out: the checkout's trial route signs in or creates the account, then
   // activates. A visitor never sees Open Product - nothing is known about them.
   if (account.status === "signed_out") {
-    if (!trialPlan) return null;
-    return (
-      <Link href={trialHref(code, trialPlan)} className={shell.primary} aria-label={`${trialLabel}: ${title}`}>
-        {trialLabel}
-      </Link>
-    );
+    if (trialPlan) {
+      return (
+        <Link href={trialHref(code, trialPlan)} className={shell.primary} aria-label={`${trialLabel}: ${title}`}>
+          {trialLabel}
+        </Link>
+      );
+    }
+    if (freePlan && showBuy) {
+      return (
+        <Link href={checkoutHref(freePlan)} className={shell.primary} aria-label={`Start Free: ${title}`}>
+          Start Free
+        </Link>
+      );
+    }
+    return null;
   }
 
   async function start() {
@@ -252,16 +272,37 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   // Signed in without an organization: the trial creates one; buying shows its
   // own organization step in the checkout.
   // The access read failed: no claim either way - the plans stay one click away.
-  const action = current?.action ?? (access.slug ? (access.status === "error" ? "buy" : null) : trialPlan ? "start_trial" : null);
-  const note = problem ?? accessNote(current);
+  const action = current?.action ?? (access.slug ? (access.status === "error" ? "buy" : null) : trialPlan ? "start_trial" : freePlan ? "start_free" : null);
+  // Where Start Free / Renew Plan go: the server's plan, else the public
+  // catalog's free plan, else the product's plans.
+  const planTo =
+    current?.plan_version_id && current.interval
+      ? checkoutHref({ plan: current.plan_version_id, interval: current.interval })
+      : action === "start_free" && freePlan
+        ? checkoutHref(freePlan)
+        : buyTo;
+  // A card keeps to two buttons: the renewal's date is on the product page.
+  const note = problem ?? (compact && action === "renew" ? null : accessNote(current));
   const button = (() => {
     switch (action) {
       case "open":
         return (
-          <button type="button" className={shell.primary} onClick={open} disabled={busy !== ""}>
-            {busy === "open" ? "Signing in…" : `Sign in to ${title}`}
+          <button type="button" className={shell.primary} onClick={open} disabled={busy !== ""} aria-label={compact ? `Sign in to ${title}` : undefined}>
+            {busy === "open" ? "Signing in…" : compact ? "Sign In" : `Sign in to ${title}`}
           </button>
         );
+      case "start_free":
+        return showBuy ? (
+          <Link href={planTo} className={shell.primary} aria-label={`Start Free: ${title}`}>
+            Start Free
+          </Link>
+        ) : null;
+      case "renew":
+        return showBuy ? (
+          <Link href={planTo} className={shell.primary} aria-label={`Renew Plan: ${title}`}>
+            Renew Plan
+          </Link>
+        ) : null;
       case "start_trial":
         return (
           <button type="button" className={shell.primary} onClick={start} disabled={busy !== ""} aria-busy={busy === "start"} aria-label={`${trialLabel}: ${title}`}>
@@ -271,7 +312,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
       case "setting_up":
         return (
           <button type="button" className={shell.primary} disabled aria-busy="true">
-            Setting Up Your Product…
+            {compact ? "Setting Up…" : "Setting Up Your Product…"}
           </button>
         );
       case "retry_setup":
@@ -288,8 +329,8 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
         ) : null;
       case "buy":
         return showBuy ? (
-          <Link href={buyTo} className={shell.primary} aria-label={`Buy Plan: ${title}`}>
-            Buy Plan
+          <Link href={buyTo} className={shell.primary} aria-label={`${compact ? "Buy Now" : "Buy Plan"}: ${title}`}>
+            {compact ? "Buy Now" : "Buy Plan"}
           </Link>
         ) : null;
       case "contact_sales":
@@ -309,7 +350,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
     }
   })();
   const upgrade =
-    action === "open" && current?.upgrade_available && showBuy ? (
+    action === "open" && current?.upgrade_available && showBuy && !compact ? (
       <Link href={buyTo} className={shell.secondary} aria-label={`Upgrade Plan: ${title}`}>
         Upgrade Plan
       </Link>
