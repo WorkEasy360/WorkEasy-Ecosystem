@@ -302,8 +302,11 @@ function measure(page) {
         // Sign In asks the launch endpoint, then leaves for the product's own sign-in.
         await op.setRequestInterception(true);
         let leftFor = null;
+        // Compare parsed origins: a prefix test would also match a host such as
+        // "store.workeasy360.com.example".
+        const storeOrigin = new URL(STORE).origin;
         op.on("request", (req) => {
-          if (req.isNavigationRequest() && !req.url().startsWith(STORE)) {
+          if (req.isNavigationRequest() && new URL(req.url()).origin !== storeOrigin) {
             leftFor = req.url();
             req.abort().catch(() => {});
           } else req.continue().catch(() => {});
