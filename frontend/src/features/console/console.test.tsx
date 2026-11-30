@@ -1193,7 +1193,7 @@ describe("explore: products (Phase 11)", () => {
     // Already owned: shown, with Open and no purchase action at all.
     const desk = card("Easy Help Desk");
     expect(within(desk).getByText("Active")).toBeInTheDocument();
-    expect(within(desk).getByRole("button", { name: "Open Easy Help Desk" })).toBeEnabled();
+    expect(within(desk).getByRole("button", { name: "Sign in to Easy Help Desk" })).toBeEnabled();
     expect(within(desk).queryByRole("button", { name: /Buy|trial/ })).not.toBeInTheDocument();
 
     await expectNoViolations(container);
@@ -1352,7 +1352,7 @@ describe("explore: products (Phase 11)", () => {
     await screen.findByRole("heading", { name: "Products" });
     const crm = card("Easy CRM");
     expect(within(crm).getByText("Trial active — 5 days remaining")).toBeInTheDocument();
-    expect(within(crm).getByRole("button", { name: "Open Easy CRM" })).toBeEnabled();
+    expect(within(crm).getByRole("button", { name: "Sign in to Easy CRM" })).toBeEnabled();
     expect(within(crm).getByRole("button", { name: "Upgrade: Easy CRM" })).toBeEnabled();
     expect(within(crm).queryByRole("button", { name: /free trial/ })).not.toBeInTheDocument();
     await expectNoViolations(container);
@@ -1378,12 +1378,12 @@ describe("explore: products (Phase 11)", () => {
     const { container } = renderOrg(<ExploreScreen />, ["commercial.subscription.manage"]);
     await screen.findByRole("heading", { name: "Products" });
     const crm = card("Easy CRM");
-    expect(within(crm).queryByRole("button", { name: /^Open/ })).not.toBeInTheDocument();
+    expect(within(crm).queryByRole("button", { name: /^Sign in/ })).not.toBeInTheDocument();
     expect(within(crm).getByRole("status")).toHaveTextContent(
-      "Your access to Easy CRM is active. Easy CRM is still being connected to WorkEasy360 sign-in",
+      "Setting up your product: your access to Easy CRM is active, and Easy CRM is being connected to your WorkEasy360 sign-in.",
     );
     // A connected product still opens (as does an older answer without the field).
-    expect(within(card("EasyBook")).getByRole("button", { name: "Open EasyBook" })).toBeEnabled();
+    expect(within(card("EasyBook")).getByRole("button", { name: "Sign in to EasyBook" })).toBeEnabled();
     await expectNoViolations(container);
   });
 
@@ -1990,7 +1990,7 @@ describe("my apps and product access", () => {
     nav.search = new URLSearchParams("launch_error=no_seat");
     mockApi({ [`GET ${ORG}/apps`]: [{ status: 200, body: { apps: [app("books", "Books", "active"), app("desk", "Desk", "no_seat")] } }] });
     const { container } = renderOrg(<MyAppsScreen />, []);
-    expect(await screen.findByRole("button", { name: "Open Books" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in to Books" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "My Products" })).toBeInTheDocument();
     // Explore Products opens the organization's own Store.
     expect(screen.getByRole("link", { name: "Explore Products" })).toHaveAttribute("href", "/o/acme/store");
@@ -2089,7 +2089,7 @@ describe("my apps and product access", () => {
     expect(within(details).getByText(/^Renews /)).toBeInTheDocument();
     expect(within(details).getByText(/needs no details/)).toBeInTheDocument();
     expect(within(details).getByRole("link", { name: "Change plan" })).toHaveAttribute("href", "/o/acme/store/books");
-    expect(within(details).getByRole("button", { name: "Open EasyBook" })).toBeInTheDocument();
+    expect(within(details).getByRole("button", { name: "Sign in to EasyBook" })).toBeInTheDocument();
     await expectNoViolations(document.body);
     fireEvent.click(within(details).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -2120,7 +2120,7 @@ describe("my apps and product access", () => {
     expect(within(details).getByText("Easy Project Team")).toBeInTheDocument();
     expect(within(details).getByText(/^Ended /)).toBeInTheDocument();
     expect(within(details).getByRole("link", { name: "Renew / Buy again" })).toHaveAttribute("href", "/o/acme/store/ops");
-    expect(within(details).queryByRole("button", { name: "Open Easy Project" })).not.toBeInTheDocument();
+    expect(within(details).queryByRole("button", { name: "Sign in to Easy Project" })).not.toBeInTheDocument();
   });
 
   it("pending setup is handled in My Products: ?filter=setup, the reviewer's words, Submit corrections", async () => {
@@ -2238,8 +2238,9 @@ describe("explore products: sign in to any configured product (ADR-074)", () => 
     expect(crm).toHaveTextContent("Not in your organization yet. You can still sign in");
     // A held product keeps its Open; no second way in.
     const book = card("EasyBook");
-    expect(within(book).getByRole("button", { name: "Open EasyBook" })).toBeInTheDocument();
-    expect(within(book).queryByRole("button", { name: /Sign in to/ })).not.toBeInTheDocument();
+    expect(within(book).getByRole("button", { name: "Sign in to EasyBook" })).toBeInTheDocument();
+    // Held: its one button signs in to it - no second "Sign in" offer beside it.
+    expect(within(book).getAllByRole("button", { name: /Sign in to/ })).toHaveLength(1);
     expect(book).toHaveTextContent("In My Products");
     // Not reachable through WorkEasy360 sign-in: nothing to click, said plainly.
     const later = card("New Thing");

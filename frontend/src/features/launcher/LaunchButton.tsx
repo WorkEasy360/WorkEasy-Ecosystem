@@ -54,7 +54,7 @@ export function LaunchButton({
   return (
     <>
       <button type="button" className="w360-btn w360-btn-primary" onClick={open} disabled={pending}>
-        {pending ? "Opening…" : productName ? `Open ${productName}` : "Open"}
+        {pending ? "Signing in…" : productName ? `Sign in to ${productName}` : "Sign in"}
       </button>
       {error && (
         <p role="alert" className={styles.launchError}>

@@ -429,7 +429,9 @@ def test_a_product_with_nowhere_to_open_is_not_offered_a_trial(shop_for, four_pr
         )
     shop = shop_for()
     card = _access(shop["client"], shop["slug"])["easy_project"]
-    assert card["action"] == "buy"  # a priced plan is still on sale
+    # Owner, 30 Nov 2026: nothing is sold that cannot be opened - not a trial,
+    # not a priced plan either (tests/auto_trial/test_sign_in_gate.py).
+    assert (card["action"], card["reason"]) == ("unavailable", "coming_soon")
     refused = _activate(shop["client"], shop["slug"], "easy_project")
     assert refused.status_code == 409 and refused.json()["reason"] == "product_not_ready"
     assert _trials(shop["id"], "easy_project") == []

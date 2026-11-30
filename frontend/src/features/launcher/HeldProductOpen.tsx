@@ -6,7 +6,7 @@ import styles from "./AppCard.module.css";
 /** What a product's connection being set up tells its holder: their access is
  * safe, and Open appears once the product is connected. Shared with tests. */
 export function notConnectedCopy(productName: string): string {
-  return `Your access to ${productName} is active. ${productName} is still being connected to WorkEasy360 sign-in - Open will appear here as soon as it is ready.`;
+  return `Setting up your product: your access to ${productName} is active, and ${productName} is being connected to your WorkEasy360 sign-in. "Sign in to ${productName}" will appear here automatically.`;
 }
 
 /**

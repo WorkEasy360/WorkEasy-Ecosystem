@@ -1612,3 +1612,25 @@ def entitle_products(db):
         )
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def _products_count_as_sign_in_ready(request, monkeypatch):
+    """The Store sells only products customers can open - their WorkEasy360
+    sign-in integration verified (owner, 30 Nov 2026;
+    ``catalog.selectors.sign_in_ready_codes``). Most suites test *selling*
+    with catalog products they never connect, so here every product counts as
+    connected. Tests marked ``sign_in_gate`` run with the real rule, which is
+    the only rule production has (there is no setting to switch it off)."""
+    if request.node.get_closest_marker("sign_in_gate"):
+        return
+    from workeasy360.commercial.catalog import selectors as catalog_selectors
+
+    def every_product(codes=None):
+        if codes is not None:
+            return frozenset(str(c) for c in codes)
+        from workeasy360.commercial.catalog.models import Product
+
+        return frozenset(Product.objects.values_list("code", flat=True))
+
+    monkeypatch.setattr(catalog_selectors, "sign_in_ready_codes", every_product)

@@ -20,6 +20,7 @@ markers = [
     "concurrency: tests that exercise real concurrency",
     "security: security control tests",
     "slow: excluded from the fast feedback loop",
+    "sign_in_gate: runs with the Store's real sign-in readiness rule (products without a verified WorkEasy360 sign-in are not sold)",
 ]
 filterwarnings = ["error::DeprecationWarning:workeasy360.*"]
 

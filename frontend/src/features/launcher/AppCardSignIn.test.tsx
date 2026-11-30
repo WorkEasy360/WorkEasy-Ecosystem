@@ -43,7 +43,7 @@ const enabled = (effective: AppSignIn["effective"], extra: Partial<AppSignIn> = 
 describe("a product card's sign-in (ADR-044)", () => {
   it("names the product on its Open button and says what opening it does", async () => {
     const { container } = render(<AppCard orgSlug="acme" app={app(enabled("auto_sso"))} />);
-    expect(screen.getByRole("button", { name: "Open Easy CRM" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in to Easy CRM" })).toBeInTheDocument();
     expect(screen.getByText("Opens with your Workeasy360 account")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign-in preference for Easy CRM" })).toHaveAttribute(
       "href",

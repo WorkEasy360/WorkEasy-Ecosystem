@@ -547,6 +547,24 @@ def publish_readiness(
     )
 
 
+def sign_in_ready_codes(codes: Any = None) -> frozenset[str]:
+    """Which products customers can actually open: their WorkEasy360 sign-in
+    integration is verified - ``active``, or ``suspended`` for a moment - in one
+    query (``ecosystem.launchable_codes``, the launcher's own structural test).
+
+    The owner, 30 Nov 2026: **a product is on sale only once it is**. Until then
+    the Store shows it "Coming soon" - no plan, no trial, no order - and it goes
+    on sale by itself the moment its integration is verified (ADR-074's
+    automatic setup, or an administrator's activation). Organizations that
+    already hold it keep it. ``codes`` narrows the answer; ``None`` is every
+    product."""
+    from workeasy360.platform.ecosystem import selectors as ecosystem_selectors
+
+    if codes is None:
+        return ecosystem_selectors.launchable_product_codes()
+    return ecosystem_selectors.launchable_codes(codes)
+
+
 #: Bumped by every catalog write a visitor could see (ADR-052), so the public
 #: catalog's cache - keyed by it - never serves a product that was just hidden
 #: or misses one that was just published.
@@ -1169,10 +1187,25 @@ def marketplace_offers(*, at: Any) -> dict[str, list[dict[str, Any]]]:
             "plan__product__sort_order", "plan__sort_order", "plan__code", "-version"
         )
     )
+    plan_rows = list(plan_rows)
+    bundle_rows = list(
+        BundleVersion.objects.filter(in_force)
+        .filter(bundle__status=CatalogStatus.AVAILABLE.value, bundle__is_public=True)
+        .select_related("bundle")
+        .prefetch_related("items__plan_version__plan__product")
+        .order_by("bundle__code", "-version")
+    )
+    # Owner, 30 Nov 2026: nothing is sold that customers could not open - a
+    # product whose WorkEasy360 sign-in is not verified has no offer here, so
+    # no self-serve order, cart or trial can name it (``orders._target``).
+    ready = sign_in_ready_codes(
+        {v.plan.product.code for v in plan_rows}
+        | {i.plan_version.plan.product.code for bv in bundle_rows for i in bv.items.all()}
+    )
     plans: list[dict[str, Any]] = []
     seen: set[Any] = set()
     for v in plan_rows:
-        if v.plan_id in seen:
+        if v.plan_id in seen or v.plan.product.code not in ready:
             continue
         seen.add(v.plan_id)
         plans.append(
@@ -1199,13 +1232,6 @@ def marketplace_offers(*, at: Any) -> dict[str, list[dict[str, Any]]]:
                 "included_usage": dict(v.plan.included_usage or {}),
             }
         )
-    bundle_rows = (
-        BundleVersion.objects.filter(in_force)
-        .filter(bundle__status=CatalogStatus.AVAILABLE.value, bundle__is_public=True)
-        .select_related("bundle")
-        .prefetch_related("items__plan_version__plan__product")
-        .order_by("bundle__code", "-version")
-    )
     bundles: list[dict[str, Any]] = []
     seen = set()
     for bv in bundle_rows:
@@ -1217,6 +1243,7 @@ def marketplace_offers(*, at: Any) -> dict[str, list[dict[str, Any]]]:
             p.status != ProductStatus.AVAILABLE.value
             or p.listing != ProductListing.LISTED.value
             or not p.customer_store_enabled
+            or p.code not in ready
             for p in products
         ):
             # A bundle that would sell a withdrawn or private product is not
@@ -1300,6 +1327,15 @@ def public_products() -> list[dict[str, Any]]:
         )
         .order_by("sort_order", "code")
     )
+    rows = list(rows)
+    ready = sign_in_ready_codes({p.code for p in rows})
+
+    def shown(p: Any) -> str:
+        # Owner, 30 Nov 2026: on sale only once customers can open it; until
+        # its sign-in is verified it is announced "Coming soon".
+        value = p.availability.value
+        return "coming_soon" if value == "available" and p.code not in ready else value
+
     return [
         {
             "code": p.code,
@@ -1308,7 +1344,8 @@ def public_products() -> list[dict[str, Any]]:
             "tagline": p.tagline,
             "description": p.description,
             "marketing_url": p.marketing_url,
-            "availability": p.availability.value,
+            "availability": shown(p),
+            "sign_in_ready": p.code in ready,
             "category": p.category,
             "icon": p.icon,
             **merchandising(p),

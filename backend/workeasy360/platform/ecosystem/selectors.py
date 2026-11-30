@@ -402,6 +402,26 @@ def launchable_codes(product_codes: Iterable[str]) -> frozenset[str]:
     )
 
 
+def launchable_product_codes() -> frozenset[str]:
+    """Every product code :func:`launchable_codes` would answer yes for, in one
+    query - the set the Store keys its public catalog on, so a product whose
+    sign-in was just verified goes on sale at once (owner, 30 Nov 2026). As
+    ungated as ``launchable_codes``."""
+    from workeasy360.platform.ecosystem.models import (
+        IntegrationStatus,
+        ProductIntegration,
+    )
+
+    return frozenset(
+        ProductIntegration.objects.filter(
+            status__in=(
+                IntegrationStatus.ACTIVE.value,
+                IntegrationStatus.SUSPENDED.value,
+            ),
+        ).values_list("product_code", flat=True)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class IntegrationPresenceDTO:
     """What a member may be shown about a product's connection - nothing that

@@ -141,8 +141,12 @@ def _attach_storefront(order: Any, organization_id: UUID) -> None:
 
 def _partner_offer(seller: Seller, plan: Any, *, at: datetime) -> bool:
     """Whether a partner seller may sell this plan version now: a live,
-    published version the partner's grants cover."""
+    published version the partner's grants cover, of a product customers can
+    open - its WorkEasy360 sign-in verified (owner, 30 Nov 2026; the direct
+    Store's ``marketplace_offers`` applies the same rule)."""
     if seller.may_sell is None or not seller.may_sell(plan.product_code, plan.plan_code):
+        return False
+    if plan.product_code not in catalog.sign_in_ready_codes([plan.product_code]):
         return False
     return str(plan.id) in {
         str(p["plan_version_id"])

@@ -7,7 +7,7 @@ import { launchProduct } from "@/lib/api/launcher";
 import { productAccessApi, type ProductAccess } from "@/lib/api/productAccess";
 import { describeError } from "@/features/controlplane/ui";
 import { launchDenialMessage } from "@/features/launcher/launchCopy";
-import { useStoreAccount } from "./account";
+import { useMyAccount, useStoreAccount } from "./account";
 import { trialHref } from "./checkoutLinks";
 import { storePaths } from "./links";
 import shell from "./Store.module.css";
@@ -104,11 +104,16 @@ export function accessNote(access: ProductAccess | undefined): string | null {
   if (!access) return null;
   switch (access.action) {
     case "setting_up":
+      // Held, but the product is still being connected to WorkEasy360 sign-in
+      // (bought before the Store stopped selling such products): Sign in
+      // appears by itself once it is connected.
+      if (access.reason === "connecting")
+        return "Your access is active. We are connecting this product to your WorkEasy360 sign-in - Sign in will appear here automatically.";
       return "We are setting up your access. This takes a few seconds.";
     case "retry_setup":
       return access.reason === "seat_missing"
         ? "One last step: your user seat. Choose Retry Setup to finish."
-        : "Setup did not finish. Choose Retry Setup - your trial is safe.";
+        : "Setup could not be completed. Choose Retry Setup - nothing is charged again.";
     case "ask_owner":
       if (access.reason === "owner_starts_trials") return "Only your organization's owner can start a trial. Ask them to start it.";
       if (access.reason === "seats_full") return "All user seats are in use. Your organization's owner can free one or add seats.";
@@ -148,6 +153,7 @@ export interface AccessActionsProps {
 export function AccessActions({ code, title, productSlug, trialPlan, trialDays, buyHref, showBuy = true, compact = false }: AccessActionsProps) {
   const account = useStoreAccount();
   const access = useProductAccess();
+  const myAccount = useMyAccount();
   const [busy, setBusy] = useState<"" | "start" | "open" | "repair">("");
   const [problem, setProblem] = useState<string | null>(null);
   const polls = useRef(0);
@@ -252,8 +258,8 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
     switch (action) {
       case "open":
         return (
-          <button type="button" className={shell.primary} onClick={open} disabled={busy !== ""} aria-label={`Open Product: ${title}`}>
-            {busy === "open" ? "Opening…" : "Open Product"}
+          <button type="button" className={shell.primary} onClick={open} disabled={busy !== ""}>
+            {busy === "open" ? "Signing in…" : `Sign in to ${title}`}
           </button>
         );
       case "start_trial":
@@ -265,7 +271,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
       case "setting_up":
         return (
           <button type="button" className={shell.primary} disabled aria-busy="true">
-            Setting Up…
+            Setting Up Your Product…
           </button>
         );
       case "retry_setup":
@@ -308,15 +314,43 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
         Upgrade Plan
       </Link>
     ) : null;
+  // The organization's subscription lives in User Admin (Billing).
+  const billingPath = access.slug ? `/o/${encodeURIComponent(access.slug)}/billing` : null;
+  const manage =
+    billingPath && !compact && (action === "open" || action === "setting_up") ? (
+      <a
+        href={myAccount.href(billingPath)}
+        className={shell.secondary}
+        onClick={(event) => {
+          event.preventDefault();
+          void myAccount.open(billingPath);
+        }}
+      >
+        Manage Subscription
+      </a>
+    ) : null;
+  const support =
+    action === "retry_setup" && !compact ? (
+      <Link href={`${storePaths.help}#contact`} className={shell.secondary}>
+        Contact Support
+      </Link>
+    ) : null;
 
-  if (!button && !upgrade && !note) return null;
+  if (!button && !upgrade && !manage && !support && !note) return null;
   // Several organizations: say which one this answer is for (the Store's chosen one).
   const forOrganization = !compact && account.organizations.length > 1 ? account.organization?.display_name : null;
   return (
     <>
       {forOrganization && <p className={shell.accessNote}>For {forOrganization}</p>}
+      {action === "open" && !compact && (
+        <p className={shell.accessNote}>
+          <strong>{current?.holding === "trial" ? "Trial Active" : "Active"}</strong>
+        </p>
+      )}
       {button}
       {upgrade}
+      {manage}
+      {support}
       {action === "open" && current?.holding === "trial" && current.trial_days_left !== null && !compact && (
         <p className={shell.accessNote}>
           Free trial · {current.trial_days_left} {current.trial_days_left === 1 ? "day" : "days"} left

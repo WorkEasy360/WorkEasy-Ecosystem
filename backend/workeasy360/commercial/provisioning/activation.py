@@ -159,6 +159,12 @@ def _held_result(
         return _result(Action.RETRY_SETUP, "provisioning", **facts)
     if state is AppAccessState.INTEGRATION_SUSPENDED:
         return _result(Action.UNAVAILABLE, "temporarily_unavailable", **facts)
+    if state is AppAccessState.PRODUCT_UNAVAILABLE:
+        # Held, but the product's WorkEasy360 sign-in is not verified yet (an
+        # order placed before the Store stopped selling such products, owner
+        # 30 Nov 2026): the access is safe and "Sign in" appears by itself the
+        # moment the product is connected - setting up, not a dead end.
+        return _result(Action.SETTING_UP, "connecting", **facts)
     return _result(Action.UNAVAILABLE, "not_ready", **facts)
 
 
@@ -180,11 +186,9 @@ def _open_result(
     if state == "available" and _trial_plan(product):
         decision = can_launch_product(ctx, product["code"])
         if decision.state is AppAccessState.PRODUCT_UNAVAILABLE:
-            # Nothing to open yet: a trial now would be a promise the product
-            # cannot keep. Buying stays possible where a plan is on sale.
-            if buyable:
-                return _result(Action.BUY, **facts)
-            return _result(Action.UNAVAILABLE, "not_ready", **facts)
+            # Nothing to open yet: neither a trial nor a purchase may promise
+            # what the product cannot keep (owner, 30 Nov 2026).
+            return _result(Action.UNAVAILABLE, "coming_soon", **facts)
         if not may_start:
             return _result(Action.ASK_OWNER, "owner_starts_trials", **facts)
         return _result(

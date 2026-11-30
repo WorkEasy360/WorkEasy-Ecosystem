@@ -17,6 +17,7 @@ included), when it is placed.
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 from uuid import UUID
 
@@ -35,7 +36,7 @@ logger = get_logger(__name__)
 PUBLIC_CACHE_SECONDS = 60
 #: Keyed by the catalog's generation too (ADR-052): a catalog write moves every
 #: reader to a fresh entry at once, without enumerating currencies to delete.
-_PUBLIC_CACHE_KEY = "w360:catalog:public:v1:{generation}:{currency}"
+_PUBLIC_CACHE_KEY = "w360:catalog:public:v2:{generation}:{ready}:{currency}"
 
 
 def _attach_prices(
@@ -350,8 +351,15 @@ def public_catalog(*, currency: Any = None) -> dict[str, Any]:
     ``PUBLIC_CACHE_SECONDS``; a cache outage falls back to the database."""
     available = pricing.direct_currencies()
     chosen = _currency_for(currency, available)
+    # Keyed on which products can be opened too: a product whose sign-in was
+    # just verified goes on sale at once, not when the cache expires.
+    ready = hashlib.sha256(
+        ",".join(sorted(catalog.sign_in_ready_codes())).encode("utf-8")
+    ).hexdigest()[:16]
     key = _PUBLIC_CACHE_KEY.format(
-        currency=chosen or "none", generation=catalog.public_catalog_generation()
+        currency=chosen or "none",
+        generation=catalog.public_catalog_generation(),
+        ready=ready,
     )
     try:
         cached = cache.get(key)

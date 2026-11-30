@@ -10,7 +10,7 @@ import { CheckoutScreen } from "./Checkout";
 
 /**
  * Automatic free trials on the Store (2026-11-28): each card's one primary
- * action comes from the server - Start Free Trial, Open Product, Setting Up,
+ * action comes from the server - Start Free Trial, Sign in to <product>, Setting Up,
  * Retry Setup, Upgrade Plan, Buy Plan - and Start Free Trial needs nothing
  * first: no organization, no seat, no checkout.
  */
@@ -146,7 +146,7 @@ afterEach(() => {
 });
 
 describe("a product card's access action", () => {
-  it("Start Free Trial: one click starts it, and then Open Product opens it", async () => {
+  it("Start Free Trial: one click starts it, and then Sign in to the product opens it", async () => {
     const calls = mockApi(
       routes({
         "GET /api/v1/orgs/acme/product-access": [ok({ products: { easy_crm: access("start_trial", { trial_plan_code: "crm_pro", trial_days: 7 }) } })],
@@ -156,7 +156,7 @@ describe("a product card's access action", () => {
     );
     const { container } = card();
     fireEvent.click(await screen.findByRole("button", { name: "Start 7-day Free Trial: WorkEasy CRM" }));
-    const openButton = await screen.findByRole("button", { name: "Open Product: WorkEasy CRM" });
+    const openButton = await screen.findByRole("button", { name: "Sign in to WorkEasy CRM" });
     const started = calls.find((c) => c.key === "POST /api/v1/orgs/acme/product-access/easy_crm/trial");
     expect(started?.body).toEqual({ plan_code: "crm_pro" });
     expect(started?.headers["idempotency-key"]).toBeTruthy();
@@ -186,7 +186,7 @@ describe("a product card's access action", () => {
     );
     card();
     fireEvent.click(await screen.findByRole("button", { name: "Start 7-day Free Trial: WorkEasy CRM" }));
-    expect(await screen.findByRole("button", { name: "Open Product: WorkEasy CRM" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in to WorkEasy CRM" })).toBeInTheDocument();
     const order = calls.map((c) => c.key).filter((k) => k.startsWith("POST"));
     expect(order).toEqual(["POST /api/v1/organizations/workspace", "POST /api/v1/orgs/new-ws/product-access/easy_crm/trial"]);
   });
@@ -199,18 +199,18 @@ describe("a product card's access action", () => {
       }),
     );
     card();
-    expect(await screen.findByText(/Setup did not finish/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open Product/ })).toBeNull();
+    expect(await screen.findByText(/Setup could not be completed/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sign in to/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry Setup: WorkEasy CRM" }));
-    expect(await screen.findByRole("button", { name: "Open Product: WorkEasy CRM" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in to WorkEasy CRM" })).toBeInTheDocument();
   });
 
   it("Setting Up is shown disabled while provisioning is still running", async () => {
     mockApi(routes({ "GET /api/v1/orgs/acme/product-access": [ok({ products: { easy_crm: access("setting_up", { holding: "trial" }) } })] }));
     card();
-    const button = await screen.findByRole("button", { name: "Setting Up…" });
+    const button = await screen.findByRole("button", { name: "Setting Up Your Product…" });
     expect(button).toBeDisabled();
-    expect(screen.queryByRole("button", { name: /Open Product/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sign in to/ })).toBeNull();
   });
 
   it("an ended trial says Upgrade Plan", async () => {
@@ -266,7 +266,7 @@ describe("a person in several organizations", () => {
         <AccessActions code="easy_crm" title="WorkEasy CRM" productSlug="easy-crm" showBuy={false} />
       </StoreShell>,
     );
-    expect(await screen.findByRole("button", { name: "Open Product: WorkEasy CRM" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in to WorkEasy CRM" })).toBeInTheDocument();
     expect(screen.getByText("For Beta Works")).toBeInTheDocument();
   });
 });
