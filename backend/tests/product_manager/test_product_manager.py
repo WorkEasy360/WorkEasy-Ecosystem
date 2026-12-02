@@ -569,11 +569,9 @@ def test_publishing_is_refused_until_the_checklist_is_met(manager):
     product = _create(manager)
     refused = _action(manager, product["id"], "publish")
     assert refused.status_code == 400
-    assert refused.json()["missing"] == [
-        "Logo",
-        "WorkEasy360 sign-in connected",
-        "At least one active plan",
-    ]
+    # Every product counts as connected in this suite (conftest); the real
+    # sign-in gate is tested in test_publish_store_availability.py.
+    assert refused.json()["missing"] == ["Logo", "At least one active plan"]
     detail = _detail(manager, product["id"])
     assert detail["listing"] == "hidden" and detail["status"] == "draft"
 

@@ -73,16 +73,6 @@ def _console_row(client, code=CODE) -> dict:
     return next(p for p in response.json()["products"] if p["code"] == code)
 
 
-def _signed_in_once(code=CODE) -> None:
-    from django.utils import timezone
-
-    from workeasy360.platform.ecosystem.models import ProductIntegration
-
-    ProductIntegration.objects.filter(product_code=code).update(
-        last_token_at=timezone.now()
-    )
-
-
 def test_a_product_whose_sign_in_is_not_connected_is_refused_with_the_reason(
     admin,
     product,
@@ -117,12 +107,16 @@ def test_once_sign_in_is_connected_publishing_puts_it_on_sale_at_once(
     dns,
     client,
 ):
+    """Owner, 2026-12-02 (Booking): no completed sign-in is needed first - none
+    can happen before the first sale. Automatic setup's checks are the proof."""
+    from workeasy360.platform.ecosystem import selectors as ecosystem_selectors
+
     staff, _user = admin
     created = _prepared(staff)
     product.client_id = _integration().client_id
     dns.publish_for(CODE)
     assert _check(staff)["state"] == "active"
-    _signed_in_once()
+    assert ecosystem_selectors.sign_in_proven(CODE) is False  # nobody signed in yet
 
     published = post(staff, f"{API}/{created['id']}/publish")
     assert published.status_code == 200, published.content
@@ -150,7 +144,6 @@ def test_a_published_product_that_loses_its_sign_in_says_so_in_super_admin(
     product.client_id = _integration().client_id
     dns.publish_for(CODE)
     assert _check(staff)["state"] == "active"
-    _signed_in_once()
     assert post(staff, f"{API}/{created['id']}/publish").status_code == 200
 
     ProductIntegration.objects.filter(product_code=CODE).update(status="draft")

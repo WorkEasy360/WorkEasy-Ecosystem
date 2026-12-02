@@ -273,7 +273,7 @@ def sso_readiness(ctx: TenantContext, *, product_code: str) -> dict[str, Any]:
                 f"Last completed {last:%Y-%m-%d %H:%M} UTC as {evidence['last_token_issuer']}."
                 if last
                 else "No sign-in has been completed yet: sign in once with a test "
-                "organization before publishing.",
+                "organization to confirm the whole round trip (publishing does not wait for it).",
             )
         )
     if manifest.get("backchannel_logout_uri"):

@@ -518,13 +518,16 @@ def _sign_in_publishable(product_code: str) -> bool:
     sell gate (30 Nov), sells only products customers can open
     (``sign_in_ready_codes``). The product was "Published" in Super Admin and
     "Coming soon" in every Store. The checklist now asks the Store's question,
-    plus the one completed sign-in the checklist has required since 18 Nov,
-    so a product that publishes is on sale at once."""
-    from workeasy360.platform.ecosystem import selectors as ecosystem_selectors
+    so a product that publishes is on sale at once.
 
-    if product_code not in sign_in_ready_codes({product_code}):
-        return False
-    return ecosystem_selectors.sign_in_proven(product_code) is not False
+    Owner, 2026-12-02 (Booking): the Store's question **only**. The completed
+    sign-in required since 18 Nov could not happen before the first sale - no
+    organization can hold a product that is not on sale - so every new product
+    needed a manual entitlement grant to be published. Automatic setup
+    (ADR-074) has already proven the key, the addresses and the domain before
+    it activates the integration. A product nobody has signed in to yet stays a
+    warning on its integration readiness (``product_domains``), not a block."""
+    return product_code in sign_in_ready_codes({product_code})
 
 
 def publish_readiness(

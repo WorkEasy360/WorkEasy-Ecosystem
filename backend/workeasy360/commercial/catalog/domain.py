@@ -1188,10 +1188,10 @@ PUBLISH_REQUIREMENTS: Final[tuple[tuple[str, str], ...]] = (
     # for an empty Application URL although its integration launches it.
     ("launch", "Launch destination"),
     ("return_destinations", "Approved return destinations"),
-    # 2026-11-18: an integration is not ready for customers because a client id
-    # exists; one real sign-in through WorkEasy360 must have completed first.
-    # 2026-12-02: and the integration must be connected (active), the Store's
-    # own rule - else the product publishes as "Coming soon" (HRMS).
+    # 2026-12-02: the integration must be connected (active), the Store's own
+    # rule - else the product publishes as "Coming soon" (HRMS). The 18 Nov
+    # "one completed sign-in" requirement was dropped the same day (owner,
+    # Booking): it could not be met before a product's first sale.
     ("sign_in_verified", "WorkEasy360 sign-in connected"),
     ("plans", "At least one active plan"),
     ("channels", "At least one sales channel"),
@@ -1210,8 +1210,7 @@ PUBLISH_DETAILS: Final[dict[str, str]] = {
     "sign_in_verified": (
         "Customers open every product through WorkEasy360 sign-in, so the Store "
         "sells it only once that sign-in works: finish Sign-in setup on the "
-        "product's Integration tab (all checks passed), then sign in once with a "
-        "test organization."
+        "product's Integration tab (all checks passed)."
     ),
     "plans": "A plan customers can be put on. Without one nothing can be sold.",
     "channels": "The customer store, resellers, affiliates or white-label partners.",

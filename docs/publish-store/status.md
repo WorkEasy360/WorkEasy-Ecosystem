@@ -27,6 +27,10 @@ Read from production, read-only, on 2026-12-02:
 
 Making HRMS sellable without working sign-in would bypass the SSO requirement, which the brief rules out. So the fix makes publishing truthful, shows the waiting state in Super Admin, and fixes the logos. HRMS and LMS go on sale by themselves once their sign-in is live; nothing in the platform needs changing for that.
 
+## Follow-up the same day: publish needs an active sign-in only
+
+Booking (added 2026-12-02) could not be published even after its sign-in was activated: the checklist still required one completed sign-in (the 18 Nov rule), and no organization can hold a product before it is on sale. The owner chose to drop that requirement. Publish now asks exactly the Store's question, whether the integration is active. Automatic setup has already proven the key, the addresses and the domain by then. "No sign-in completed yet" stays a warning on the product's integration readiness.
+
 ## Changes
 
 | Area | Change |
