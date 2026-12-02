@@ -127,6 +127,24 @@ export function VisibilityBadge({ visibility }: { visibility: Visibility }) {
   );
 }
 
+/** Whether a product was never used, so Delete erases it (the server decides;
+ * this only words the warning). Anything else is retired: its records stay. */
+export function neverUsed(p: ConsoleProduct): boolean {
+  return p.status === "draft" && !p.activated_at && p.plans.length === 0 && !p.launch_url;
+}
+
+/** What Delete will do to this product, said before it is done (2026-12-02). */
+export function deleteMessage(p: ConsoleProduct): React.ReactNode {
+  if (neverUsed(p)) return "The product and everything saved for it are erased. This cannot be undone.";
+  return (
+    <>
+      {p.status === "available" && "It is taken off the store and stops selling at once. "}
+      It is removed from Products for good and can never be sold or restored. Customers who already have it, and every invoice, partner and audit
+      record that names it, are kept. Its address ({p.slug}) stays taken.
+    </>
+  );
+}
+
 /** ADR-068: `openNew` - `/admin/products/new` opens the list with the
  * one-page Product Publisher already open. */
 export function ProductManager({ openNew = false }: { openNew?: boolean } = {}) {
@@ -137,7 +155,16 @@ export function ProductManager({ openNew = false }: { openNew?: boolean } = {}) 
   // The publisher: `{ id: null }` adds a product, `{ id }` edits one.
   const [publishing, setPublishing] = useState<{ id: string | null } | null>(openNew && manage ? { id: null } : null);
   const takenSlugs = useMemo(
-    () => new Set(load.status === "ready" ? load.data.products.flatMap((p) => [p.slug, p.code.replace(/_/g, "-")]) : []),
+    () =>
+      new Set(
+        load.status === "ready"
+          ? [
+              ...load.data.products.flatMap((p) => [p.slug, p.code.replace(/_/g, "-")]),
+              // A deleted product with history keeps its code and slug.
+              ...(load.data.reserved ?? []).map((v) => v.replace(/_/g, "-")),
+            ]
+          : [],
+      ),
     [load],
   );
   const { act, busy, feedback } = useAction(reload);
@@ -241,6 +268,26 @@ export function ProductManager({ openNew = false }: { openNew?: boolean } = {}) 
             confirmLabel: "Archive",
             danger: true,
             onConfirm: () => act(() => adminApi.productLifecycle(p.id, "archive"), `${p.name} is archived. Its history is kept.`),
+          }),
+      },
+      {
+        label: "Delete",
+        icon: "trash",
+        danger: true,
+        disabled: busy,
+        when: manage,
+        onSelect: () =>
+          confirm.ask({
+            title: `Delete ${p.name}?`,
+            message: deleteMessage(p),
+            confirmLabel: "Delete",
+            danger: true,
+            typeToConfirm: "DELETE",
+            onConfirm: async () => {
+              const done = await adminApi.deleteProduct(p.id);
+              reload();
+              return done.retired ? `${p.name} is deleted. Its customer and billing records are kept.` : `${p.name} is deleted.`;
+            },
           }),
       },
     ];

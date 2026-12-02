@@ -659,6 +659,8 @@ export interface ProductsConsole {
   can_see_integrations: boolean;
   /** The categories the Product Manager offers (server configuration). */
   categories: string[];
+  /** Codes and slugs of deleted products that kept their history: still taken. */
+  reserved?: string[];
 }
 
 /** One option of a Store filter, with how many products it would show given
@@ -962,7 +964,8 @@ export const adminApi = {
   storePreview: (id: string) => apiFetch<PublicStoreProductPage & { preview: true }>(`${admin}/products/${id}/store-preview`),
   productLifecycle: (id: string, action: "publish" | "unpublish" | "archive" | "restore") =>
     apiFetch<ManagedProduct>(`${admin}/products/${id}/${action}`, { method: "POST" }),
-  deleteProduct: (id: string) => apiFetch<{ deleted: boolean; code: string }>(`${admin}/products/${id}`, { method: "DELETE" }),
+  /** Erases a product never used; retires one with history (`retired`: its records are kept). */
+  deleteProduct: (id: string) => apiFetch<{ deleted: boolean; code: string; retired: boolean }>(`${admin}/products/${id}`, { method: "DELETE" }),
   productActivity: (id: string, cursor?: string) =>
     apiFetch<Page<ProductActivityRow>>(`${admin}/products/${id}/activity`, { query: { cursor } }),
   uploadProductMedia: (

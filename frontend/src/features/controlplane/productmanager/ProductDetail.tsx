@@ -26,7 +26,7 @@ import { IntegrationTab } from "./IntegrationTab";
 import { ListingTab } from "./ListingTab";
 import { PlansPricingTab } from "./PlansPricingTab";
 import { trialLabel, visibilityOf } from "./model";
-import { ManagerStatusBadge, VisibilityBadge, listingOf } from "./ProductManager";
+import { ManagerStatusBadge, VisibilityBadge, deleteMessage, listingOf } from "./ProductManager";
 import { ProductMark } from "./ProductMark";
 import { StorePreview } from "./StorePreview";
 import { ProductPublisher } from "./publisher/ProductPublisher";
@@ -200,7 +200,8 @@ export function ProductDetail({ productId }: { productId: string }) {
           const p = data.product;
           const visibility = visibilityOf(p.listing);
           const logo = p.logo_media_id ? productMediaUrl(p.id, p.logo_media_id) : null;
-          const deletable = manageCatalog && p.status === "draft" && !p.activated_at && p.plans.length === 0 && !p.launch_url;
+          // 2026-12-02: any product may be deleted; one with history is retired (its records kept).
+          const deletable = manageCatalog;
           const tabs = TABS.filter((t) => t !== "activity" || data.can_see_activity).map((key) => ({ key, label: TAB_LABEL[key] }));
           return (
             <>
@@ -238,9 +239,11 @@ export function ProductDetail({ productId }: { productId: string }) {
                     {deletable && (
                       <ReasonAction
                         label="Delete"
+                        icon="trash"
                         danger
                         busy={busy}
-                        message="The draft product and everything saved for it are deleted. This cannot be undone."
+                        message={deleteMessage(p)}
+                        typeToConfirm="DELETE"
                         onConfirm={() =>
                           void adminApi.deleteProduct(p.id).then(
                             () => router.push("/admin/products"),

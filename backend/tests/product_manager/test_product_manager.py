@@ -1,8 +1,8 @@
 """The Super Admin Product Manager (ADR-051): one central catalog.
 
 Create through the wizard, edit, upload listing images, publish behind a
-checklist, unpublish, archive, restore and - only for a product nothing ever
-used - delete; every write authorized by a staff grant and audited, every URL
+checklist, unpublish, archive, restore and delete (a product nothing ever
+used is erased, any other retired); every write authorized and audited, every URL
 and file validated on the server, and publishing never granting anyone access.
 """
 
@@ -800,20 +800,66 @@ def test_a_product_nothing_ever_used_can_be_deleted(manager):
     assert not Product.objects.filter(code="scratch_app").exists()
 
 
-def test_a_product_with_an_integration_is_archived_not_deleted(manager):
+def test_a_product_with_an_integration_is_retired_not_erased(manager):
+    """2026-12-02: Delete works for any product. One other records name (here
+    its registered integration) is retired: the row stays, gone from the list."""
+    from workeasy360.commercial.catalog.models import Product
+
     product = _create(manager)
-    refused = manager.delete(f"{API}/{product['id']}")
-    assert refused.status_code == 400
-    assert "Archive it instead" in refused.json()["detail"]
-    assert _detail(manager, product["id"])["status"] == "draft"
+    deleted = manager.delete(f"{API}/{product['id']}")
+    assert deleted.status_code == 200, deleted.content
+    assert deleted.json()["retired"] is True
+    row = Product.objects.get(id=product["id"])
+    assert row.status == "retired" and row.listing == "hidden"
+    assert row.retired_at is not None
 
 
-def test_a_product_that_was_ever_active_or_has_plans_cannot_be_deleted(manager, catalog):
+def test_deleting_a_live_product_retires_it_and_keeps_every_record(manager, catalog):
+    """An active, listed product with plans: taken off the store, archived and
+    retired in one step; its plans stay, so subscriptions and invoices that
+    pin them stay whole. It leaves the Product Manager; its code stays taken."""
+    from workeasy360.commercial.catalog.models import Plan, Product
+    from workeasy360.contracts.values.control_plane import PLATFORM_ORGANIZATION_ID
+    from workeasy360.platform.audit.models import AuditEvent
+    from workeasy360.platform.tenancy.db import organization_db_scope
+    from workeasy360.platform.tenancy.unscoped import unscoped_access
+
+    def retired_events():
+        with (
+            unscoped_access(reason="test reads the whole audit log", module="tests"),
+            organization_db_scope(PLATFORM_ORGANIZATION_ID),
+        ):
+            return list(
+                AuditEvent.unscoped.filter(
+                    action="commercial.product.retired"
+                ).values_list("changes", flat=True)
+            )
+
     crm = catalog["products"]["crm"]
-    refused = manager.delete(f"{API}/{crm.id}")
-    assert refused.status_code == 400
-    detail = refused.json()["detail"]
-    assert "has been active" in detail and "has plans" in detail
+    plans_before = Plan.objects.filter(product_id=crm.id).count()
+    assert plans_before > 0
+    deleted = manager.delete(f"{API}/{crm.id}")
+    assert deleted.status_code == 200, deleted.content
+    assert deleted.json() == {"deleted": True, "code": crm.code, "retired": True}
+
+    row = Product.objects.get(id=crm.id)
+    assert (row.status, row.listing) == ("retired", "hidden")
+    assert Plan.objects.filter(product_id=crm.id).count() == plans_before
+
+    listing = manager.get("/api/v1/admin/products/console")
+    assert listing.status_code == 200, listing.content
+    assert str(crm.id) not in {p["id"] for p in listing.json()["products"]}
+    assert crm.code in listing.json()["reserved"]
+    assert manager.get(f"{API}/{crm.id}").status_code == 404
+
+    [changes] = retired_events()
+    assert changes["before"]["status"] == "available"
+    assert changes["after"] == {"status": "retired", "listing": "hidden"}
+
+    # Deleting it again changes and records nothing.
+    again = manager.delete(f"{API}/{crm.id}")
+    assert again.status_code == 200 and again.json()["retired"] is True
+    assert len(retired_events()) == 1
 
 
 def test_deleting_needs_the_catalog_manage_grant(manager, staff_login):

@@ -207,6 +207,7 @@ ACTIVITY_LABELS: dict[str, str] = {
     "commercial.product.unpublished": "Unpublished",
     "commercial.product.archived": "Archived",
     "commercial.product.restored": "Restored",
+    "commercial.product.retired": "Deleted (history kept)",
     "commercial.product.status_changed": "Status changed",
     "commercial.product.trial_configured": "Trial changed",
     "commercial.product.media_added": "Image added",
@@ -302,10 +303,12 @@ def activity(ctx: TenantContext, product_id: UUID, *, cursor: str | None = None)
 
 @in_scope
 def delete(ctx: TenantContext, product_id: UUID) -> dict[str, Any]:
-    """Delete a product only if nothing has ever used it. The catalog refuses
-    one that was active or has plans or features; here are the references other
-    modules hold: a registered integration, and any control-plane record
-    (override, partner grant, commission rule, credential...) naming its code."""
+    """Delete a product. One nothing has ever used is erased; one with history
+    is retired instead (2026-12-02, ``catalog_services.remove_product``). The
+    catalog knows whether it was active or has plans or features; here are
+    the references other modules hold: a registered integration, and any
+    control-plane record (override, partner grant, commission rule,
+    credential...) naming its code."""
     authz.require(ctx, VIEW)
     facts = catalog_selectors.product_facts_by_id(product_id)
     if facts is None:
@@ -317,10 +320,10 @@ def delete(ctx: TenantContext, product_id: UUID) -> dict[str, Any]:
     named = audit_selectors.audit_page(changes_match=("product_code", code), limit=100)
     if any(not str(i["action"]).startswith("commercial.product.") for i in named.items):
         outside.append("other records name it")
-    deleted = catalog_services.delete_product(
+    code, retired = catalog_services.remove_product(
         ctx, product_id=product_id, outside_references=outside
     )
-    return {"deleted": True, "code": deleted}
+    return {"deleted": True, "code": code, "retired": retired}
 
 
 #: The largest listing image served (the largest any rule accepts).

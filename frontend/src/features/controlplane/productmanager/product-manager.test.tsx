@@ -322,6 +322,27 @@ describe("Product Manager list", () => {
     expect(within(dialog).queryByRole("button", { name: /buy|checkout|subscribe/i })).not.toBeInTheDocument();
   }, 20_000);
 
+  it("deletes any product after DELETE is typed, saying what is kept, and reloads the list", async () => {
+    const calls = mockApi({
+      [`GET ${ADMIN}/products/console`]: [ok(CATALOG), ok({ ...CATALOG, products: [DRAFT], reserved: ["easy_sample", "easy-sample"] })],
+      [`DELETE ${ADMIN}/products/p1`]: [ok({ deleted: true, code: "easy_sample", retired: true })],
+    });
+    renderAs(MANAGE, <ProductManager />);
+    await screen.findByRole("link", { name: "Easy Sample" });
+    fireEvent.click(within(rowMenu("Easy Sample")).getByRole("menuitem", { name: "Delete" }));
+    const confirm = screen.getByRole("dialog", { name: "Delete Easy Sample?" });
+    // A live product: it stops selling, and its customers' records are kept.
+    expect(within(confirm).getByText(/stops selling at once/)).toBeInTheDocument();
+    expect(within(confirm).getByText(/Customers who already have it/)).toBeInTheDocument();
+    const go = within(confirm).getByRole("button", { name: "Delete" });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(confirm).getByLabelText(/to confirm/), { target: { value: "DELETE" } });
+    fireEvent.click(go);
+    await waitFor(() => expect(calls.some((c) => c.key === `DELETE ${ADMIN}/products/p1`)).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Easy Sample" })).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Draft Tool" })).toBeInTheDocument();
+  });
+
   it("a viewer sees the catalog but no way to add, edit, publish or archive", async () => {
     mockApi({ [`GET ${ADMIN}/products/console`]: [ok(CATALOG)] });
     renderAs(VIEW, <ProductManager />);
@@ -330,6 +351,7 @@ describe("Product Manager list", () => {
     const menu = rowMenu("Draft Tool");
     expect(within(menu).queryByRole("menuitem", { name: "Publish" })).not.toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: "Archive" })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: "Edit in Publisher" })).not.toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Manage" })).toHaveAttribute("href", "/admin/products/p2");
   });

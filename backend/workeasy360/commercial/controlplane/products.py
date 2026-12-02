@@ -209,6 +209,14 @@ def console(ctx: TenantContext) -> dict[str, Any]:
     section is included only for staff who also hold the integration view."""
     authz.require(ctx, VIEW)
     built = plan_builder.overview(ctx)
+    # 2026-12-02: a deleted product with history is retired - gone from the
+    # Product Manager, its records kept. Its code and slug stay taken, so the
+    # Publisher is told them (``reserved``) and never offers one again.
+    retired = [p for p in built["products"] if p["status"] == "retired"]
+    built = {
+        **built,
+        "products": [p for p in built["products"] if p["status"] != "retired"],
+    }
     plans_by_product: dict[str, list[dict[str, Any]]] = {}
     for plan in built["plans"]:
         plans_by_product.setdefault(plan["product"]["code"], []).append(plan)
@@ -279,6 +287,7 @@ def console(ctx: TenantContext) -> dict[str, Any]:
         # The Super Admin's own category list (catalog.categories); a category
         # a product already has stays selectable even when it is not on it.
         "categories": catalog_categories.options(),
+        "reserved": sorted({v for p in retired for v in (p["code"], p["slug"])}),
     }
 
 

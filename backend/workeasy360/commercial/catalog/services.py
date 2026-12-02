@@ -601,24 +601,12 @@ def delete_product(
     Returns the deleted product's code."""
     from django.db.models import ProtectedError
 
-    from workeasy360.commercial.catalog.models import Plan, Product
+    from workeasy360.commercial.catalog.models import Product
 
     _authorise(ctx, "catalog.product.delete")
     with transaction.atomic():
         product = _one(Product.objects.select_for_update(), id=product_id)
-        reasons = list(outside_references)
-        if (
-            product.activated_at is not None
-            or product.status_enum is not ProductStatus.DRAFT
-        ):
-            reasons.append("it has been active")
-        if (
-            Plan.objects.filter(product_id=product.id).exists()
-            or Plan.objects.filter(addon_for_id=product.id).exists()
-        ):
-            reasons.append("it has plans")
-        if product.features.exists():
-            reasons.append("it has features")
+        reasons = _deletion_blockers(product, outside_references)
         if reasons:
             raise CatalogValidationError(
                 "This product cannot be deleted because "
@@ -643,6 +631,85 @@ def delete_product(
         )
     refresh_public_catalog()
     return code
+
+
+def _deletion_blockers(product: Any, outside_references: list[str]) -> list[str]:
+    """Why ``product`` cannot be erased: what other modules hold for it, and
+    what the catalog itself knows. Empty means it was never used."""
+    from workeasy360.commercial.catalog.models import Plan
+
+    reasons = list(outside_references)
+    if product.activated_at is not None or product.status_enum is not ProductStatus.DRAFT:
+        reasons.append("it has been active")
+    if (
+        Plan.objects.filter(product_id=product.id).exists()
+        or Plan.objects.filter(addon_for_id=product.id).exists()
+    ):
+        reasons.append("it has plans")
+    if product.features.exists():
+        reasons.append("it has features")
+    return reasons
+
+
+def remove_product(
+    ctx: TenantContext, *, product_id: UUID, outside_references: list[str]
+) -> tuple[str, bool]:
+    """The Super Admin's Delete (2026-12-02): erase a product that was never
+    used; retire one that was.
+
+    Retiring is the catalog's own terminal state ("the SKU is gone"): the
+    product leaves the store and the Product Manager, can never be sold or
+    restored, and every subscription, invoice, commission and audit record
+    that names its code stays exactly as it is. Its code and slug stay taken,
+    so an old record never points at a different product. An active product
+    is archived and retired in the same step.
+
+    Returns ``(code, retired)``. Deleting a product already retired is a
+    no-op that records nothing."""
+    from django.db.models import ProtectedError
+
+    from workeasy360.commercial.catalog.models import Product
+
+    _authorise(ctx, "catalog.product.delete")
+    with transaction.atomic():
+        product = _one(Product.objects.select_for_update(), id=product_id)
+        code = product.code
+        if product.status_enum is ProductStatus.RETIRED:
+            return code, True
+        if not _deletion_blockers(product, outside_references):
+            try:
+                # The collector raises before any row is deleted, so a
+                # refusal leaves nothing half-done and the product is retired.
+                product.delete()
+            except ProtectedError:
+                pass
+            else:
+                audit.record(
+                    ctx,
+                    "commercial.product.deleted",
+                    resource_type="catalog.product",
+                    resource_id=product_id,
+                    changes={"code": code},
+                )
+                refresh_public_catalog()
+                return code, False
+        before = {"status": product.status, "listing": product.listing}
+        if product.status_enum is ProductStatus.AVAILABLE:
+            _move(product, status=ProductStatus.DEPRECATED, listing=ProductListing.HIDDEN)
+        _move(product, status=ProductStatus.RETIRED, listing=ProductListing.HIDDEN)
+        audit.record(
+            ctx,
+            "commercial.product.retired",
+            resource_type="catalog.product",
+            resource_id=product.id,
+            changes={
+                "code": code,
+                "before": before,
+                "after": {"status": product.status, "listing": product.listing},
+            },
+        )
+    refresh_public_catalog()
+    return code, True
 
 
 # --- ADR-051: store-listing images -----------------------------------------------------
