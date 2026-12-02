@@ -78,3 +78,29 @@ Not run locally: the full backend suite (about 5,200 tests; GitHub CI's Tests jo
 - **Possible few-second gap between a trial and its paid plan.** A product trial's access ends at its exact end time. The paid term starts when the due-work timer fires, normally within seconds, and the 5-minute clock sweep retries.
 - **Media files are not cleaned up on removal** (the files module's retention applies).
 - **Renewals are invoices the customer pays.** There is no stored payment mandate, so nothing is ever debited automatically.
+
+## Deployment record (2026-12-02)
+
+| | |
+|---|---|
+| Owner approval | 2026-12-02 ("commit, push and deploy") |
+| PR | #25 (`feat/store-checkout-upgrade` -> `main`), not merged |
+| CI on `8b7599a` | All checks green, including the full backend suite (6,345 tests) and the quality gate. The first run on `40859e2` failed 10 tests that still assumed one subscription per organization; they were updated, and the "from" price was fixed so a plan's yearly saving still shows (`8b7599a`). The first run also failed npm audit on two advisories published that day (cross-spawn, minimatch; lint toolchain only), fixed in `46f50b5`. |
+| First deploy attempt | `8b7599a`, 05:29 UTC. It stopped at `subscriptions.0008`: the data step used the reserved word `ONLY` as an SQL alias. CI's databases have no organizations when migrations run, so the statement never executed there. Nothing of 0008 was applied and the running release did not change. `billing.0004`, `catalog.0018`, `payments.0010` and `pricing.0006` were applied (additive; the old code ignores them). |
+| Fix | `0a33de8`: the alias renamed. Rehearsed as the migration role with organizations present (0008 reversed and applied again). A new test runs the data step with an organization. |
+| Release | `20261202T053616Z-0a33de8` (previous `20261130T174528Z-88aae56`), 05:36 UTC, 35 s |
+| Pre-deploy backup | `s3://we360-prod-backups-993191529937/predeploy/workeasy/20261202T053621Z`. Also `…/20261202T052901Z` from the stopped attempt. |
+| Migrations | `subscriptions.0008` OK, `tenancy.0019` OK |
+| Images | Delta layers on the live images, verified file-for-file identical to full builds: backend `sha256:88432278…` (17,910 paths), frontend `sha256:c5f61d86…` (19,972 paths, Node pinned to production's 24.22.3) |
+| `verify-deployment.sh --public` | 0 failures; web and api 0 restarts, 0 errors and 0 5xx in the first minutes |
+| Live check | Public prices are each product's paid plan at its real period (Easy CRM ₹9,999/year; EasyBook, Easy Project and Help Desk ₹2,999/quarter). The product page shows the media gallery, What you get, Compare plans, the questions and the purchase panel. There is no Screenshots section and no sideways scroll at 390 px. Screenshots are in `~/w360-release-store-checkout/screens/live-after/`. |
+
+**Rollback.** Run `WE360-Rollback-workeasy` to `20261130T174528Z-88aae56`.
+- All six migrations are additive, so the previous code runs on the new schema.
+- After the rollback, the previous code would add a new purchase to the first open subscription. No reverse migration is needed for a quick rollback.
+- To undo the data step: `migrate subscriptions 0007`. It is refused once an organization holds two open subscriptions.
+
+**Owner follow-ups**
+- Fill in the yearly plans' usage allowances (WhatsApp messages, AI tokens) in the Publisher. The comparison shows "—" where nothing is set, never a guess.
+- Configure product trials where wanted (Product Manager → Availability). Today every live product sells its ₹0 "Trial Plan" instead.
+- Merge PR #25 (it carries PRs #23 and #24).
