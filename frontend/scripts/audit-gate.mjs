@@ -23,18 +23,6 @@ export const ACCEPTED = new Map([
     },
   ],
   [
-    "GHSA-g3hv-75wg-m249",
-    {
-      // minimatch >=7.0.0 <11.0.1 (ReDoS-style DoS via globparts):
-      // eslint-config-next -> typescript-eslint ->
-      // @typescript-eslint/typescript-estree -> minimatch 10.x. Even the latest
-      // typescript-estree (8.72.1) requires minimatch ^10, so there is no
-      // in-range fix (owner decision 2026-11-05).
-      owner: "platform owner",
-      reviewBy: null,
-    },
-  ],
-  [
     "GHSA-fc5q-39xc-vjpf",
     {
       // picomatch <= 4.0.7 (high: ReDoS through single-branch repeated
