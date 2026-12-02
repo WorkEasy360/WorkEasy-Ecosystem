@@ -379,3 +379,30 @@ def test_another_organization_cannot_see_a_scheduled_term(shop, store_plans, con
     other = console_org()
     with in_scope(other["org"].id):
         assert ScheduledTerm.objects.count() == 0
+
+
+def test_the_migration_scopes_an_existing_single_product_subscription(shop, store_plans):
+    """subscriptions.0008's data step, run with organizations present (it first
+    shipped with a reserved word as an SQL alias - harmless on an empty test
+    database, a syntax error on production's)."""
+    import importlib
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from workeasy360.commercial.subscriptions.models import Subscription
+
+    buy(shop, "crm_professional")
+    with in_scope(shop["id"]):
+        Subscription.unscoped.filter(organization_id=shop["id"]).update(product_code="")
+    step = importlib.import_module(
+        "workeasy360.commercial.subscriptions.migrations.0008_product_scope_and_scheduled_terms"
+    )
+    step.scope_single_product_subscriptions(None, SimpleNamespace(connection=connection))
+    with in_scope(shop["id"]):
+        scopes = list(
+            Subscription.unscoped.filter(organization_id=shop["id"]).values_list(
+                "product_code", flat=True
+            )
+        )
+    assert scopes == ["crm"]

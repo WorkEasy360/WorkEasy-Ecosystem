@@ -17,7 +17,7 @@ import workeasy360.platform.tenancy.models
 _ENTER = "SELECT set_config('app.organization_id', %s, true)"
 _SCOPE = """
 UPDATE subscriptions_subscription s
-   SET product_code = only.product_code
+   SET product_code = one_product.product_code
   FROM (
         SELECT i.subscription_id, MIN(i.product_code) AS product_code
           FROM subscriptions_item i
@@ -25,8 +25,8 @@ UPDATE subscriptions_subscription s
         HAVING COUNT(DISTINCT i.product_code) = 1
            AND MIN(i.product_code) <> ''
            AND BOOL_AND(i.bundle_version_id IS NULL)
-       ) only
- WHERE s.id = only.subscription_id
+       ) one_product
+ WHERE s.id = one_product.subscription_id
    AND s.product_code = ''
    AND s.status <> 'expired'
 """
