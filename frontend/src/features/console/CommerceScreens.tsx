@@ -109,7 +109,7 @@ export function HomeScreen() {
         title={name ? `Welcome, ${name}` : "Welcome"}
         lead={access?.organization.display_name}
         actions={
-          <Link className="w360-btn w360-btn-primary" href={`/o/${slug}/explore`}>
+          <Link className="w360-btn w360-btn-primary" href={`/o/${slug}/store`}>
             Explore products
           </Link>
         }
@@ -119,7 +119,7 @@ export function HomeScreen() {
           {({ held }) =>
             held.length === 0 ? (
               <p className={cp.muted}>
-                Nothing here yet. <Link href={`/o/${slug}/explore`}>Explore products</Link> to buy one or start a free
+                Nothing here yet. <Link href={`/o/${slug}/store`}>Explore products</Link> to buy one or start a free
                 trial.
               </p>
             ) : (
@@ -175,7 +175,7 @@ export function HomeScreen() {
             }
           </LoadGate>
           <p>
-            <Link href={`/o/${slug}/explore`}>See plans and prices</Link>
+            <Link href={`/o/${slug}/store`}>See plans and prices</Link>
           </p>
         </Panel>
         <Panel title="Recent activity">
@@ -280,7 +280,7 @@ export function CheckoutScreen() {
         <div role="alert" className={local.problem}>
           <p>Nothing was chosen to buy.</p>
           <p>
-            <Link href={`/o/${slug}/explore`}>Explore products</Link>
+            <Link href={`/o/${slug}/store`}>Explore products</Link>
           </p>
         </div>
       ) : !canBuy ? (

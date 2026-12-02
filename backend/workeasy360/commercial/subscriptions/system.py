@@ -118,6 +118,7 @@ def process_due_subscriptions(*, at: datetime | None = None) -> dict[str, int]:
         "periods_rolled": 0,
         "product_trials_expired": 0,
         "product_trials_converted": 0,
+        "terms_started": 0,
         "failed": 0,
     }
 
@@ -130,6 +131,11 @@ def process_due_subscriptions(*, at: datetime | None = None) -> dict[str, int]:
     # this schedule is set for that is unremarkable; the trigger for a
     # cheaper work list is recorded in docs/phase-2/performance-review.md.
     for organization_id in all_organization_ids():
+        # ADR-080: a paid term bought during a trial or a running term starts
+        # first, so the subscription it continues is changed in place before
+        # the sweep would expire the trial or renew the old plan.
+        started = apply_due_terms(organization_id, at=moment, notify=False)
+        counts["terms_started"] += started
         try:
             due = subscriptions_due_for_attention(organization_id, at=moment)
         except SoftTimeLimitExceeded:
@@ -173,7 +179,7 @@ def process_due_subscriptions(*, at: datetime | None = None) -> dict[str, int]:
             expired = converted = 0
         counts["product_trials_expired"] += expired
         counts["product_trials_converted"] += converted
-        if changed or expired or converted:
+        if changed or expired or converted or started:
             notify_commercial_change(organization_id)
 
     if any(counts.values()):
@@ -273,6 +279,17 @@ def _process_one(
 
         status = subscription.status_enum
 
+        if _term_waiting(subscription, moment):
+            # ADR-080: a paid term due to replace this one has not started
+            # (it failed and is retried). Expiring or renewing now would cut
+            # access or bill the old plan for a period already paid for.
+            logger.warning(
+                "commercial.system.term_blocks_transition",
+                organization_id=str(organization_id),
+                subscription_id=str(subscription_id),
+            )
+            return applied
+
         if (
             status is SubscriptionStatus.TRIALING
             and subscription.trial_ends_at is not None
@@ -303,6 +320,260 @@ def _process_one(
             applied["periods_rolled"] = 1
 
     return applied
+
+
+def _term_waiting(subscription: Any, moment: datetime) -> bool:
+    from workeasy360.commercial.subscriptions.models import ScheduledTerm
+
+    if not subscription.product_code:
+        return False
+    return ScheduledTerm.unscoped.filter(
+        organization_id=subscription.organization_id,
+        product_code=subscription.product_code,
+        status=ScheduledTerm.Status.SCHEDULED,
+        starts_at__lte=moment,
+    ).exists()
+
+
+# --- ADR-080: scheduled paid terms -----------------------------------------------
+
+#: Called with ``(term, subscription, line)`` inside the transaction that started
+#: a term. ``payments`` links the order's invoice to the new first period here,
+#: so the period invoicing finds it paid - this module never imports payments.
+_term_listeners: list[Callable[[Any, Any, Any], None]] = []
+
+TERMS_STARTED = "commercial_terms_started_total"
+
+
+def on_term_applied(listener: Callable[[Any, Any, Any], None]) -> None:
+    if listener not in _term_listeners:
+        _term_listeners.append(listener)
+
+
+def apply_due_terms(
+    organization_id: UUID, *, at: datetime | None = None, notify: bool = True
+) -> int:
+    """Start every scheduled term of one organization whose date has come.
+    A term that fails stays scheduled and is retried by the next sweep.
+    Provisioning is told once at the end (``notify=False``: the caller - the
+    clock's sweep - tells it itself, after its other transitions)."""
+    from workeasy360.commercial.subscriptions.selectors import terms_due
+
+    moment = at or timezone.now()
+    try:
+        due = terms_due(organization_id, at=moment)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.error(
+            "commercial.system.terms_scan_failed",
+            organization_id=str(organization_id),
+            error_type=type(exc).__name__,
+        )
+        return 0
+    started = 0
+    for term_id in due:
+        try:
+            started += int(apply_term(organization_id, term_id, at=moment, notify=False))
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:
+            metrics.increment(TERMS_STARTED, outcome="failed")
+            logger.error(
+                "commercial.system.term_failed",
+                organization_id=str(organization_id),
+                term_id=str(term_id),
+                error_type=type(exc).__name__,
+            )
+    if started and notify:
+        notify_commercial_change(organization_id)
+    return started
+
+
+def apply_term(
+    organization_id: UUID,
+    term_id: UUID,
+    *,
+    at: datetime | None = None,
+    notify: bool = True,
+) -> bool:
+    """Start one scheduled paid term (ADR-080), at or after its ``starts_at``.
+
+    In one transaction: the line it follows ends at ``starts_at``; the
+    product's own subscription is changed in place (status active, the term's
+    interval, its first period ``starts_at``..``ends_at``) or opened; the paid
+    line is added at ``starts_at`` with the price agreed at checkout; listeners
+    link the order's invoice to that period. Idempotent: a term that is no
+    longer ``scheduled`` is left alone. Returns whether it started.
+    """
+    from django.db.models import Q
+
+    from workeasy360.commercial.catalog import selectors as catalog
+    from workeasy360.commercial.subscriptions import services
+    from workeasy360.commercial.subscriptions.models import (
+        ScheduledTerm,
+        Subscription,
+        SubscriptionItem,
+    )
+    from workeasy360.commercial.subscriptions.terms import TERM_TIMER
+    from workeasy360.contracts.enums import BillingInterval
+    from workeasy360.contracts.errors import CommercialError
+    from workeasy360.integration.scheduling import services as scheduling
+
+    moment = at or timezone.now()
+    with (
+        system_scope(
+            organization_id, reason="A paid term bought earlier reached its start"
+        ),
+        transaction.atomic(),
+    ):
+        term = (
+            ScheduledTerm.unscoped.select_for_update()
+            .filter(id=term_id, organization_id=organization_id)
+            .first()
+        )
+        if term is None or term.status != ScheduledTerm.Status.SCHEDULED:
+            done = True
+        elif term.starts_at > moment:
+            return False
+        else:
+            done = False
+        if not done:
+            plan = catalog.require_plan_version(term.plan_version_id)
+            starts = term.starts_at
+            interval = BillingInterval(term.billing_interval)
+            outgoing = list(
+                SubscriptionItem.unscoped.select_for_update()
+                .filter(
+                    organization_id=organization_id,
+                    product_code=term.product_code,
+                    parent_item__isnull=True,
+                )
+                .filter(Q(removed_at__isnull=True) | Q(removed_at__gt=starts))
+                .exclude(subscription__status=SubscriptionStatus.EXPIRED.value)
+            )
+            own = (
+                Subscription.unscoped.select_for_update()
+                .filter(organization_id=organization_id, product_code=term.product_code)
+                .exclude(status=SubscriptionStatus.EXPIRED.value)
+                .first()
+            )
+            for line in outgoing:
+                line.removed_at = max(starts, line.added_at)
+                line.save(update_fields=["removed_at", "updated_at"])
+            previous = None
+            if own is None:
+                own = Subscription(
+                    organization_id=organization_id,
+                    product_code=term.product_code,
+                    status=SubscriptionStatus.ACTIVE.value,
+                    currency=term.currency,
+                    billing_interval=interval.value,
+                    collection_mode=CollectionMode.AUTOMATIC.value,
+                    renewal_policy=RenewalPolicy.AUTO_RENEW.value,
+                    current_period_start=starts,
+                    current_period_end=term.ends_at,
+                    activated_at=starts,
+                )
+                own.save()
+            else:
+                previous = own.status_enum
+                if previous not in (
+                    SubscriptionStatus.ACTIVE,
+                    SubscriptionStatus.TRIALING,
+                ):
+                    raise CommercialError(
+                        "The product's subscription is not open.",
+                        reason="subscription_not_open",
+                    )
+                if own.currency != term.currency:
+                    raise CommercialError(
+                        "The term's currency is not the subscription's.",
+                        reason="currency_mismatch",
+                    )
+                if previous is SubscriptionStatus.TRIALING:
+                    assert_transition(previous, SubscriptionStatus.ACTIVE)
+                own.status = SubscriptionStatus.ACTIVE.value
+                own.billing_interval = interval.value
+                own.renewal_policy = RenewalPolicy.AUTO_RENEW.value
+                own.current_period_start = starts
+                own.current_period_end = term.ends_at
+                own.activated_at = own.activated_at or starts
+                own.version += 1
+                own.save(
+                    update_fields=[
+                        "status",
+                        "billing_interval",
+                        "renewal_policy",
+                        "current_period_start",
+                        "current_period_end",
+                        "activated_at",
+                        "version",
+                        "updated_at",
+                    ]
+                )
+            line = services._create_plan_item(
+                subscription=own,
+                plan=plan,
+                quantity=term.quantity,
+                added_at=starts,
+                quote=None,
+                snapshot=term.price_snapshot,
+            )
+            term.status = ScheduledTerm.Status.APPLIED
+            term.applied_at = moment
+            term.subscription_id = own.id
+            term.subscription_item_id = line.id
+            term.failure_reason = ""
+            term.save(
+                update_fields=[
+                    "status",
+                    "applied_at",
+                    "subscription_id",
+                    "subscription_item_id",
+                    "failure_reason",
+                    "updated_at",
+                ]
+            )
+            for listener in _term_listeners:
+                listener(term, own, line)
+            _publish(
+                own,
+                schemas.SUBSCRIPTION_ITEM_ADDED_V1.event_type,
+                services._item_payload(own, line),
+            )
+            if previous is SubscriptionStatus.TRIALING:
+                _publish(
+                    own,
+                    schemas.TRIAL_ENDED_V1.event_type,
+                    {
+                        "organization_id": str(organization_id),
+                        "subscription_id": str(own.id),
+                        "converted": True,
+                    },
+                )
+            audit.record_system(
+                organization_id,
+                "commercial.subscription.term_started",
+                resource_type="subscriptions.item",
+                resource_id=line.id,
+                changes={
+                    "plan": term.plan_code,
+                    "order": term.order_number,
+                    "starts_at": starts.isoformat(),
+                    "ends_at": term.ends_at.isoformat(),
+                    "replaces": term.replaces,
+                    "outgoing_lines": [str(o.id) for o in outgoing],
+                },
+                reason="A paid term bought earlier reached its start date.",
+            )
+            metrics.increment(TERMS_STARTED, outcome="started")
+    scheduling.complete(TERM_TIMER, term_id, organization_id=organization_id)
+    if done:
+        return False
+    if notify:
+        notify_commercial_change(organization_id)
+    return True
 
 
 def _expire_trial(subscription: Any, moment: datetime) -> None:
@@ -682,17 +953,29 @@ def add_paid_line(
     billing_interval: Any,
     snapshot: dict[str, Any],
     order_number: str,
+    scope: str | None = None,
 ) -> tuple[Any, Any]:
     """Open the subscription (active, its first period starting now) or join
     the running one, and add the plan or bundle the order bought. Returns
     ``(subscription, line)``. Raises ``CommercialError`` with a ``reason``
-    when that is no longer possible - the caller refunds."""
+    when that is no longer possible - the caller refunds.
+
+    ADR-080: a plan goes into its product's own subscription unless ``scope``
+    says otherwise (a cart's lines share the organization-wide one, ``""``)."""
     from workeasy360.commercial.catalog import selectors as catalog
     from workeasy360.commercial.subscriptions import services
     from workeasy360.contracts.enums import CollectionMode, PlanKind
     from workeasy360.contracts.errors import CommercialError
 
     now = timezone.now()
+    # ADR-080: a plan goes into its product's own subscription (an add-on into
+    # its base's); a bundle into the organization-wide one.
+    if scope is None:
+        scope = (
+            services.scope_for(catalog.require_plan_version(plan_version_id))
+            if plan_version_id is not None
+            else ""
+        )
     subscription = services._open_subscription(
         ctx,
         billing_interval=billing_interval,
@@ -701,6 +984,7 @@ def add_paid_line(
         now=now,
         trial_days=0,
         trial_source=None,
+        scope=scope,
     )
     if subscription.status_enum is not SubscriptionStatus.ACTIVE:
         raise CommercialError(
@@ -719,7 +1003,9 @@ def add_paid_line(
         plan = catalog.require_plan_version(plan_version_id)
         if plan.plan_kind is PlanKind.ADD_ON:
             services._assert_add_on_base(subscription, plan)
-        if services._open_line_for(subscription, [plan.product_code]):
+        if services._open_line_for(
+            subscription, [plan.product_code]
+        ) or services._held_elsewhere([plan.product_code], subscription):
             raise CommercialError("The product is already held.", reason="already_owned")
         line = services._create_plan_item(
             subscription=subscription,
@@ -743,7 +1029,10 @@ def add_paid_line(
         declined = set(declined_plan_version_ids)
         wanted = [i for i in bundle.items if i.plan_version_id not in declined]
         plans = catalog.plan_versions([i.plan_version_id for i in wanted])
-        if services._open_line_for(subscription, [i.product_code for i in wanted]):
+        codes = [i.product_code for i in wanted]
+        if services._open_line_for(subscription, codes) or services._held_elsewhere(
+            codes, subscription
+        ):
             raise CommercialError(
                 "A product in the bundle is already held.", reason="already_owned"
             )

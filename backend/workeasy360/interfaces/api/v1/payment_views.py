@@ -76,6 +76,8 @@ _ORDER_FIELDS = (
     "cart_items",
     # ADR-058: the coupon code the customer typed; the server prices it.
     "coupon_code",
+    # ADR-080: the customer accepted when a scheduled plan starts.
+    "accept_schedule",
 )
 
 

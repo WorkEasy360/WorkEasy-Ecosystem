@@ -361,6 +361,9 @@ class BillingInterval(_StrEnum):
     #: Phase 8 extension: every six months ("bi-annual" in the plan builder).
     SEMI_ANNUAL = "semi_annual"
     ANNUAL = "annual"
+    #: ADR-080: multi-year terms, sold and renewed like any other interval.
+    BIENNIAL = "biennial"
+    TRIENNIAL = "triennial"
     ONE_TIME = "one_time"
 
     @property
@@ -374,6 +377,8 @@ _INTERVAL_MONTHS: dict[BillingInterval, int] = {
     BillingInterval.QUARTERLY: 3,
     BillingInterval.SEMI_ANNUAL: 6,
     BillingInterval.ANNUAL: 12,
+    BillingInterval.BIENNIAL: 24,
+    BillingInterval.TRIENNIAL: 36,
     BillingInterval.ONE_TIME: 0,
 }
 

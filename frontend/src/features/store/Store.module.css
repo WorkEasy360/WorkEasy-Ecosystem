@@ -3,7 +3,8 @@
  * own tokens below: the dark green band, the action green (white text, AA),
  * the mint surfaces. */
 
-.shell {
+.shell,
+.embedded {
   /* The Store redesign (2026-11-30, the owner's brief): WorkEasy360 green on a
    * near-white canvas. #008C45 is the brand green for fills, rules and icons;
    * white text on it is 4.3:1 (below WCAG AA for small text), so buttons and
@@ -26,12 +27,25 @@
   --store-teal-end: #00553f;
   --store-radius: 14px;
   --store-width: 1240px;
+  color: var(--store-ink);
+}
+
+.shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--store-canvas);
-  color: var(--store-ink);
   overflow-x: clip;
+}
+
+/* ADR-080: the same Store drawn inside User Admin's own frame (its sidebar and
+ * organization header stay); the content is the public Store's. */
+.embedded {
+  --store-sticky-top: 16px;
+  background: var(--store-canvas);
+  border-radius: var(--store-radius);
+  padding: 4px 0 24px;
+  min-width: 0;
 }
 
 .main {

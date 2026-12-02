@@ -77,7 +77,14 @@ def offers(ctx: TenantContext) -> dict[str, Any]:
     now = timezone.now()
     listing = catalog.marketplace_offers(at=now)
     account = billing_account_or_none(ctx.organization_id)
-    currency = account.currency if account is not None else None
+    # ADR-080: before billing details exist, the Store's own default currency -
+    # the prices the public Store shows - rather than no prices at all. The
+    # checkout opens the billing account; every order is priced again there.
+    currency = (
+        account.currency
+        if account is not None
+        else _currency_for(None, pricing.direct_currencies())
+    )
     region = account.billing_region if account is not None else ""
     _attach_prices(listing, currency=currency, region=region, at=now)
 
@@ -109,21 +116,51 @@ def _currency_for(requested: Any, available: list[str]) -> str | None:
     return available[0] if available else None
 
 
-def _starting_price(plans: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The lowest flat monthly price among a product's standard plans, else
-    the lowest flat price of any interval - what "from X / month" shows."""
-    flat = [
-        price
+def paid_prices(
+    plans: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """``(plan, price)`` for every **paid** recurring price of a product's
+    standard plans: never a free trial, a free plan or a one-time price
+    (ADR-080 - a trial is shown as a trial, not as the price)."""
+    return [
+        (plan, price)
         for plan in plans
-        if plan["kind"] == "standard"
-        for price in plan["prices"]
-        if price.get("amount_minor") is not None
+        if plan.get("kind", "standard") == "standard"
+        and plan.get("billing_type") != "free_trial"
+        for price in plan.get("prices", [])
+        if (price.get("amount_minor") or 0) > 0
+        and price.get("interval") not in (None, "", "one_time")
     ]
-    monthly = [p for p in flat if p["interval"] == "monthly"]
-    pool = monthly or flat
+
+
+def _per_month(price: dict[str, Any]) -> float:
+    from workeasy360.contracts.enums import BillingInterval
+
+    try:
+        months = BillingInterval(price["interval"]).months or 12
+    except ValueError:
+        months = 1
+    return float(price["amount_minor"]) / months
+
+
+def starting_paid(
+    plans: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """The cheapest paid plan by its monthly cost, as ``(plan, price)`` - the
+    price shown is that plan's real amount and interval ("from ₹9,999/year"),
+    never a ₹0 trial and never a made-up "/month"."""
+    pool = paid_prices(plans)
     if not pool:
         return None
-    best = min(pool, key=lambda p: p["amount_minor"])
+    return min(pool, key=lambda pair: (_per_month(pair[1]), pair[1]["amount_minor"]))
+
+
+def _starting_price(plans: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """What the card's "from" shows (``starting_paid``)."""
+    found = starting_paid(plans)
+    if found is None:
+        return None
+    _plan, best = found
     return {
         "amount_minor": best["amount_minor"],
         "currency": best["currency"],
@@ -260,7 +297,14 @@ def explore(ctx: TenantContext) -> dict[str, Any]:
     authz.require(ctx, "platform.organization.view")
     now = timezone.now()
     account = billing_account_or_none(ctx.organization_id)
-    currency = account.currency if account is not None else None
+    # ADR-080: before billing details exist, the Store's own default currency -
+    # the prices the public Store shows - rather than no prices at all. The
+    # checkout opens the billing account; every order is priced again there.
+    currency = (
+        account.currency
+        if account is not None
+        else _currency_for(None, pricing.direct_currencies())
+    )
     region = account.billing_region if account is not None else ""
     products, bundles = _products_with_offers(currency, region, now)
 
@@ -286,6 +330,20 @@ def explore(ctx: TenantContext) -> dict[str, Any]:
             state = "unavailable"
         product["trial_state"] = state
         product.update(_trial_facts(state, holding, latest.get(product["code"]), now))
+        # ADR-080: a paid plan already bought that starts when this one ends.
+        product["scheduled"] = (
+            {
+                "plan_code": holding.scheduled_plan_code,
+                "plan_name": holding.scheduled_plan_name,
+                "starts_at": holding.scheduled_starts_at.isoformat(),
+                "ends_at": holding.scheduled_ends_at.isoformat()
+                if holding.scheduled_ends_at
+                else None,
+                "interval": holding.scheduled_interval,
+            }
+            if holding is not None and holding.scheduled_starts_at is not None
+            else None
+        )
     return {
         "currency": currency,
         "billing_account": account is not None,

@@ -223,7 +223,7 @@ export function AppCard({
         {app.state === "no_entitlement" && (
           <Link
             className={ended ? "w360-btn w360-btn-primary" : "w360-btn w360-btn-secondary"}
-            href={exploreHref ?? `/o/${orgSlug}/explore`}
+            href={exploreHref ?? `/o/${orgSlug}/store`}
             aria-label={lapsed ? `Renew or buy again: ${app.display_name}` : expired ? `Upgrade or buy: ${app.display_name}` : undefined}
           >
             {lapsed ? "Renew / Buy again" : expired ? "Upgrade / Buy now" : "Explore products"}

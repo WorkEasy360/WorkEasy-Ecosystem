@@ -405,9 +405,16 @@ def test_another_organization_cannot_see_or_cancel_my_trial(shop, console_org, l
 # --- converting ----------------------------------------------------------------------------
 
 
-def test_buying_during_a_trial_converts_it_without_a_second_entitlement(shop):
+def test_buying_during_a_trial_converts_it_without_a_second_entitlement(
+    shop, monkeypatch
+):
+    """ADR-080: the plan bought during the trial is paid for now and starts when
+    the trial ends - the customer keeps every trial day."""
     from workeasy360.commercial.subscriptions.models import Subscription
-    from workeasy360.commercial.subscriptions.system import settle_product_trials
+    from workeasy360.commercial.subscriptions.system import (
+        apply_due_terms,
+        settle_product_trials,
+    )
     from workeasy360.contracts.enums import ProductTrialStatus
     from workeasy360.platform.entitlements.models import Entitlement
 
@@ -419,14 +426,22 @@ def test_buying_during_a_trial_converts_it_without_a_second_entitlement(shop):
         shop["slug"],
         shop["id"],
         plan_version_id=str(shop["catalog"]["versions"]["crm_professional"].id),
+        accept_schedule=True,
     )
     assert order["status"] == "fulfilled"
+    # Paid, and the trial still runs: no subscription yet.
+    assert len(tenant_rows(Subscription, shop["id"])) == 0
+    assert decision(shop).status.value == "trial"
 
-    # One subscription, paid; the product is now ACTIVE, not trial.
-    assert len(tenant_rows(Subscription, shop["id"])) == 1
-    assert decision(shop).status.value == "active"
-
-    assert settle_product_trials(shop["id"]) == (0, 1)
+    ends = trials_of(shop)[0].ends_at
+    after = ends + timedelta(minutes=1)
+    with monkeypatch.context() as clock:
+        clock.setattr(timezone, "now", lambda: after)
+        assert apply_due_terms(shop["id"]) == 1
+        # One subscription, paid; the product is now ACTIVE, not trial.
+        assert len(tenant_rows(Subscription, shop["id"])) == 1
+        assert decision(shop).status.value == "active"
+        assert settle_product_trials(shop["id"]) == (0, 1)
     assert trials_of(shop)[0].status_enum is ProductTrialStatus.CONVERTED
     # Exactly one live entitlement for the product: the paid one.
     live = [
@@ -445,15 +460,22 @@ def test_buying_twice_or_retrying_the_payment_does_not_duplicate_anything(shop):
 
     start(shop)
     version = str(shop["catalog"]["versions"]["crm_professional"].id)
-    place_and_pay(shop["client"], shop["slug"], shop["id"], plan_version_id=version)
+    place_and_pay(
+        shop["client"],
+        shop["slug"],
+        shop["id"],
+        plan_version_id=version,
+        accept_schedule=True,
+    )
     again = shop["client"].post(
         url(shop["slug"], "orders"),
-        {"plan_version_id": version},
+        {"plan_version_id": version, "accept_schedule": True},
         content_type="application/json",
         HTTP_IDEMPOTENCY_KEY=uuid.uuid4().hex,
     )
-    assert again.status_code >= 400  # already owned
-    assert len(tenant_rows(Subscription, shop["id"])) == 1
+    assert (again.status_code, again.json()["reason"]) == (409, "change_scheduled")
+    # ADR-080: the paid plan waits for the trial's end; nothing opened twice.
+    assert len(tenant_rows(Subscription, shop["id"])) == 0
 
 
 def test_a_converted_trial_earns_commission_only_as_the_ordinary_sale(shop):
@@ -545,8 +567,8 @@ def test_two_products_bought_one_on_trial_and_one_untouched(shop):
         "vault": None,
     }
     assert not statuses["vault"].allowed
-    # The trial added no subscription: the two purchases share the one there is.
-    assert len(tenant_rows(Subscription, shop["id"])) == 1
+    # The trial added no subscription; each purchase has its product's own (ADR-080).
+    assert len(tenant_rows(Subscription, shop["id"])) == 2
 
     # Trial of the fourth product is independent of the third.
     assert start(shop, "vault", "vault_team").status_code == 201

@@ -158,13 +158,19 @@ def _subscription(shop):
     return shop["client"].get(url(shop["slug"], "subscriptions")).json()["results"][0]
 
 
+def _all_subscriptions(shop):
+    """ADR-080: CRM and Books were bought one by one - each has its own."""
+    return shop["client"].get(url(shop["slug"], "subscriptions")).json()["results"]
+
+
 def test_an_entitlement_ended_now_tells_everyone_who_could_open_it(team):
-    cancelled = post(
-        team["client"],
-        url(team["slug"], f"subscriptions/{_subscription(team)['id']}/cancel"),
-        {"immediate": True, "reason_code": "customer_request"},
-    )
-    assert cancelled.status_code == 200, cancelled.content
+    for subscription in _all_subscriptions(team):
+        cancelled = post(
+            team["client"],
+            url(team["slug"], f"subscriptions/{subscription['id']}/cancel"),
+            {"immediate": True, "reason_code": "customer_request"},
+        )
+        assert cancelled.status_code == 200, cancelled.content
 
     owner, seated, unseated = (
         team["owner"],
@@ -184,18 +190,19 @@ def test_an_entitlement_ended_now_tells_everyone_who_could_open_it(team):
 def test_an_entitlement_reaching_its_end_tells_products_when_the_sweep_records_it(team):
     from workeasy360.commercial.subscriptions.system import process_due_subscriptions
 
-    subscription = _subscription(team)
-    cancelled = post(
-        team["client"],
-        url(team["slug"], f"subscriptions/{subscription['id']}/cancel"),
-        {"immediate": False, "reason_code": "customer_request"},
-    )
-    assert cancelled.status_code == 200
+    subscriptions = _all_subscriptions(team)
+    for subscription in subscriptions:
+        cancelled = post(
+            team["client"],
+            url(team["slug"], f"subscriptions/{subscription['id']}/cancel"),
+            {"immediate": False, "reason_code": "customer_request"},
+        )
+        assert cancelled.status_code == 200
     # Still running to the period end: nobody is signed out yet.
     assert _owed(team["owner"]) == set()
 
-    after = timezone.datetime.fromisoformat(
-        subscription["current_period_end"]
+    after = max(
+        timezone.datetime.fromisoformat(s["current_period_end"]) for s in subscriptions
     ) + timedelta(minutes=1)
     process_due_subscriptions(at=after)
     assert ("crm", team["owner"].pk, "entitlement_ended") in _owed(team["owner"])

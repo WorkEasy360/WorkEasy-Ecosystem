@@ -207,6 +207,17 @@
   font-size: 0.8rem;
 }
 
+/* ADR-080: the free trial, shown on its own line - never as the price. */
+.trialLine {
+  margin: 2px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--store-green);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 .actions {
   position: relative;
   z-index: 1;

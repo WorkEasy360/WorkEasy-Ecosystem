@@ -1,0 +1,570 @@
+/* ADR-080: the checkout (the owner's reference, page 3) - the same in the public
+ * Store and the User Admin Store. Two columns sized by the content area (about
+ * 65 / 35), the order summary sticky beside the forms; one column when the area
+ * is narrow, with the summary and its button right after the forms. */
+
+.page {
+  container-type: inline-size;
+  padding-bottom: 32px;
+}
+
+.stepsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin: 8px 0 14px;
+  padding: 10px 16px;
+  background: var(--store-surface);
+  border: 1px solid var(--store-line);
+  border-radius: 12px;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+  color: var(--store-muted);
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step + .step::before {
+  content: "";
+  display: inline-block;
+  width: 28px;
+  height: 1px;
+  margin-right: 2px;
+  background: var(--store-line);
+}
+
+.stepMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--store-line);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.stepDone {
+  color: var(--store-green);
+}
+
+.stepDone .stepMark {
+  background: var(--store-green);
+  border-color: var(--store-green);
+  color: #fff;
+}
+
+.stepNow {
+  color: var(--store-ink);
+  font-weight: 700;
+}
+
+.stepNow .stepMark {
+  background: var(--store-ink);
+  border-color: var(--store-ink);
+  color: #fff;
+}
+
+.secure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--store-green);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.back {
+  margin: 0 0 4px;
+  font-size: 0.88rem;
+}
+
+.back a {
+  color: var(--store-green);
+  font-weight: 600;
+}
+
+.title {
+  margin: 0 0 16px;
+  font-size: clamp(1.5rem, 3cqi, 2rem);
+  font-weight: 800;
+  color: var(--store-ink);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  gap: clamp(16px, 2.4cqi, 28px);
+  align-items: start;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: var(--store-sticky-top, 88px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--store-ink);
+}
+
+.muted {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: 0.88rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--store-ink);
+}
+
+.field :global(.w360-input) {
+  width: 100%;
+  min-height: 42px;
+}
+
+.field input[readonly] {
+  background: var(--store-canvas);
+  color: var(--store-muted);
+}
+
+.fieldWide {
+  grid-column: 1 / -1;
+}
+
+.phone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.phone > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--store-line);
+  border-radius: 8px;
+  background: var(--store-canvas);
+  font-weight: 600;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--store-green);
+  flex: 0 0 auto;
+}
+
+.problems {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--w360-danger, #b42318);
+  font-size: 0.86rem;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--store-line);
+  border-radius: 10px;
+  background: var(--store-canvas);
+  align-self: flex-start;
+}
+
+.segmented button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.segmented button[aria-checked="true"] {
+  background: var(--store-surface);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+  font-weight: 700;
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--store-green);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.linkButton:disabled {
+  color: var(--store-muted);
+  cursor: wait;
+}
+
+/* The scheduled plan: what keeps running, what is paid today, when it starts. */
+.schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1.5px solid var(--store-green);
+  background: var(--store-green-soft);
+}
+
+.scheduleFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 22px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.trialFacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.trialFacts dt {
+  color: var(--store-muted);
+  font-size: 0.8rem;
+}
+
+.trialFacts dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+
+.ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.ticks li {
+  display: flex;
+  gap: 8px;
+}
+
+.ticks svg,
+.assurances svg {
+  color: var(--store-green);
+  flex: 0 0 auto;
+}
+
+.methods {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.method {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--store-line);
+  border-radius: 12px;
+  background: var(--store-surface);
+}
+
+.methodOn {
+  border-color: var(--store-green);
+  background: var(--store-green-soft);
+}
+
+.method input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--store-green);
+}
+
+.methodText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.methodText strong {
+  font-size: 0.95rem;
+}
+
+.methodText span {
+  color: var(--store-muted);
+  font-size: 0.8rem;
+}
+
+.walletInput {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  grid-column: 2 / -1;
+}
+
+.walletInput input {
+  width: 140px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--store-line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+/* --- the order summary ------------------------------------------------------------ */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(16, 24, 40, 0.08);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.itemText strong {
+  font-size: 0.98rem;
+}
+
+.itemText span {
+  color: var(--store-muted);
+  font-size: 0.8rem;
+}
+
+.change {
+  color: var(--store-green);
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.coupon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 0;
+}
+
+.coupon :global(.w360-input) {
+  min-height: 42px;
+  text-transform: uppercase;
+}
+
+.couponOn {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.amounts,
+.dates {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.amounts > div,
+.dates > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.amounts dt,
+.dates dt {
+  color: var(--store-muted);
+}
+
+.amounts dd,
+.dates dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.dates {
+  padding-top: 10px;
+  border-top: 1px dashed var(--store-line);
+  font-size: 0.84rem;
+}
+
+.discount dd {
+  color: var(--store-green);
+}
+
+.total {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--store-line);
+}
+
+.total dt,
+.total dd {
+  color: var(--store-ink) !important;
+  font-weight: 800;
+}
+
+.total dd {
+  font-size: 1.45rem;
+}
+
+.pay {
+  width: 100%;
+  justify-content: center;
+  min-height: 50px;
+  font-size: 1.02rem;
+}
+
+.terms {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.terms a {
+  color: var(--store-green);
+}
+
+.assurances {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 18px;
+  list-style: none;
+  font-size: 0.86rem;
+  border-radius: 14px;
+}
+
+.assurances li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.supportLink {
+  color: var(--store-green);
+  font-weight: 700;
+}
+
+@container (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@container (max-width: 520px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card,
+  .summary {
+    padding: 16px;
+  }
+}

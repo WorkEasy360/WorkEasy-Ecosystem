@@ -49,7 +49,9 @@ function remember(slug: string): void {
   }
 }
 
-export function StoreAccountProvider({ children }: { children: React.ReactNode }) {
+/** `fixedOrganization`: the User Admin Store is always for the console's own
+ * organization (ADR-080) - nothing is chosen or remembered there. */
+export function StoreAccountProvider({ children, fixedOrganization }: { children: React.ReactNode; fixedOrganization?: string }) {
   const [tick, setTick] = useState(0);
   const [state, setState] = useState<{ session: SessionState | null; organizations: OrganizationSummary[]; done: boolean }>({
     session: null,
@@ -85,15 +87,17 @@ export function StoreAccountProvider({ children }: { children: React.ReactNode }
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   const value = useMemo<StoreAccount>(() => {
     const { session, organizations, done } = state;
-    const wanted = chosen ?? (typeof window === "undefined" ? null : remembered());
-    const organization =
-      organizations.find((o) => o.slug === wanted) ?? (organizations.length === 1 ? organizations[0] : null) ?? organizations[0] ?? null;
+    const wanted = fixedOrganization ?? chosen ?? (typeof window === "undefined" ? null : remembered());
+    const organization = fixedOrganization
+      ? (organizations.find((o) => o.slug === fixedOrganization) ?? null)
+      : (organizations.find((o) => o.slug === wanted) ?? (organizations.length === 1 ? organizations[0] : null) ?? organizations[0] ?? null);
     return {
       status: !done ? "loading" : session?.authenticated ? "signed_in" : "signed_out",
       session,
       organizations,
       organization,
       chooseOrganization: (slug: string) => {
+        if (fixedOrganization) return;
         remember(slug);
         setChosen(slug);
       },
@@ -108,7 +112,7 @@ export function StoreAccountProvider({ children }: { children: React.ReactNode }
         }
       },
     };
-  }, [state, chosen, refresh]);
+  }, [state, chosen, refresh, fixedOrganization]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

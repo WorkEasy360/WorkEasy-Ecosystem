@@ -51,6 +51,7 @@ def _media_json(media: Any) -> dict[str, Any]:
         "content_type": media.content_type,
         "size_bytes": media.size_bytes,
         "caption": media.caption,
+        "alt_text": media.alt_text,
         "sort_order": media.sort_order,
     }
 
@@ -188,11 +189,13 @@ def media_item_view(
         return JsonResponse({"deleted": True})
     if request.method == "PATCH":
         with acting_scope(ctx):
+            body = _body(request)
             media = catalog_services.update_media_caption(
                 ctx,
                 product_id=product_id,
                 media_id=media_id,
-                caption=_body(request).get("caption", ""),
+                caption=body.get("caption"),
+                alt_text=body.get("alt_text"),
             )
         return JsonResponse(_media_json(media))
     video = product_manager.video_file_id(ctx, product_id, media_id)

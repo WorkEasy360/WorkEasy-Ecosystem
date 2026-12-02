@@ -613,6 +613,93 @@ def validate_bullets(raw: Any, *, field: str) -> list[str]:
     return [_plain(item, field=field, maximum=MAX_LIST_ITEM) for item in raw]
 
 
+#: ADR-080: the product page's feature cards and FAQs.
+MAX_FEATURE_CARDS: Final = 24
+MAX_FEATURE_TITLE: Final = 80
+MAX_FEATURE_TEXT: Final = 240
+MAX_FAQS: Final = 30
+MAX_FAQ_QUESTION: Final = 200
+MAX_FAQ_ANSWER: Final = 1500
+
+
+def _optional(item: Any, *, field: str, maximum: int) -> str:
+    """``_plain``, but blank is allowed (the caller drops an empty entry)."""
+    if item is None or not str(item).strip():
+        return ""
+    return _plain(item, field=field, maximum=maximum)
+
+
+def _entries(raw: Any, *, field: str, maximum: int) -> list[dict[str, Any]]:
+    if not isinstance(raw, list) or len(raw) > maximum:
+        raise CatalogValidationError(
+            f"{field} is a list of at most {maximum} entries.", field=field
+        )
+    if not all(isinstance(item, dict) for item in raw):
+        raise CatalogValidationError(f"Each {field} entry is an object.", field=field)
+    return raw
+
+
+def validate_feature_cards(raw: Any) -> list[dict[str, str]]:
+    """The "What you get" cards: a title, an optional line of description and
+    an optional allow-listed icon key. Empty cards are dropped."""
+    out: list[dict[str, str]] = []
+    for item in _entries(raw, field="feature_cards", maximum=MAX_FEATURE_CARDS):
+        unknown = sorted(set(item) - {"title", "description", "icon"})
+        if unknown:
+            raise CatalogValidationError(
+                f"A feature card has no field {unknown[0]!r}.", field="feature_cards"
+            )
+        title = _optional(
+            item.get("title"), field="feature_cards", maximum=MAX_FEATURE_TITLE
+        )
+        text = _optional(
+            item.get("description"), field="feature_cards", maximum=MAX_FEATURE_TEXT
+        )
+        icon = str(item.get("icon") or "").strip().lower()
+        if icon and icon not in PRODUCT_ICON_KEYS:
+            raise CatalogValidationError(
+                "A feature card's icon is one of: "
+                + ", ".join(sorted(PRODUCT_ICON_KEYS))
+                + ".",
+                field="feature_cards",
+            )
+        if not title and not text:
+            continue
+        if not title:
+            raise CatalogValidationError(
+                "Give every feature card a title.", field="feature_cards"
+            )
+        out.append({"title": title, "description": text, "icon": icon})
+    return out
+
+
+def validate_faqs(raw: Any) -> list[dict[str, str]]:
+    """The product page's questions and answers, in order. Empty pairs are
+    dropped; a question needs its answer and the other way round."""
+    out: list[dict[str, str]] = []
+    for item in _entries(raw, field="faqs", maximum=MAX_FAQS):
+        unknown = sorted(set(item) - {"question", "answer"})
+        if unknown:
+            raise CatalogValidationError(
+                f"A question has no field {unknown[0]!r}.", field="faqs"
+            )
+        question = _optional(item.get("question"), field="faqs", maximum=MAX_FAQ_QUESTION)
+        answer = str(item.get("answer") or "").replace("\r\n", "\n").strip()
+        if len(answer) > MAX_FAQ_ANSWER or "\x00" in answer:
+            raise CatalogValidationError(
+                f"An answer is at most {MAX_FAQ_ANSWER:,} characters.", field="faqs"
+            )
+        if not question and not answer:
+            continue
+        if not question or not answer:
+            raise CatalogValidationError(
+                "Every question needs an answer, and every answer a question.",
+                field="faqs",
+            )
+        out.append({"question": question, "answer": answer})
+    return out
+
+
 def validate_icon(raw: Any) -> str:
     """Empty (the frontend then draws a monogram) or one allow-listed key."""
     key = str(raw or "").strip().lower()
@@ -930,9 +1017,11 @@ MANAGER_STATUS: Final[dict[ProductStatus, str]] = {
 #: Store-listing images: PNG or JPEG only (SVG can carry script; WebP and GIF
 #: cannot be verified by signature here), bounded in bytes and in pixels.
 MEDIA_CONTENT_TYPES: Final = frozenset({"image/png", "image/jpeg"})
-#: ADR-068: up to ten (it was eight).
-MAX_SCREENSHOTS: Final = 10
+#: ADR-068: up to ten (it was eight); ADR-080: up to twenty-four, shown as
+#: thumbnails under the product page's main media.
+MAX_SCREENSHOTS: Final = 24
 MAX_MEDIA_CAPTION: Final = 140
+MAX_ALT_TEXT: Final = 200
 
 
 @dataclass(frozen=True, slots=True)

@@ -11,11 +11,12 @@ import { describeError } from "@/features/controlplane/ui";
 import { PAYMENT_POLL } from "@/features/console/BillingScreen";
 import { shelfPrice } from "@/features/storefront/StoreBrowser";
 import { useMyAccount, useStoreAccount } from "./account";
-import { CheckoutBand, TrustStrip } from "./Checkout";
+import { CheckoutBand, TrustStrip, useCheckoutCatalog } from "./Checkout";
+import { PERIOD_MONTHS, addMonths, dayLabel, termLabel, trialLength } from "./format";
+import { useStoreSurface } from "./surface";
 import { StoreSignInForm } from "./StoreAuth";
 import { takeReturnTo } from "./returnTo";
 import { AccessActions, useProductAccess } from "./productAccess";
-import { useShellCatalog } from "./StoreShell";
 import { myAccountLinks, storePaths } from "./links";
 import styles from "./Checkout.module.css";
 import shell from "./Store.module.css";
@@ -93,9 +94,11 @@ async function find(slug: string, params: URLSearchParams): Promise<Found> {
   return { outcome: "failed", setup, note: "This confirmation link is incomplete." };
 }
 
-function subscriptionState(order: Order | null | undefined, trial: ProductTrial | null | undefined): { label: string; tone: "ok" | "wait" | "bad" } {
+function subscriptionState(order: Order | null | undefined, trial: ProductTrial | null | undefined, now: number): { label: string; tone: "ok" | "wait" | "bad" } {
   if (trial) return trial.status === "active" ? { label: "Trial active", tone: "ok" } : { label: trial.status.replace(/_/g, " "), tone: "wait" };
   if (!order) return { label: "Checking…", tone: "wait" };
+  if (order.status === "fulfilled" && order.starts_at && new Date(order.starts_at).getTime() > now)
+    return { label: `Scheduled - starts ${dayLabel(order.starts_at)}`, tone: "ok" };
   if (order.status === "fulfilled") return { label: order.kind === "wallet" ? "Credited" : "Active", tone: "ok" };
   if (order.status === "paid") return { label: order.kind === "wallet" ? "Crediting" : "Activating", tone: "wait" };
   if (order.status === "pending_payment") return { label: "Waiting for payment", tone: "wait" };
@@ -165,8 +168,10 @@ export function CheckoutCompleteScreen() {
 
 function Confirmation({ found, slug, back, open }: { found: Found; slug: string; back: { url: string; label: string } | null; open: (path: string) => void }) {
   const { outcome, attempt, invoice, order, trial, setup } = found;
-  const state = subscriptionState(order, trial);
-  const catalog = useShellCatalog();
+  const [now] = useState(() => Date.now());
+  const state = subscriptionState(order, trial, now);
+  const catalog = useCheckoutCatalog();
+  const surface = useStoreSurface();
   const trialCard = trial ? catalog?.products.find((p) => p.code === trial.product_code) : undefined;
   const trialName = trialCard?.title ?? trial?.product_code ?? "";
   // Store redesign (2026-11-30): a plan bought for one product (paid, or a
@@ -186,13 +191,23 @@ function Confirmation({ found, slug, back, open }: { found: Found; slug: string;
   const links = myAccountLinks(slug);
   const wallet = order?.kind === "wallet" ? (order.lines?.[0] as { wallet_kind?: string } | undefined)?.wallet_kind : undefined;
   const currency = order?.currency ?? attempt?.currency ?? "INR";
+  // ADR-080: a plan bought while the product was still held starts later.
+  const scheduled = Boolean(order?.starts_at && new Date(order.starts_at).getTime() > now);
+  const boughtPlan = boughtCard?.plans.find((p) => p.name && order?.description?.startsWith(p.name));
+  const starts = trial ? new Date(trial.started_at) : order?.starts_at ? new Date(order.starts_at) : order?.fulfilled_at ? new Date(order.fulfilled_at) : null;
+  const ends = trial ? new Date(trial.ends_at) : starts && order ? addMonths(starts, PERIOD_MONTHS[order.billing_interval] ?? 1) : null;
+  const seats = trial ? trial.seats : boughtPlan ? boughtPlan.included_seats * (order?.quantity ?? 1) : null;
   const headline =
     outcome === "success"
       ? trial
-        ? "Your free trial has started"
+        ? "Free trial activated"
         : order?.kind === "wallet"
           ? "Recharge successful"
-          : "Payment successful - thank you!"
+          : scheduled
+            ? `Purchase successful - your plan starts ${dayLabel(order?.starts_at)}`
+            : order?.requires_payment === false && (order?.amount_due_minor ?? 0) === 0
+              ? "Your plan is active"
+              : "Purchase successful"
       : outcome === "pending"
         ? "Your payment is being confirmed"
         : "The payment did not go through";
@@ -210,7 +225,9 @@ function Confirmation({ found, slug, back, open }: { found: Found; slug: string;
             ? "Nothing was charged. Your access is set up automatically - open the product straight from here."
             : order?.kind === "wallet"
               ? `The payment is confirmed${wallet ? ` and your ${WALLET_NAME[wallet] ?? "wallet"} is credited once the order completes` : ""}.`
-              : "The payment is confirmed by the provider. Your subscription activates automatically."
+              : scheduled
+                ? "The payment is confirmed. Your current access keeps running until then, and the new plan starts by itself - nothing more to pay or do."
+                : "Your subscription is active and your seat is ready. Open the product now; invite your team whenever you like."
           : outcome === "pending"
             ? "We have not received the provider's confirmation yet. Nothing activates until it arrives; this page and My Account update when it does."
             : found.note ?? "Nothing was charged, and any Platform Wallet amount that was reserved has been released. You can try again."}
@@ -260,6 +277,39 @@ function Confirmation({ found, slug, back, open }: { found: Found; slug: string;
             <dd>{shelfPrice(attempt.amount_minor, currency)}</dd>
           </div>
         )}
+        {order && order.kind !== "wallet" && (
+          <div>
+            <dt>Plan</dt>
+            <dd>
+              {order.description}
+              {order.billing_interval ? ` · ${termLabel(order.billing_interval)}` : ""}
+            </dd>
+          </div>
+        )}
+        {trial && (
+          <div>
+            <dt>Trial</dt>
+            <dd>{trialLength(trial.duration_days) ?? `${trial.duration_days} days`}</dd>
+          </div>
+        )}
+        {outcome === "success" && order?.kind !== "wallet" && starts && (
+          <div>
+            <dt>{trial ? "Trial starts" : "Starts"}</dt>
+            <dd>{dayLabel(starts.toISOString())}</dd>
+          </div>
+        )}
+        {outcome === "success" && order?.kind !== "wallet" && ends && (
+          <div>
+            <dt>{trial ? "Trial ends" : "Renews or ends"}</dt>
+            <dd>{dayLabel(ends.toISOString())}</dd>
+          </div>
+        )}
+        {outcome === "success" && seats !== null && (
+          <div>
+            <dt>Seats included</dt>
+            <dd>{seats} (yours is assigned)</dd>
+          </div>
+        )}
         {(order || trial) && (
           <div>
             <dt>{order?.kind === "wallet" ? "Status" : "Subscription status"}</dt>
@@ -290,16 +340,31 @@ function Confirmation({ found, slug, back, open }: { found: Found; slug: string;
             <Icon name="apps" size={18} /> {setup.length > 0 ? "Finish Setup in My Products" : "Open Product"}
           </button>
         )}
-        <button type="button" className={shell.secondary} onClick={() => open(`/o/${encodeURIComponent(slug)}/dashboard`)}>
-          <Icon name="dashboard" size={18} /> Open User Admin
-        </button>
+        {outcome === "success" && order?.kind !== "wallet" && (
+          <>
+            <button type="button" className={shell.secondary} onClick={() => open(links[0].path)}>
+              <Icon name="apps" size={18} /> View My Products
+            </button>
+            <button type="button" className={shell.secondary} onClick={() => open(links[1].path)}>
+              <Icon name="receipt" size={18} /> Manage Subscription
+            </button>
+            <button type="button" className={shell.secondary} onClick={() => open(links[3].path)}>
+              <Icon name="userPlus" size={18} /> Invite Team Members
+            </button>
+          </>
+        )}
+        {(outcome !== "success" || order?.kind === "wallet") && (
+          <button type="button" className={shell.secondary} onClick={() => open(`/o/${encodeURIComponent(slug)}/dashboard`)}>
+            <Icon name="dashboard" size={18} /> Open User Admin
+          </button>
+        )}
         {back && (
           <a href={back.url} className={shell.secondary}>
             <Icon name="chevronLeft" size={18} /> Back to {back.label}
           </a>
         )}
         {outcome !== "success" && (
-          <Link href={order?.kind === "wallet" ? storePaths.recharge : storePaths.products} className={shell.secondary}>
+          <Link href={order?.kind === "wallet" ? storePaths.recharge : surface.paths.products()} className={shell.secondary}>
             Try again
           </Link>
         )}

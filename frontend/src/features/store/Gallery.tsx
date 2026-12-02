@@ -225,3 +225,150 @@ function toneClass(code: string): string {
   for (const ch of code) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
   return TONES[hash % TONES.length];
 }
+
+/**
+ * ADR-080: the product page's one media area (the owner's Easy CRM page and
+ * checkout reference, page 1). The introduction video first, the screenshots as
+ * thumbnails right under it - no separate Screenshots section. A thumbnail shows
+ * its screenshot on the stage; the stage zooms it full screen; Previous / Next
+ * (and the arrow keys) walk every item; the video's thumbnail switches back.
+ * No video: the first screenshot leads. Nothing at all: the product's mark on a
+ * colour tile - never a broken player or an empty strip.
+ *
+ * The video never plays by itself: its player loads only when the visitor
+ * presses Play (`DemoVideo`). Thumbnails load lazily.
+ */
+export function MediaGallery({
+  title,
+  icon,
+  logo,
+  video,
+  images,
+  code,
+  onZoom,
+}: {
+  title: string;
+  icon: string;
+  logo: string | null;
+  video: PublicStoreVideo | null;
+  images: PublicStoreImage[];
+  code: string;
+  /** Opens the full-screen view at this picture (an index into `images`). */
+  onZoom: (index: number) => void;
+}) {
+  const items: ({ kind: "video" } | { kind: "image"; index: number })[] = [
+    ...(video ? [{ kind: "video" as const }] : []),
+    ...images.map((_, index) => ({ kind: "image" as const, index })),
+  ];
+  const [shown, setShown] = useState(0);
+  const count = items.length;
+  const at = count ? Math.min(shown, count - 1) : 0;
+  const current = items[at];
+  const go = (step: 1 | -1) => setShown((i) => (Math.min(i, count - 1) + step + count) % count);
+  const swipe = useSwipe((step) => {
+    if (count > 1 && current?.kind === "image") go(step);
+  });
+
+  if (!current) {
+    return (
+      <div className={styles.media}>
+        <div className={`${styles.stage} ${toneClass(code)}`}>
+          <div className={styles.stageMark}>
+            <ProductMark name={title} icon={icon} src={logo} size={72} />
+            <span className={styles.stageName}>{title}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (count < 2 || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    if ((e.target as HTMLElement).tagName === "VIDEO") return;
+    e.preventDefault();
+    go(e.key === "ArrowLeft" ? -1 : 1);
+  };
+  const image = current.kind === "image" ? images[current.index] : undefined;
+  const caption = (i: PublicStoreImage, n: number) => i.caption || i.alt || `Screenshot ${n + 1}`;
+  const names = images.map((i) => i.caption).filter(Boolean);
+
+  return (
+    <div className={styles.media} role="group" aria-label={`${title} video and screenshots`} onKeyDown={onKeyDown}>
+      <div className={styles.mediaStage}>
+        {current.kind === "video" && video ? (
+          <DemoVideo title={title} video={video} fallbackPoster={images[0]?.url ?? null} code={code} />
+        ) : image ? (
+          <div className={`${styles.stage} ${styles.stageFilled} ${styles.stageWide}`} {...swipe.handlers}>
+            <button
+              type="button"
+              className={styles.stageButton}
+              aria-label={`Zoom: ${caption(image, current.kind === "image" ? current.index : 0)}`}
+              onClick={() => {
+                if (!swipe.wasSwipe() && current.kind === "image") onZoom(current.index);
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image */}
+              <img
+                key={image.url}
+                className={styles.stageImage}
+                src={image.url}
+                alt={image.alt || image.caption || ""}
+                width={image.width || undefined}
+                height={image.height || undefined}
+                draggable={false}
+                decoding="async"
+              />
+              <span className={styles.expand} aria-hidden="true">
+                <ExpandMark />
+              </span>
+            </button>
+          </div>
+        ) : null}
+        {count > 1 && current.kind === "image" && (
+          <>
+            <button type="button" className={`${styles.stageNav} ${styles.stagePrev}`} aria-label="Previous" onClick={() => go(-1)}>
+              <Chevron dir="left" />
+            </button>
+            <button type="button" className={`${styles.stageNav} ${styles.stageNext}`} aria-label="Next" onClick={() => go(1)}>
+              <Chevron dir="right" />
+            </button>
+          </>
+        )}
+      </div>
+      {count > 1 && (
+        <div className={styles.mediaStrip}>
+          <p className="w360-visually-hidden" aria-live="polite">
+            {current.kind === "video" ? "Showing the video" : `Showing screenshot ${current.index + 1} of ${images.length}`}
+          </p>
+          <ul className={styles.mediaThumbs} aria-label="Video and screenshots">
+            {items.map((item, i) => (
+              <li key={item.kind === "video" ? "video" : `${images[item.index].url}-${item.index}`}>
+                <button
+                  type="button"
+                  className={`${styles.mediaThumb} ${item.kind === "video" ? styles.mediaThumbVideo : ""}`}
+                  aria-pressed={i === at}
+                  aria-label={item.kind === "video" ? `Show the video: ${video?.title || title}` : `Show ${caption(images[item.index], item.index)}`}
+                  onClick={() => setShown(i)}
+                >
+                  {item.kind === "video" ? (
+                    <>
+                      {sameOrigin(video?.poster) ?? images[0]?.url ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image
+                        <img src={(sameOrigin(video?.poster) ?? images[0]?.url) as string} alt="" loading="lazy" draggable={false} />
+                      ) : null}
+                      <PlayMark size={28} />
+                    </>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image
+                    <img src={images[item.index].url} alt="" loading="lazy" decoding="async" draggable={false} />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {names.length > 0 && <p className={styles.mediaNames}>{names.join(" · ")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

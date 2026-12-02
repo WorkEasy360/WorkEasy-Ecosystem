@@ -1005,12 +1005,20 @@ def test_a_cancelled_subscription_accepts_no_new_commitments(
         services.cancel_subscription(
             ctx, subscription_id=subscription.id, idempotency_key=key()
         )
+        # The cancelled subscription takes nothing new (CRM's own, ADR-080)...
         with pytest.raises(InvalidStateTransition):
             services.purchase_plan(
                 ctx,
-                plan_version_id=catalog["versions"]["books_professional"].id,
+                plan_version_id=catalog["versions"]["crm_professional"].id,
                 idempotency_key=key(),
             )
+        # ...while another product opens its own subscription.
+        line = services.purchase_plan(
+            ctx,
+            plan_version_id=catalog["versions"]["books_professional"].id,
+            idempotency_key=key(),
+        )
+        assert line.subscription_id != subscription.id
 
 
 def test_cancelling_twice_returns_the_same_result(

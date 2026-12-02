@@ -205,15 +205,32 @@ def test_catalog_trial_buy_entitlement_and_launch(code, four_products, shop_for,
 
     assert holders() == {shop["membership"].id}
 
-    # buy: converts the trial through the ordinary pay-first order, no
-    # second entitlement writer, no duplicate.
+    # buy: the ordinary pay-first order, accepted to start when the trial
+    # ends (ADR-080); the trial keeps running until then. No second
+    # entitlement writer, no duplicate.
     order = place_and_pay(
         shop["client"],
         shop["slug"],
         shop["id"],
         plan_version_id=str(four_products[code]["plan_version_id"]),
+        accept_schedule=True,
     )
     assert order["status"] == "fulfilled", (code, order)
+    assert decision_for_organization(shop["id"], code).status.value == "trial"
+    from tests.purchase_access.conftest import in_scope
+    from workeasy360.commercial.subscriptions.models import ScheduledTerm
+    from workeasy360.commercial.subscriptions.system import apply_term
+
+    with in_scope(shop["id"]):
+        term = ScheduledTerm.unscoped.get(organization_id=shop["id"], product_code=code)
+    # Started now, as the clock would at the trial's end.
+    from django.db.models import F
+
+    with in_scope(shop["id"]):
+        ScheduledTerm.unscoped.filter(id=term.id).update(
+            starts_at=F("created_at"), ends_at=F("ends_at")
+        )
+    assert apply_term(shop["id"], term.id) is True
     decision = decision_for_organization(shop["id"], code)
     assert decision.allowed and decision.status.value == "active"
     # The buyer keeps their one seat through the conversion - never a second.

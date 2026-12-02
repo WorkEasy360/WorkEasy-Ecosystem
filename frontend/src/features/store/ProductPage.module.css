@@ -1,0 +1,707 @@
+/* ADR-080: the product page (the owner's Easy CRM page and checkout reference,
+ * pages 1-2), the same in the public Store and the User Admin Store. Sized by its
+ * own container, not the window: inside User Admin's frame (sidebar and header
+ * beside it) it stacks exactly as it would on a narrower screen. */
+
+.page {
+  container-type: inline-size;
+  min-width: 0;
+  padding-bottom: 32px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-areas:
+    "head side"
+    "main side";
+  column-gap: clamp(20px, 3cqi, 40px);
+  row-gap: 18px;
+  align-items: start;
+}
+
+.head {
+  grid-area: head;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.headText {
+  min-width: 0;
+}
+
+.summaryText,
+.facts {
+  grid-column: 1 / -1;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.chipCategory {
+  background: var(--store-green-soft);
+  color: var(--store-green);
+}
+
+.chipTrial {
+  background: #fff4d6;
+  color: #7a4d00;
+}
+
+.chipSoon {
+  background: #eef1f4;
+  color: #344054;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.7rem, 3.4cqi, 2.4rem);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--store-ink);
+}
+
+.summaryText {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--store-muted);
+  font-size: 1.02rem;
+  line-height: 1.55;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--store-ink);
+  font-size: 0.88rem;
+}
+
+.facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.facts svg,
+.ticks svg {
+  color: var(--store-green);
+  flex: 0 0 auto;
+}
+
+/* --- the purchase panel ---------------------------------------------------------- */
+
+.side {
+  grid-area: side;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: var(--store-sticky-top, 88px);
+  align-self: start;
+  min-width: 0;
+  scroll-margin-top: var(--store-sticky-top, 88px);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(16, 24, 40, 0.08);
+}
+
+.panelBig {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.panelAccess {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--store-line);
+}
+
+.panelAccess > a,
+.panelAccess > button {
+  width: 100%;
+  justify-content: center;
+}
+
+.options {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.optionList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Many plans: every one stays reachable, the panel stays a panel. */
+.optionListScroll {
+  max-height: min(340px, 46vh);
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1.5px solid var(--store-line);
+  border-radius: 12px;
+  background: var(--store-surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.option:hover {
+  border-color: var(--store-green);
+}
+
+.option[data-selected] {
+  border-color: var(--store-green);
+  background: var(--store-green-soft);
+}
+
+.option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--store-green);
+}
+
+.option:focus-within {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.optionText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.optionText strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.95rem;
+  color: var(--store-ink);
+}
+
+.optionText span {
+  color: var(--store-muted);
+  font-size: 0.8rem;
+}
+
+.optionPrice {
+  font-weight: 800;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.popular {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--store-green);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.qtyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--store-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.stepper button {
+  width: 34px;
+  border: 0;
+  background: var(--store-canvas);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.stepper input {
+  width: 56px;
+  border: 0;
+  text-align: center;
+  font: inherit;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--store-canvas);
+  font-size: 0.88rem;
+}
+
+.summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summary dt {
+  color: var(--store-muted);
+}
+
+.summary dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.summaryTotal {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--store-line);
+  font-size: 1rem;
+}
+
+.summaryTotal dt,
+.summaryTotal dd {
+  color: var(--store-ink);
+  font-weight: 800;
+}
+
+.panelActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wide {
+  width: 100%;
+  justify-content: center;
+  min-height: 46px;
+  font-size: 1rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.previewNote {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff4d6;
+  color: #7a4d00;
+  font-size: 0.82rem;
+}
+
+.trust {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--store-muted);
+  font-size: 0.82rem;
+}
+
+.trust li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- the main column ------------------------------------------------------------- */
+
+.main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--store-ink);
+}
+
+.lead {
+  margin: -6px 0 0;
+  color: var(--store-muted);
+  font-size: 0.88rem;
+}
+
+.featureGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.featureCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--store-surface);
+  border: 1px solid var(--store-line);
+  border-radius: 14px;
+}
+
+.featureCard strong {
+  font-size: 0.98rem;
+  color: var(--store-ink);
+}
+
+.featureCard span:last-child:not(.featureIcon) {
+  color: var(--store-muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.featureIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--store-green-soft);
+  color: var(--store-green);
+}
+
+.about {
+  color: var(--store-ink);
+  line-height: 1.65;
+  max-width: 75ch;
+}
+
+.tickGroup h3 {
+  margin: 4px 0 8px;
+  font-size: 1rem;
+}
+
+.ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+/* Compare plans: as many columns as there are plans; sideways scrolling inside
+ * its own frame when they do not fit, never across the page. */
+.compareScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--store-line);
+  border-radius: 14px;
+  background: var(--store-surface);
+}
+
+.compareScroll:focus-visible {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.compare th,
+.compare td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--store-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.compare tbody tr:last-child th,
+.compare tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.compare tbody th {
+  color: var(--store-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.compareCorner {
+  color: var(--store-muted);
+  font-weight: 500;
+  vertical-align: middle !important;
+}
+
+.compareHot {
+  background: var(--store-green-soft);
+}
+
+.compareName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--store-ink);
+}
+
+.comparePrice {
+  display: block;
+  margin-top: 4px;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--store-ink);
+}
+
+.comparePrice span {
+  color: var(--store-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.planNotes {
+  border: 1px solid var(--store-line);
+  border-radius: 12px;
+  background: var(--store-surface);
+}
+
+.planNotes > summary {
+  padding: 12px 14px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.planNotesBody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 20px;
+  padding: 0 14px 14px;
+}
+
+.planNotesBody h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.rates {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  grid-column: 1 / -1;
+}
+
+.rates th,
+.rates td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--store-line);
+  text-align: left;
+}
+
+.faqs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.faq {
+  border: 1px solid var(--store-line);
+  border-radius: 12px;
+  background: var(--store-surface);
+}
+
+.faq > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+
+.faq > summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq > summary::after {
+  content: "+";
+  color: var(--store-green);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.faq[open] > summary::after {
+  content: "\2212";
+}
+
+.faq > summary:focus-visible {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.faqAnswer {
+  padding: 0 16px 14px;
+  color: var(--store-muted);
+  line-height: 1.55;
+}
+
+.appList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.appList li {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--store-line);
+  border-radius: 12px;
+  background: var(--store-surface);
+}
+
+.appList li > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+  color: var(--store-muted);
+}
+
+.appList strong {
+  color: var(--store-ink);
+}
+
+.appList svg {
+  color: var(--store-green);
+  flex: 0 0 auto;
+}
+
+.docLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+}
+
+.docLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--store-green);
+  font-weight: 600;
+}
+
+.related {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One column: the panel right after the product's name, so the price and the
+ * action are on the first screen; the rest follows. */
+@container (max-width: 880px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "side"
+      "main";
+  }
+
+  .side {
+    grid-row: auto;
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option {
+    transition: none;
+  }
+}

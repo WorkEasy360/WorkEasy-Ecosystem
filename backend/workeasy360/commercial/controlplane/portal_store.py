@@ -144,6 +144,10 @@ def customer_store(
         currencies=[currency] if currency else [],
     )
     page["billing_account"] = listing["billing_account"]
+    from workeasy360.commercial.billing import tax
+
+    # ADR-080: GST shown the way the public Store shows it.
+    page["tax"] = tax.terms(currency)
     return page
 
 
@@ -379,9 +383,12 @@ def customer_product(
     )
     if page is None:
         return None
+    from workeasy360.commercial.billing import tax
+
     return {
         "currency": listing["currency"],
         "billing_account": listing["billing_account"],
+        "tax": tax.terms(listing["currency"]),
         **page,
     }
 
@@ -477,6 +484,8 @@ def _product_page(
         return {
             "url": address(product["slug"], m["id"]),
             "caption": m["caption"],
+            # ADR-080: what a screen reader says (the caption when unset).
+            "alt": m.get("alt_text") or m["caption"] or "",
             "width": m["width"],
             "height": m["height"],
         }
@@ -529,6 +538,9 @@ def _product_page(
             "summary": (row["store_summary"] if row else "") or product["tagline"],
             "description": (row["description"] if row else "") or "",
             "highlights": (row or {}).get("highlights", []),
+            # ADR-080: "What you get" and "Questions before you buy".
+            "feature_cards": (row or {}).get("feature_cards", []),
+            "faqs": (row or {}).get("faqs", []),
             "benefits": (row or {}).get("benefits", []),
             "use_cases": (row or {}).get("use_cases", []),
             "setup_requirements": (row or {}).get("setup_requirements", []),

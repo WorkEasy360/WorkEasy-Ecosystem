@@ -1,8 +1,19 @@
 "use client";
 
-import { StoreScreen } from "@/features/console/StoreScreen";
+import { Suspense } from "react";
+import { useParams } from "next/navigation";
+import { StoreCatalogScreen } from "@/features/store/StoreCatalog";
+import { ConsoleStoreSurface } from "@/features/store/surface";
 
-/** The Store: every product this organization can discover, as a marketplace. */
+/** The User Admin Store (ADR-080): the public Store's own catalog - the same
+ * cards, filters and buttons - for this organization, inside User Admin. */
 export default function StorePage() {
-  return <StoreScreen />;
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  return (
+    <ConsoleStoreSurface orgSlug={orgSlug}>
+      <Suspense fallback={<p aria-live="polite">Loading the Store…</p>}>
+        <StoreCatalogScreen />
+      </Suspense>
+    </ConsoleStoreSurface>
+  );
 }

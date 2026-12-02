@@ -28,6 +28,7 @@ import {
   type Problems,
   type PublisherDraft,
 } from "./model";
+import { FaqEditor, FeatureCardsEditor } from "./ContentEditors";
 import styles from "./Publisher.module.css";
 
 type Step = { label: string; done: boolean };
@@ -213,7 +214,9 @@ export function ProductPublisher({
       for (const shot of draft.shots) {
         if (shot.mediaId) {
           order.push(shot.mediaId);
-          if (shot.caption.trim() !== shot.savedCaption) await adminApi.captionProductMedia(pid, shot.mediaId, shot.caption.trim());
+          const altChanged = (shot.alt ?? "").trim() !== (shot.savedAlt ?? "");
+          if (shot.caption.trim() !== shot.savedCaption || altChanged)
+            await adminApi.captionProductMedia(pid, shot.mediaId, shot.caption.trim(), altChanged ? (shot.alt ?? "").trim() : undefined);
           continue;
         }
         if (!shot.file) continue;
@@ -221,6 +224,8 @@ export function ProductPublisher({
           caption: shot.caption.trim(),
           onProgress: (percent) => setDraft((d) => (d ? { ...d, shots: d.shots.map((s) => (s.key === shot.key ? { ...s, progress: percent } : s)) } : d)),
         });
+        // ADR-080: the alternative text goes with the stored image.
+        if ((shot.alt ?? "").trim()) await adminApi.captionProductMedia(pid, row.id, shot.caption.trim(), (shot.alt ?? "").trim());
         order.push(row.id);
       }
       if (draft.shots.length || draft.removedShots.length) mark("Screenshots saved");
@@ -707,6 +712,9 @@ function DetailsSection({
           <span aria-hidden="true">+</span> Add Feature
         </button>
       </fieldset>
+
+      <FeatureCardsEditor cards={draft.featureCards} problems={problems} busy={busy} onChange={(featureCards) => edit({ featureCards })} />
+      <FaqEditor faqs={draft.faqs} problems={problems} busy={busy} onChange={(faqs) => edit({ faqs })} />
 
       <details className={styles.advanced} open={open} onToggle={(e) => onOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>Advanced details</summary>

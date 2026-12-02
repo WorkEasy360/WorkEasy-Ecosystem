@@ -39,3 +39,9 @@ class PaymentsConfig(AppConfig):
 
         register("payments.invoices", on_commercial_change)
         tasks.register_dispatchers()
+
+        # ADR-080: a scheduled paid term's order invoice becomes its first period.
+        from workeasy360.commercial.payments.orders import link_scheduled_term
+        from workeasy360.commercial.subscriptions.system import on_term_applied
+
+        on_term_applied(link_scheduled_term)

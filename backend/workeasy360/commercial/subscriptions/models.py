@@ -7,10 +7,12 @@ configuration.
 
 Three design points carry most of the weight.
 
-**One subscription, many items, one renewal.** Modelling one subscription per
-product would make a suite purchase four subscriptions with four renewal
-dates and four dunning cycles - a support nightmare
-(06-entitlements.md section 3).
+**One subscription, many items, one renewal - per scope.** A bundle or a cart
+still becomes many items on one renewal cycle (the organization-wide scope,
+``product_code=""``). Since ADR-080 a Store purchase of one product opens that
+product's own subscription (``product_code``), so each product keeps its own
+billing period, term and renewal date: monthly Easy CRM and yearly EasyBook in
+one organization, and a yearly plan bought during a monthly trial.
 
 **Items are effective-dated, never deleted.** ``added_at`` and ``removed_at``
 bound the window in which an item grants anything. That single mechanism
@@ -50,8 +52,13 @@ def _choices(enum_cls: Any) -> list[tuple[str, str]]:
 
 
 class Subscription(TenantScopedModel):
-    """One organization's commercial relationship with Workeasy360."""
+    """One organization's commercial relationship with Workeasy360 for one
+    scope: a single product (``product_code``) or, for bundles, carts and
+    every subscription created before ADR-080, the organization (``""``)."""
 
+    #: ADR-080: the product this subscription is for; ``""`` for the
+    #: organization-wide scope (bundles, carts, older subscriptions).
+    product_code = models.CharField(max_length=32, blank=True, default="", db_default="")
     status = models.CharField(
         max_length=16,
         choices=_choices(SubscriptionStatus),
@@ -116,8 +123,9 @@ class Subscription(TenantScopedModel):
                 ),
                 name="ck_subscription_period_ordered",
             ),
-            # **One open subscription per organization**, enforced by the
-            # database rather than by a lookup.
+            # **One open subscription per organization and scope** (ADR-080:
+            # the scope is one product, or "" for the organization-wide one),
+            # enforced by the database rather than by a lookup.
             #
             # ``SELECT ... FOR UPDATE`` cannot lock a row that does not exist
             # yet, so two simultaneous first purchases would both find none
@@ -126,9 +134,9 @@ class Subscription(TenantScopedModel):
             # constraint (which is per subscription) unable to stop the same
             # product appearing twice.
             models.UniqueConstraint(
-                fields=["organization"],
+                fields=["organization", "product_code"],
                 condition=~models.Q(status=SubscriptionStatus.EXPIRED.value),
-                name="uq_one_open_subscription_per_org",
+                name="uq_one_open_subscription_per_scope",
             ),
         ]
         indexes = [
@@ -388,6 +396,93 @@ class ProductTrial(TenantScopedModel):
     @property
     def status_enum(self) -> ProductTrialStatus:
         return ProductTrialStatus(self.status)
+
+
+class ScheduledTerm(TenantScopedModel):
+    """A paid term bought now that starts later (ADR-080).
+
+    Bought while the product is still held - by a free trial, a free plan, or
+    a paid plan whose term has not ended - the new plan does not cut the
+    current access short: payment is taken now, and the term starts when the
+    current one ends (``starts_at``) and runs one billing interval
+    (``ends_at``). Applying it (``system.apply_due_terms``) ends the outgoing
+    line at ``starts_at``, opens the paid line in the product's own
+    subscription, and links the order's invoice to that first period, so the
+    period invoicing finds it paid and never bills it again.
+
+    **One waiting term per product, by the database.** ``uq_scheduled_term_open``
+    makes a second scheduled purchase of the same product unrepresentable,
+    whatever a double click or a second tab does.
+    """
+
+    class Status(models.TextChoices):
+        SCHEDULED = "scheduled", "Scheduled"
+        APPLIED = "applied", "Applied"
+        CANCELLED = "cancelled", "Cancelled"
+        FAILED = "failed", "Failed"
+
+    class Replaces(models.TextChoices):
+        PRODUCT_TRIAL = "product_trial", "Free trial"
+        TRIAL = "trial", "Subscription trial"
+        FREE_PLAN = "free_plan", "Free plan"
+        PLAN = "plan", "Paid plan"
+
+    product_code = models.CharField(max_length=32)
+    plan_version = models.ForeignKey(
+        "catalog.PlanVersion", on_delete=models.PROTECT, related_name="scheduled_terms"
+    )
+    plan_code = models.CharField(max_length=64)
+    quantity = models.IntegerField(default=1)
+    billing_interval = models.CharField(max_length=16, choices=_choices(BillingInterval))
+    currency = models.CharField(max_length=3, choices=_choices(CurrencyCode))
+    #: The price agreed at checkout (the order's snapshot). Applying the term
+    #: uses this, never the catalog's price on the day it starts.
+    price_snapshot = models.JSONField(default=dict)
+    #: The order that paid for it. Unique: re-driving fulfilment never
+    #: schedules a second term.
+    order_id = models.UUIDField(unique=True)
+    order_number = models.CharField(max_length=32)
+
+    replaces = models.CharField(max_length=16, choices=Replaces.choices)
+    #: The ProductTrial or SubscriptionItem the term follows.
+    replaces_ref = models.UUIDField(null=True, blank=True)
+
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.SCHEDULED, db_index=True
+    )
+    applied_at = models.DateTimeField(null=True, blank=True)
+    subscription_id = models.UUIDField(null=True, blank=True)
+    subscription_item_id = models.UUIDField(null=True, blank=True)
+    failure_reason = models.CharField(max_length=64, blank=True, default="")
+    bought_by_user_id = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "subscriptions_scheduled_term"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "product_code"],
+                condition=models.Q(status="scheduled"),
+                name="uq_scheduled_term_open",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ends_at__gt=models.F("starts_at")),
+                name="ck_scheduled_term_window",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1), name="ck_scheduled_term_quantity"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["organization", "status", "starts_at"],
+                name="ix_scheduled_term_due",
+            ),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - display only
+        return f"{self.plan_code} from {self.starts_at:%Y-%m-%d} [{self.status}]"
 
 
 # --- the Admin console's views across customers (2026-11-09) -----------------------

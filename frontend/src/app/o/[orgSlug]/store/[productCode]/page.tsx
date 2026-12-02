@@ -1,10 +1,16 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { StoreProductScreen } from "@/features/console/StoreProductScreen";
+import { ProductDetailsScreen } from "@/features/store/ProductDetails";
+import { ConsoleStoreSurface } from "@/features/store/surface";
 
-/** The Store → one product: its listing and plan comparison (ADR-056). */
+/** The User Admin Store -> one product (ADR-080): the public Store's product
+ * page, for this organization. */
 export default function StoreProductPage() {
-  const { productCode } = useParams<{ productCode: string }>();
-  return <StoreProductScreen productCode={productCode} />;
+  const { orgSlug, productCode } = useParams<{ orgSlug: string; productCode: string }>();
+  return (
+    <ConsoleStoreSurface orgSlug={orgSlug}>
+      <ProductDetailsScreen code={productCode} />
+    </ConsoleStoreSurface>
+  );
 }

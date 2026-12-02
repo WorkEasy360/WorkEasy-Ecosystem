@@ -156,8 +156,22 @@ export interface PublicStorePage {
 export interface PublicStoreImage {
   url: string;
   caption: string;
+  /** ADR-080: what a screen reader says (the caption when the Super Admin left it empty). */
+  alt?: string;
   width: number;
   height: number;
+}
+
+/** ADR-080: one "What you get" card, and one question before buying - as the Super Admin wrote them. */
+export interface StoreFeatureCard {
+  title: string;
+  description: string;
+  icon: string;
+}
+
+export interface StoreFaq {
+  question: string;
+  answer: string;
 }
 
 /** A product page's video (2026-11-04). `embed_url` is the server's fixed
@@ -214,6 +228,9 @@ export interface PublicStoreProductPage {
     summary: string;
     description: string;
     highlights: string[];
+    /** ADR-080: absent from an older server. */
+    feature_cards?: StoreFeatureCard[];
+    faqs?: StoreFaq[];
     benefits: string[];
     use_cases: string[];
     /** ADR-065: what a customer needs before the product works, as the Super Admin wrote it. */
@@ -224,10 +241,13 @@ export interface PublicStoreProductPage {
     badges: string[];
     documentation_url: string;
     support_url: string;
-    status: "available" | "coming_soon";
+    /** The User Admin Store (ADR-080) also says what the organization holds. */
+    status: "available" | "coming_soon" | "trial" | "owned";
     logo: PublicStoreImage | null;
     banner: PublicStoreImage | null;
     screenshots: PublicStoreImage[];
+    held_plan_code?: string | null;
+    renews_at?: string | null;
     /** Absent from an older server's answer. */
     video?: PublicStoreVideo | null;
     price: PublicStoreCard["price"];

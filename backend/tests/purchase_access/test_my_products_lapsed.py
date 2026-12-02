@@ -65,7 +65,12 @@ def test_a_product_ended_on_its_own_lapses_at_its_period_end(shop):
 
     buy(shop, "crm_professional")
     buy(shop, "desk_team")
-    subscription = _subscription(shop)
+    # ADR-080: Desk has its own subscription.
+    subscription = next(
+        s
+        for s in shop["client"].get(url(shop["slug"], "subscriptions")).json()["results"]
+        if any(i["product_code"] == "desk" for i in s["items"])
+    )
     desk = next(i for i in subscription["items"] if i["product_code"] == "desk")
     ended = shop["client"].post(
         url(shop["slug"], f"subscription-items/{desk['id']}/end"),

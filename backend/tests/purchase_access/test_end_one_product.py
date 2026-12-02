@@ -34,14 +34,24 @@ def _entitled(organization_id, code: str) -> bool:
     return decision_for_organization(organization_id, code).allowed
 
 
-def _subscription(shop):
-    return shop["client"].get(url(shop["slug"], "subscriptions")).json()["results"][0]
+def _subscriptions(shop) -> list[dict]:
+    return shop["client"].get(url(shop["slug"], "subscriptions")).json()["results"]
+
+
+def _subscription(shop, code: str = "desk") -> dict:
+    """The subscription holding ``code`` (ADR-080: each product has its own)."""
+    return next(
+        s
+        for s in _subscriptions(shop)
+        if any(i["product_code"] == code for i in s["items"])
+    )
 
 
 def _line(shop, code: str) -> dict:
     return next(
         i
-        for i in _subscription(shop)["items"]
+        for s in _subscriptions(shop)
+        for i in s["items"]
         if i["product_code"] == code and i["removed_at"] is None
     )
 
@@ -85,7 +95,9 @@ def test_ending_one_product_keeps_the_other_and_the_subscription(two_products):
         for a in shop["client"].get(url(shop["slug"], "apps")).json()["apps"]
     }
     assert apps["desk"]["cancel_at"] == period_end and apps["desk"]["renews_at"] is None
-    assert apps["crm"]["cancel_at"] is None and apps["crm"]["renews_at"] == period_end
+    # CRM renews on its own subscription's date (ADR-080).
+    assert apps["crm"]["cancel_at"] is None
+    assert apps["crm"]["renews_at"] == _subscription(shop, "crm")["current_period_end"]
 
 
 def test_at_the_period_end_the_product_goes_and_is_not_invoiced_again(
@@ -114,12 +126,31 @@ def test_at_the_period_end_the_product_goes_and_is_not_invoiced_again(
     assert newest["order_id"] is None and newest["total_minor"] == 4999  # CRM only
 
 
-def test_the_subscriptions_last_product_is_ended_by_cancelling_it(shop):
+def test_a_products_own_subscription_ends_with_its_product(shop):
+    """ADR-080: a product bought on its own has its own subscription - ending the
+    product ends its line at the period end; the subscription holds nothing."""
     buy(shop, "crm_professional")
-    refused = _end(shop["client"], shop, _line(shop, "crm")["id"])
+    line = _line(shop, "crm")
+    ended = _end(shop["client"], shop, line["id"])
+    assert ended.status_code == 200, ended.content
+    assert ended.json()["ends_at"] == _subscription(shop, "crm")["current_period_end"]
+
+
+def test_the_organization_wide_subscriptions_last_product_is_ended_by_cancelling_it(shop):
+    from tests.extension.conftest import place_and_pay
+
+    place_and_pay(
+        shop["client"],
+        shop["slug"],
+        shop["id"],
+        bundle_version_id=str(shop["catalog"]["bundle_version"].id),
+    )
+    bundle = next(
+        i for i in subscription_items(shop["id"]) if i.bundle_version_id is not None
+    )
+    refused = _end(shop["client"], shop, bundle.id)
     assert refused.status_code == 409
     assert refused.json()["reason"] == "last_product"
-    assert _line(shop, "crm")["removed_at"] is None
 
 
 def test_a_bundled_product_ends_with_its_bundle(shop):
@@ -137,15 +168,12 @@ def test_a_bundled_product_ends_with_its_bundle(shop):
     refused = _end(shop["client"], shop, component.id)
     assert refused.status_code == 409 and refused.json()["reason"] == "bundle_component"
 
+    # ADR-080: Desk has its own subscription, so the bundle is the only line of
+    # the organization-wide one - which ends by cancelling it (bundle and parts).
     bundle = next(i for i in items if i.bundle_version_id is not None)
-    assert _end(shop["client"], shop, bundle.id).status_code == 200
+    ending = _end(shop["client"], shop, bundle.id)
+    assert ending.status_code == 409 and ending.json()["reason"] == "last_product"
     by_id = {i.id: i for i in subscription_items(shop["id"])}
-    ended = [i for i in by_id.values() if i.removed_at is not None]
-    assert {i.product_code for i in ended} == {
-        "",
-        "crm",
-        "books",
-    }  # the bundle and both parts
     assert by_id[next(i.id for i in items if i.product_code == "desk")].removed_at is None
 
 

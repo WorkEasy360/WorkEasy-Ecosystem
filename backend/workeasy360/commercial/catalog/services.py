@@ -269,6 +269,9 @@ EDITABLE_PRODUCT_FIELDS = (
     "integrations",
     "refund_days",
     "accent",
+    # ADR-080: the product page's feature cards and FAQs.
+    "feature_cards",
+    "faqs",
     *MERCHANDISING_LISTS,
     *MERCHANDISING_FLAGS,
     *LISTING_DETAIL_FIELDS,
@@ -355,6 +358,14 @@ def _clean_product_changes(changes: dict[str, Any]) -> dict[str, Any]:
         clean["refund_days"] = validate_refund_days(changes["refund_days"])
     if "accent" in changes:
         clean["accent"] = validate_accent(changes["accent"])
+    if "feature_cards" in changes:
+        from workeasy360.commercial.catalog.domain import validate_feature_cards
+
+        clean["feature_cards"] = validate_feature_cards(changes["feature_cards"])
+    if "faqs" in changes:
+        from workeasy360.commercial.catalog.domain import validate_faqs
+
+        clean["faqs"] = validate_faqs(changes["faqs"])
     for key in MERCHANDISING_LISTS:
         if key in changes:
             clean[key] = validate_bullets(changes[key], field=key)
@@ -832,26 +843,51 @@ def delete_product_media(ctx: TenantContext, *, product_id: UUID, media_id: UUID
 
 
 def update_media_caption(
-    ctx: TenantContext, *, product_id: UUID, media_id: UUID, caption: Any
+    ctx: TenantContext,
+    *,
+    product_id: UUID,
+    media_id: UUID,
+    caption: Any = None,
+    alt_text: Any = None,
 ) -> Any:
+    """A screenshot's caption, and (ADR-080) any image's alternative text.
+    ``None`` leaves a field as it is."""
+    from workeasy360.commercial.catalog.domain import MAX_ALT_TEXT
+
     _authorise(ctx, "catalog.product.media")
-    clean = validate_store_text(caption, field="caption", maximum=MAX_MEDIA_CAPTION)
+    clean = (
+        None
+        if caption is None
+        else validate_store_text(caption, field="caption", maximum=MAX_MEDIA_CAPTION)
+    )
+    alt = (
+        None
+        if alt_text is None
+        else validate_store_text(alt_text, field="alt_text", maximum=MAX_ALT_TEXT)
+    )
     with transaction.atomic():
         media = _media_of(product_id, media_id)
-        if media.kind != ProductMediaKind.SCREENSHOT.value:
+        if clean is not None and media.kind != ProductMediaKind.SCREENSHOT.value:
             raise CatalogValidationError(
                 "Only a screenshot has a caption.", field="caption"
             )
-        if media.caption != clean:
+        fields = []
+        if clean is not None and media.caption != clean:
             media.caption = clean
-            media.save(update_fields=["caption"])
+            fields.append("caption")
+        if alt is not None and media.alt_text != alt:
+            media.alt_text = alt
+            fields.append("alt_text")
+        if fields:
+            media.save(update_fields=fields)
             audit.record(
                 ctx,
                 "commercial.product.media_captioned",
                 resource_type="catalog.product",
                 resource_id=product_id,
-                changes={"media_id": str(media_id)},
+                changes={"media_id": str(media_id), "fields": fields},
             )
+            refresh_public_catalog()
     return media
 
 
@@ -1250,6 +1286,7 @@ def create_plan(
             resource_id=plan.id,
             changes={"code": plan.code, "product": product.code},
         )
+        refresh_public_catalog()
     return plan
 
 
@@ -1357,6 +1394,8 @@ def update_plan(
                 raise CatalogValidationError(
                     "sort_order must be an integer.", field="sort_order"
                 )
+            if plan.sort_order != sort_order:
+                changes["sort_order"] = {"from": plan.sort_order, "to": sort_order}
             plan.sort_order = sort_order
         if billing_type is not None and billing_type.value != plan.billing_type:
             if plan.status_enum is not CatalogStatus.DRAFT:
@@ -2109,4 +2148,6 @@ def set_plan_rules(
                 "included_usage": clean,
             },
         )
+        # ADR-080: the comparison and the plan cards show these.
+        refresh_public_catalog()
     return {"renewal_rule": renewal, "change_rule": change, "included_usage": clean}

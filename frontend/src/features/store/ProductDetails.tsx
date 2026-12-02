@@ -1,47 +1,52 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/sidebar/icons";
-import { publicApi, type PublicStoreProductPage, type PublicTax } from "@/lib/api/public";
+import type { PublicStoreProductPage, PublicTax } from "@/lib/api/public";
 import { storeHostApi, type StoreRate } from "@/lib/api/storeHost";
 import { LoadGate, useLoad } from "@/features/controlplane/ui";
 import { MarkdownLite } from "@/features/console/MarkdownLite";
 import { comparisonCell } from "@/features/storefront/PlanComparison";
 import { shelfPrice, taxNote } from "@/features/storefront/StoreBrowser";
-import { DemoVideo, Gallery } from "./Gallery";
+import { useStoreAccount } from "./account";
+import { PERIOD_LABEL, PERIOD_MONTHS, PERIOD_TERM, perLabel, periodLabel, termLabel, trialAdjective, trialLength } from "./format";
+import { MediaGallery } from "./Gallery";
 import { Lightbox } from "./Lightbox";
-import { ProductCard, ProductTile, freeOffers, tileIcon } from "./ProductCard";
-import { checkoutHref, trialHref } from "./checkoutLinks";
-import { AccessActions } from "./productAccess";
+import { ProductCard, ProductTile, tileIcon } from "./ProductCard";
+import { AccessActions, useProductAccess } from "./productAccess";
 import { storePaths } from "./links";
-import styles from "./StorePages.module.css";
+import { useStoreSurface } from "./surface";
+import styles from "./ProductPage.module.css";
 import shell from "./Store.module.css";
 
 /**
- * One product of the Store (`/store/product/<slug>`, redesigned 2026-11-16):
- * the hero (logo, name, what it is, category, availability, what is free, its
- * key highlights), the pictures (full screen on a click), and the sections the
- * sticky "On this page" bar names - Overview, Features, Screenshots, Demo,
- * Plans & Pricing (every plan for each billing period, the renewal, seats,
- * included usage, the usage rates beyond it) and App Availability (only what
- * the Super Admin configured) - beside the plan box: Buy Now, Start Free Plan,
- * Start Trial.
+ * One product of the Store (ADR-080, the owner's "Easy CRM - Product Page &
+ * Checkout Redesign", pages 1 and 2) - the same page in the public Store and
+ * in the User Admin Store, for every product:
  *
- * Every plan, price, allowance and link is the server's. The box's total is an
- * estimate from those prices; the checkout asks the server for the real quote,
- * and Buy Now hands it only identifiers (plan, period, seats). A Coming Soon
- * product shows everything and sells nothing. `preview` (the Super Admin's
- * Product Publisher) draws the same page with nothing to buy and nothing that
- * leaves it.
+ *   left (about two thirds): breadcrumb, logo, category and trial, name, what it
+ *   is, three plain facts; the media area (the introduction video first, the
+ *   screenshots as thumbnails under it); What you get; Overview; Compare plans
+ *   (one column per plan the Super Admin published - however many); Questions
+ *   before you buy; App availability.
+ *
+ *   right (about one third, sticky): every plan option - each plan in each
+ *   period it is sold for, and the free trial - its validity and seats, the
+ *   price, discount, GST and the total today, and the one action that fits:
+ *   Start free trial, Continue to checkout, Upgrade, Change plan.
+ *
+ * Every plan, price, allowance and link is the server's. The panel's total is an
+ * estimate from those prices; the checkout asks the server for the real quote
+ * and is handed only identifiers. `preview` (the Super Admin's Product
+ * Publisher) draws the same page with nothing to buy and nothing that leaves it.
  */
 
 type Data = PublicStoreProductPage;
 type Plan = Data["plans"][number];
+type PriceRow = Plan["prices"][number];
 
-export const PERIOD_LABEL: Record<string, string> = { monthly: "Monthly", quarterly: "Quarterly", semi_annual: "6 Months", annual: "Yearly" };
-export const PERIOD_TERM: Record<string, string> = { monthly: "1 month", quarterly: "3 months", semi_annual: "6 months", annual: "12 months" };
-const PER: Record<string, string> = { monthly: "month", quarterly: "quarter", semi_annual: "6 months", annual: "year" };
+export { PERIOD_LABEL, PERIOD_TERM };
 
 /** The meters a plan may include, in words. */
 export const METER_LABEL: Record<string, string> = {
@@ -62,13 +67,6 @@ const APP_LABEL: Record<(typeof APP_ORDER)[number], { label: string; icon: strin
   macos: { label: "Desktop (macOS)", icon: "monitor" },
 };
 
-/** What is true of every purchase on the Store - the platform's own facts, no figures. */
-const TRUST: { icon: string; text: string }[] = [
-  { icon: "user", text: "One WorkEasy360 account for every product" },
-  { icon: "apps", text: "Manage subscriptions in My Account" },
-  { icon: "shield", text: "Secure checkout" },
-];
-
 const PREVIEW_NOTE = "Preview - purchasing opens once the product is published";
 
 /** ADR-058: the GST the checkout will add on `taxable` - the server's rule
@@ -84,8 +82,8 @@ export function priceOf(plan: Plan, interval: string, currency: string | null) {
 }
 
 export function renewalText(plan: Plan, interval: string, amount: string | null): string {
-  const per = PER[interval] ?? interval;
-  if (plan.renewal_rule === "none") return `Ends after ${PERIOD_TERM[interval] ?? "one period"}; it does not renew.`;
+  const per = perLabel(interval);
+  if (plan.renewal_rule === "none") return `Ends after ${termLabel(interval)}; it does not renew.`;
   if (plan.renewal_rule === "manual") return `Renews when you choose to renew${amount ? `, at ${amount} per ${per}` : ""}.`;
   return amount ? `Renews every ${per} at the plan's price, currently ${amount} per ${per}.` : `Renews every ${per}.`;
 }
@@ -96,60 +94,81 @@ export function rateText(rate: StoreRate): string {
   return `${shelfPrice(rate.unit_amount, rate.currency)} ${per}`;
 }
 
-/** Smooth scrolling, unless the visitor asked for less motion. */
+/** The periods a checkout can sell (one-time prices are not subscriptions). */
+const SELLABLE = new Set(Object.keys(PERIOD_MONTHS));
+
+/** One choice of the purchase panel: a plan in one of its periods, or the trial. */
+export interface PlanOption {
+  key: string;
+  kind: "trial" | "plan";
+  plan: Plan | null;
+  row: (PriceRow & { amount_minor: number }) | null;
+  title: string;
+  sub: string;
+  free: boolean;
+  seats: number | null;
+}
+
+/** Every option the panel offers, in the Super Admin's order: the trial first
+ * (when the product offers one), then each plan in each period it is priced in,
+ * shortest period first. Nothing is dropped for being in "another period". */
+export function planOptions(data: Data): PlanOption[] {
+  const p = data.product;
+  const options: PlanOption[] = [];
+  const trialPlan = p.trial.available ? data.plans.find((x) => p.trial.plan_codes.includes(x.plan_code)) : undefined;
+  if (trialPlan) {
+    const length = trialLength(p.trial.duration_days);
+    const seats = p.trial.seat_limit ?? trialPlan.included_seats;
+    options.push({
+      key: `trial:${trialPlan.plan_code}`,
+      kind: "trial",
+      plan: trialPlan,
+      row: null,
+      title: "Free trial",
+      sub: [length, seats ? `${seats} seat${seats === 1 ? "" : "s"}` : null].filter(Boolean).join(" · "),
+      free: true,
+      seats,
+    });
+  }
+  for (const plan of data.plans) {
+    if (plan.kind !== "standard" || plan.billing_type === "free_trial") continue;
+    const rows = plan.prices
+      .filter((r): r is PriceRow & { amount_minor: number } => r.amount_minor !== null && SELLABLE.has(r.interval) && (!data.currency || r.currency === data.currency))
+      .sort((a, b) => (PERIOD_MONTHS[a.interval] ?? 99) - (PERIOD_MONTHS[b.interval] ?? 99));
+    for (const row of rows) {
+      const seats = plan.included_seats;
+      options.push({
+        key: `${plan.plan_version_id}:${row.interval}`,
+        kind: "plan",
+        plan,
+        row,
+        title: rows.length > 1 ? `${plan.name} · ${periodLabel(row.interval)}` : plan.name,
+        sub: [termLabel(row.interval), `${seats} seat${seats === 1 ? "" : "s"}${row.model === "per_seat" ? " each" : ""}`].join(" · "),
+        free: row.amount_minor === 0,
+        seats,
+      });
+    }
+  }
+  return options;
+}
+
+/** The option to start on: the recommended plan's first paid price, else the
+ * first paid option, else the trial, else whatever there is. */
+function defaultOption(options: PlanOption[]): PlanOption | undefined {
+  return (
+    options.find((o) => o.kind === "plan" && !o.free && o.plan?.recommended) ??
+    options.find((o) => o.kind === "plan" && !o.free) ??
+    options.find((o) => o.kind === "trial") ??
+    options[0]
+  );
+}
+
 function scrollBehavior(): ScrollBehavior {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
-/** Which of these sections the visitor is reading: the first one inside the band
- * under the sticky bars. Without IntersectionObserver (an old browser, jsdom) no
- * section is marked and the links still work. */
-function useCurrentSection(ids: string[]): string | null {
-  const [current, setCurrent] = useState<string | null>(null);
-  const key = ids.join(" ");
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.IntersectionObserver !== "function") return;
-    const order = key.split(" ");
-    const inside = new Map<string, boolean>();
-    const observer = new window.IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) inside.set(entry.target.id, entry.isIntersecting);
-        const first = order.find((id) => inside.get(id));
-        if (first) setCurrent(first);
-        // Above every section (the top of the page): the first one.
-        else if ((document.getElementById(order[0])?.getBoundingClientRect().top ?? -1) > 0) setCurrent(order[0]);
-      },
-      { rootMargin: "-150px 0px -55% 0px" },
-    );
-    for (const id of order) {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, [key]);
-  return current;
-}
-
-function Ticks({ id, title, items }: { id?: string; title: string; items: string[] | undefined }) {
-  if (!items || items.length === 0) return null;
-  return (
-    <section id={id} className={styles.detailSection}>
-      <h2 className={styles.detailHeading}>{title}</h2>
-      <ul className={shell.ticks}>
-        {items.map((item) => (
-          <li key={item}>
-            <Icon name="check" size={16} />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** A purchase action: a link to the checkout - or, in a preview, the same-looking
- * button that does nothing. */
-function Action({ preview, href, primary = false, children }: { preview: boolean; href: string; primary?: boolean; children: ReactNode }) {
+/** A link - or, in a preview, the same-looking button that does nothing. */
+function Action({ preview, href, primary = false, children, label }: { preview: boolean; href: string; primary?: boolean; children: ReactNode; label?: string }) {
   const className = `${primary ? shell.primary : shell.secondary} ${styles.wide}`;
   if (preview) {
     return (
@@ -159,142 +178,114 @@ function Action({ preview, href, primary = false, children }: { preview: boolean
     );
   }
   return (
-    <Link href={href} className={className}>
+    <Link href={href} className={className} aria-label={label}>
       {children}
     </Link>
   );
 }
 
-function PlanBox({
-  data,
-  period,
-  setPeriod,
-  planId,
-  setPlanId,
-  preview,
-  focusSignal,
-}: {
-  data: Data;
-  period: string;
-  setPeriod: (p: string) => void;
-  planId: string | null;
-  setPlanId: (id: string) => void;
-  preview: boolean;
-  /** Bumped by a plan card's Select Plan: the box comes into view, focus on the chosen plan. */
-  focusSignal: number;
-}) {
+function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; preview: boolean; selected: string | null; setSelected: (key: string) => void }) {
   const p = data.product;
+  const surface = useStoreSurface();
+  const account = useStoreAccount();
+  const access = useProductAccess();
+  const current = access.products[p.code];
   const soon = p.status === "coming_soon";
-  const ids = { plans: useId(), qty: useId() };
-  const box = useRef<HTMLElement | null>(null);
-  const buyable = data.plans.filter((x) => x.kind === "standard" && x.billing_type !== "free_trial");
-  const periods = [...new Set(buyable.flatMap((x) => x.prices.filter((r) => r.amount_minor !== null).map((r) => r.interval)))].filter((i) => i !== "one_time");
-  const inPeriod = buyable.filter((x) => priceOf(x, period, data.currency));
-  const plan = inPeriod.find((x) => x.plan_version_id === planId) ?? inPeriod.find((x) => x.recommended) ?? inPeriod[0];
-  const price = plan ? priceOf(plan, period, data.currency) : undefined;
-  const perSeat = price?.model === "per_seat";
+  const ids = { options: useId(), qty: useId() };
   const [qty, setQty] = useState(1);
+  const [methods, setMethods] = useState<string[] | null>(null);
+  // A signed-in customer whose organization holds the product, or has had its
+  // trial: no trial option (the server would refuse it).
+  const trialOpen = !current || current.action === "start_trial";
+  const options = planOptions(data).filter((o) => o.kind !== "trial" || trialOpen);
+  const option = options.find((o) => o.key === selected) ?? defaultOption(options);
+  const row = option?.row ?? null;
+  const perSeat = row?.model === "per_seat";
   const seats = perSeat ? qty : 1;
-  const setup = price?.setup_fee_minor ?? 0;
-  const subtotal = price ? price.amount_minor * seats : 0;
-  const tax = price ? taxOn(data.tax, price.currency, subtotal + setup) : 0;
-  const trialPlan = !soon && p.trial.available ? data.plans.find((x) => p.trial.plan_codes.includes(x.plan_code)) : undefined;
-  const free = price && price.amount_minor === 0;
+  const amount = row ? row.amount_minor * seats : 0;
+  const list = row?.list_amount_minor != null && row.list_amount_minor > row.amount_minor ? row.list_amount_minor * seats : null;
+  const setup = row?.setup_fee_minor ?? 0;
+  const tax = row ? taxOn(data.tax, row.currency, amount + setup) : 0;
+  const currency = row?.currency ?? data.currency ?? "INR";
+  const held = current?.action === "open" || current?.action === "setting_up" || current?.action === "retry_setup";
 
   useEffect(() => {
-    const el = box.current;
-    if (!focusSignal || !el) return;
-    el.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
-    el.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus({ preventScroll: true });
-  }, [focusSignal]);
+    let live = true;
+    if (preview || !data.currency || surface.kind !== "public") return;
+    storeHostApi.paymentOption(data.currency).then(
+      (o) => live && setMethods(o?.methods ?? null),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [data.currency, preview, surface.kind]);
 
   if (soon) {
     return (
-      <aside ref={box} className={`${shell.card} ${styles.planBox}`} aria-label={`Buy ${p.title}`}>
-        <p className={styles.boxStatus}>
-          <span className={`${shell.chip} ${shell.chipSoon}`}>Coming Soon</span>
-        </p>
-        <p className={styles.boxBig}>Not on sale yet</p>
-        <p className={styles.boxHint}>{p.title} is coming soon. Its plans and prices appear here when it goes on sale.</p>
+      <aside className={`${shell.card} ${styles.panel}`} aria-label={`Buy ${p.title}`}>
+        <span className={`${shell.chip} ${shell.chipSoon}`}>Coming Soon</span>
+        <p className={styles.panelBig}>Not on sale yet</p>
+        <p className={styles.hint}>{p.title} is coming soon. Its plans and prices appear here when it goes on sale.</p>
       </aside>
     );
   }
 
-  return (
-    <aside ref={box} className={`${shell.card} ${styles.planBox}`} aria-label={`Buy ${p.title}`}>
-      <div className={styles.boxPrice}>
-        {price && plan && (
-          <p className={styles.boxKicker}>
-            {plan.name} · {PERIOD_LABEL[period] ?? period}
-          </p>
-        )}
-        {price ? (
-          <p className={styles.boxBig}>
-            {free ? (
-              "Free"
-            ) : (
-              <>
-                {shelfPrice(price.amount_minor, price.currency)}
-                <span className={styles.boxPer}>
-                  {perSeat ? "/user" : ""}/{PER[period] ?? period}
-                </span>{" "}
-                <span className={styles.boxTax}>{taxNote(price.currency)}</span>
-              </>
-            )}
-          </p>
-        ) : trialPlan ? (
-          <p className={styles.boxBig}>Free trial</p>
-        ) : (
-          <p className={styles.boxBig}>Pricing on request</p>
-        )}
-        {price && price.list_amount_minor != null && price.list_amount_minor > price.amount_minor && (
-          <p className={styles.boxHint}>
-            <s>
-              {shelfPrice(price.list_amount_minor, price.currency)}/{PER[period]}
-            </s>{" "}
-            <span className={styles.boxSave}>{Math.round((price.discount_bp ?? 0) / 100)}% off</span>
-          </p>
-        )}
-      </div>
+  // The one action for the chosen option. The trial goes to the trial checkout
+  // (it signs in or creates the account, then starts at once); a plan to the
+  // checkout with identifiers only. A held product says what buying does now.
+  let label = "Continue to checkout";
+  let href = "";
+  if (option?.kind === "trial" && option.plan) {
+    label = "Start free trial";
+    href = surface.paths.trial(p.code, option.plan.plan_code);
+  } else if (option?.plan && row) {
+    href = surface.paths.checkout({ plan: option.plan.plan_version_id, interval: row.interval, quantity: seats });
+    if (current?.upgrade_available) label = "Upgrade - continue to checkout";
+    else if (current?.change_plan_available) label = "Change plan - continue to checkout";
+    else if (option.free) label = "Get started free";
+  }
+  const currentPlan = current?.current_plan_code ?? p.held_plan_code ?? null;
+  const isCurrent = Boolean(option?.plan && currentPlan === option.plan.plan_code && current?.current_interval === row?.interval && !current?.scheduled);
+  const waiting = Boolean(current?.scheduled);
 
-      {periods.length > 1 && (
-        <div className={styles.periods} role="group" aria-label="Billing period">
-          {periods.map((i) => (
-            <button key={i} type="button" className={styles.period} aria-pressed={period === i} onClick={() => setPeriod(i)}>
-              {PERIOD_LABEL[i] ?? i}
-            </button>
-          ))}
+  return (
+    <aside className={`${shell.card} ${styles.panel}`} aria-label={`Buy ${p.title}`}>
+      {!preview && account.status === "signed_in" && (held || current?.action === "renew" || current?.action === "ask_owner") && (
+        <div className={styles.panelAccess}>
+          <AccessActions code={p.code} title={p.title} productSlug={p.slug} showBuy={false} />
         </div>
       )}
 
-      {inPeriod.length > 0 && plan && (
-        <fieldset className={styles.planChoice}>
-          <legend className={styles.boxLabel}>Select Plan</legend>
-          {inPeriod.map((x) => {
-            const xp = priceOf(x, period, data.currency)!;
-            const id = `${ids.plans}-${x.plan_version_id}`;
-            return (
-              <label key={x.plan_version_id} htmlFor={id} className={styles.planOption}>
-                <input id={id} type="radio" name={ids.plans} checked={x.plan_version_id === plan.plan_version_id} onChange={() => setPlanId(x.plan_version_id)} />
-                <span className={styles.planOptionText}>
-                  <strong>
-                    {x.name}
-                    {x.recommended && <span className={styles.recommended}>Recommended</span>}
-                  </strong>
-                  {x.caption && <span>{x.caption}</span>}
-                </span>
-                <span className={styles.planOptionPrice}>{xp.amount_minor === 0 ? "Free" : shelfPrice(xp.amount_minor, xp.currency)}</span>
-              </label>
-            );
-          })}
+      {options.length > 0 ? (
+        <fieldset className={styles.options}>
+          <legend className="w360-visually-hidden">Choose a plan</legend>
+          <div className={`${styles.optionList} ${options.length > 4 ? styles.optionListScroll : ""}`}>
+            {options.map((o) => {
+              const id = `${ids.options}-${o.key}`;
+              return (
+                <label key={o.key} htmlFor={id} className={styles.option} data-selected={o.key === option?.key || undefined}>
+                  <input id={id} type="radio" name={ids.options} checked={o.key === option?.key} onChange={() => setSelected(o.key)} />
+                  <span className={styles.optionText}>
+                    <strong>
+                      {o.title}
+                      {o.plan?.recommended && o.kind === "plan" && <span className={styles.popular}>Popular</span>}
+                    </strong>
+                    <span>{o.sub}</span>
+                  </span>
+                  <span className={styles.optionPrice}>{o.free ? "Free" : o.row ? shelfPrice(o.row.amount_minor, o.row.currency) : ""}</span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
+      ) : (
+        <p className={styles.hint}>No plan is on sale online yet. Contact us for a quote.</p>
       )}
 
-      {plan && price && perSeat && (
+      {option?.plan && row && perSeat && (
         <div className={styles.qtyRow}>
-          <label htmlFor={ids.qty} className={styles.boxLabel}>
-            Users / Seats
-          </label>
+          <label htmlFor={ids.qty}>Users / seats</label>
           <div className={styles.stepper}>
             <button type="button" aria-label="Fewer seats" disabled={qty <= 1} onClick={() => setQty((n) => Math.max(1, n - 1))}>
               −
@@ -304,102 +295,296 @@ function PlanBox({
               type="number"
               inputMode="numeric"
               min={1}
-              max={plan.max_seats ?? 999}
+              max={option.plan.max_seats ?? 999}
               value={qty}
-              onChange={(e) => setQty(Math.max(1, Math.min(plan.max_seats ?? 999, Math.trunc(Number(e.target.value) || 1))))}
+              onChange={(e) => setQty(Math.max(1, Math.min(option.plan?.max_seats ?? 999, Math.trunc(Number(e.target.value) || 1))))}
             />
-            <button type="button" aria-label="More seats" disabled={qty >= (plan.max_seats ?? 999)} onClick={() => setQty((n) => n + 1)}>
+            <button type="button" aria-label="More seats" disabled={qty >= (option.plan.max_seats ?? 999)} onClick={() => setQty((n) => n + 1)}>
               +
             </button>
           </div>
         </div>
       )}
 
-      {plan && price && !free && (
-        <dl className={styles.estimate}>
+      {option && (
+        <dl className={styles.summary}>
           <div>
             <dt>
-              {plan.name} · {PERIOD_TERM[period] ?? period}
+              {option.kind === "trial" ? `Trial · ${trialLength(p.trial.duration_days) ?? "free"}` : `${option.plan?.name ?? ""} · ${row ? termLabel(row.interval) : ""}`}
               {seats > 1 ? ` × ${seats}` : ""}
             </dt>
-            <dd>{shelfPrice(subtotal, price.currency)}</dd>
+            <dd>{shelfPrice(list ?? amount, currency)}</dd>
           </div>
+          {list !== null && (
+            <div>
+              <dt>Discount{row?.discount_bp ? ` (${Math.round(row.discount_bp / 100)}%)` : ""}</dt>
+              <dd>−{shelfPrice(list - amount, currency)}</dd>
+            </div>
+          )}
           {setup > 0 && (
             <div>
               <dt>One-time set-up fee</dt>
-              <dd>{shelfPrice(setup, price.currency)}</dd>
+              <dd>{shelfPrice(setup, currency)}</dd>
             </div>
           )}
-          {data.tax && price.currency === "INR" && (
+          {data.tax && currency === "INR" && (
             <div>
               <dt>{data.tax.description}</dt>
-              <dd>{shelfPrice(tax, price.currency)}</dd>
+              <dd>{shelfPrice(tax, currency)}</dd>
             </div>
           )}
-          <div className={styles.estimateTotal}>
-            <dt>Estimated total</dt>
-            <dd>{shelfPrice(subtotal + setup + tax, price.currency)}</dd>
+          <div className={styles.summaryTotal}>
+            <dt>Total today</dt>
+            <dd>{shelfPrice(option.kind === "trial" ? 0 : amount + setup + tax, currency)}</dd>
           </div>
         </dl>
       )}
 
-      <div className={styles.boxActions}>
-        {plan && price && !free && (
-          <Action preview={preview} primary href={checkoutHref({ plan: plan.plan_version_id, interval: period, quantity: seats })}>
-            <Icon name="lock" size={18} /> Buy Now
+      <div className={styles.panelActions}>
+        {option && href && !isCurrent && !waiting ? (
+          <Action preview={preview} primary href={href} label={`${label}: ${p.title}`}>
+            {label} <Icon name="arrowRight" size={16} />
           </Action>
-        )}
-        {plan && free && (
-          <Action preview={preview} primary href={checkoutHref({ plan: plan.plan_version_id, interval: period })}>
-            Start Free Plan
-          </Action>
-        )}
-        {trialPlan && preview && (
-          <Action preview={preview} href={trialHref(p.code, trialPlan.plan_code)}>
-            Start {p.trial.duration_days ? `${p.trial.duration_days}-day ` : ""}Free Trial
-          </Action>
-        )}
-        {!preview && (
-          // 2026-11-28: the customer's own access - Open Product, Start Free Trial
-          // (one click, no checkout), Setting Up, Retry Setup - from the server.
-          <div className={styles.boxAccess}>
-            <AccessActions
-              code={p.code}
-              title={p.title}
-              productSlug={p.slug}
-              trialPlan={trialPlan?.plan_code ?? null}
-              trialDays={p.trial.duration_days ?? null}
-              showBuy={false}
-            />
-          </div>
-        )}
-        {!price && !trialPlan && (
+        ) : isCurrent ? (
+          <p className={styles.hint}>This is your current plan. Choose another plan or period to change it.</p>
+        ) : waiting ? (
+          <p className={styles.hint}>A new plan is already paid for and starts when your current one ends.</p>
+        ) : !option ? (
           <Action preview={preview} href={`${storePaths.help}#contact`}>
             Contact sales
           </Action>
+        ) : null}
+        {!preview && account.status !== "signed_in" && p.trial.available && option?.kind !== "trial" && (
+          <p className={styles.hint}>Not sure yet? Choose the free trial above - no payment needed.</p>
         )}
       </div>
       {preview && <p className={styles.previewNote}>{PREVIEW_NOTE}</p>}
-      <p className={styles.boxHint}>One product, one plan and one organization per order. The checkout confirms the final amount before you pay.</p>
-      <ul className={styles.trustRow} aria-label="Buying on the WorkEasy360 Store">
-        {TRUST.map((t) => (
-          <li key={t.text}>
-            <Icon name={t.icon} size={16} />
-            <span>{t.text}</span>
+      <ul className={styles.trust} aria-label="Buying on WorkEasy360">
+        <li>
+          <Icon name="lock" size={15} />
+          <span>Secure payment{methods && methods.length > 0 ? ` · ${methods.join(", ")}` : ""}</span>
+        </li>
+        {data.tax && currency === "INR" && (
+          <li>
+            <Icon name="receipt" size={15} />
+            <span>GST invoice in your account</span>
           </li>
-        ))}
+        )}
+        <li>
+          <Icon name="clock" size={15} />
+          <span>Opens in My Products right after payment</span>
+        </li>
       </ul>
     </aside>
   );
 }
 
-function PlansSection({ data, period, preview, onSelect }: { data: Data; period: string; preview: boolean; onSelect: (planId: string, period: string) => void }) {
+/** A feature card's icon key (the catalog's own set) as one of ours; none set is a tick. */
+const FEATURE_ICON: Record<string, string> = { customers: "users", board: "layers", cog: "settings", generic: "check" };
+function featureIcon(key: string): string {
+  return FEATURE_ICON[key] ?? (key || "check");
+}
+
+/** "What you get": the Super Admin's feature cards; a product that has none yet
+ * shows its key highlights as titles. */
+function WhatYouGet({ data }: { data: Data }) {
+  const p = data.product;
+  const cards = (p.feature_cards ?? []).length > 0 ? (p.feature_cards ?? []) : (p.highlights ?? []).map((h) => ({ title: h, description: "", icon: "" }));
+  if (cards.length === 0) return null;
+  return (
+    <section className={styles.section} aria-labelledby="features-title" id="features">
+      <h2 id="features-title" className={styles.sectionTitle}>
+        What you get
+      </h2>
+      <ul className={styles.featureGrid}>
+        {cards.map((c) => (
+          <li key={c.title} className={styles.featureCard}>
+            <span className={styles.featureIcon}>
+              <Icon name={featureIcon(c.icon)} size={16} />
+            </span>
+            <strong>{c.title}</strong>
+            {c.description && <span>{c.description}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The column a plan shows in Compare plans: its first sellable price. */
+function headlinePrice(plan: Plan, currency: string | null) {
+  return plan.prices
+    .filter((r) => r.amount_minor !== null && SELLABLE.has(r.interval) && (!currency || r.currency === currency))
+    .sort((a, b) => (PERIOD_MONTHS[a.interval] ?? 99) - (PERIOD_MONTHS[b.interval] ?? 99))[0];
+}
+
+/** One column of Compare plans: a plan, or the product's free trial. */
+interface CompareColumn {
+  key: string;
+  name: string;
+  hot: boolean;
+  price: ReactNode;
+  validity: string;
+  seats: string;
+  /** Whose features and included usage the column shows. */
+  plan: Plan;
+  setup: string;
+}
+
+/** Compare plans: one column per published plan - one, three or ten - plus the
+ * free trial when the product offers one (its own length and seats, the trial
+ * plan's features), and only the rows that say something about this product. A
+ * value the Super Admin did not set is "—", never an invented number. */
+function ComparePlans({ data }: { data: Data }) {
+  const p = data.product;
+  const plans = data.plans.filter((x) => x.kind === "standard");
+  if (plans.length === 0 || p.status === "coming_soon") return null;
+  const trialPlan = p.trial.available ? plans.find((x) => p.trial.plan_codes.includes(x.plan_code)) : undefined;
+  const columns: CompareColumn[] = [];
+  if (trialPlan) {
+    const seats = p.trial.seat_limit ?? trialPlan.included_seats;
+    columns.push({
+      key: "trial",
+      name: "Free trial",
+      hot: false,
+      price: "Free",
+      validity: trialLength(p.trial.duration_days) ?? "—",
+      seats: String(seats),
+      plan: trialPlan,
+      setup: "—",
+    });
+  }
+  for (const plan of plans) {
+    const price = headlinePrice(plan, data.currency);
+    const paid = Boolean(price && (price.amount_minor ?? 0) > 0);
+    const renews = paid && plan.renewal_rule !== "none" && plan.renewal_rule !== "manual";
+    columns.push({
+      key: plan.plan_version_id,
+      name: plan.name,
+      hot: Boolean(plan.recommended),
+      price:
+        plan.billing_type === "free_trial" ? (
+          "Free trial"
+        ) : !price || price.amount_minor === null ? (
+          "—"
+        ) : price.amount_minor === 0 ? (
+          "Free"
+        ) : (
+          <>
+            <strong>{shelfPrice(price.amount_minor, price.currency)}</strong>
+            <span>
+              {price.model === "per_seat" ? "/user" : ""}/{perLabel(price.interval)}
+            </span>
+          </>
+        ),
+      validity:
+        plan.billing_type === "free_trial" && plan.trial_days
+          ? (trialLength(plan.trial_days) ?? "—")
+          : price
+            ? `${termLabel(price.interval)}${renews ? ", auto-renews" : ""}`
+            : "—",
+      seats: `${plan.included_seats}${plan.max_seats && plan.max_seats > plan.included_seats ? ` (up to ${plan.max_seats})` : ""}`,
+      plan,
+      setup: price?.setup_fee_minor ? shelfPrice(price.setup_fee_minor, price.currency) : "—",
+    });
+  }
+  const meters = [...new Set(plans.flatMap((x) => Object.entries(x.included_usage ?? {}).filter(([, n]) => typeof n === "number" && n > 0).map(([m]) => m)))];
+  const anySetup = columns.some((c) => c.setup !== "—");
+  const features = data.comparison.filter((row) => row.key !== "seats" && plans.some((x) => row.values[x.plan_version_id] !== undefined && row.values[x.plan_version_id] !== null));
+  const cell = (c: CompareColumn, content: ReactNode) => (
+    <td key={c.key} className={c.hot ? styles.compareHot : undefined}>
+      {content}
+    </td>
+  );
+  return (
+    <section className={styles.section} aria-labelledby="compare-title" id="plans">
+      <h2 id="compare-title" className={styles.sectionTitle}>
+        Compare plans
+      </h2>
+      <p className={styles.lead}>
+        Prices in {data.currency ?? "the Store's currency"}.{data.tax ? ` ${data.tax.description} added at checkout.` : ""}
+      </p>
+      <div className={styles.compareScroll} role="region" aria-label="Plan comparison table, scrolls sideways" tabIndex={0}>
+        <table className={styles.compare} style={{ minWidth: `${Math.max(1, columns.length) * 150 + 180}px` }}>
+          <thead>
+            <tr>
+              <th scope="col" className={styles.compareCorner}>
+                Plan
+              </th>
+              {columns.map((c) => (
+                <th key={c.key} scope="col" className={c.hot ? styles.compareHot : undefined}>
+                  <span className={styles.compareName}>
+                    {c.name}
+                    {c.hot && <span className={styles.popular}>Popular</span>}
+                  </span>
+                  <span className={styles.comparePrice}>{c.price}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Validity</th>
+              {columns.map((c) => cell(c, c.validity))}
+            </tr>
+            <tr>
+              <th scope="row">Seats included</th>
+              {columns.map((c) => cell(c, c.seats))}
+            </tr>
+            {meters.map((meter) => (
+              <tr key={meter}>
+                <th scope="row">{METER_LABEL[meter] ?? meter} / month</th>
+                {columns.map((c) => {
+                  const n = c.plan.included_usage?.[meter];
+                  return cell(c, typeof n === "number" && n > 0 ? n.toLocaleString("en-IN") : "—");
+                })}
+              </tr>
+            ))}
+            {features.map((row) => (
+              <tr key={row.key}>
+                <th scope="row">{row.label}</th>
+                {columns.map((c) => {
+                  const value = row.values[c.plan.plan_version_id];
+                  return cell(c, value === undefined || value === null || value === false ? "—" : value === true ? "Included" : comparisonCell(row as never, value));
+                })}
+              </tr>
+            ))}
+            {anySetup && (
+              <tr>
+                <th scope="row">One-time set-up fee</th>
+                {columns.map((c) => cell(c, c.setup))}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {plans.some((x) => x.description?.trim()) && (
+        <details className={styles.planNotes}>
+          <summary>What each plan includes</summary>
+          <div className={styles.planNotesBody}>
+            {plans
+              .filter((x) => x.description?.trim())
+              .map((plan) => (
+                <div key={plan.plan_version_id}>
+                  <h3>{plan.name}</h3>
+                  <MarkdownLite text={plan.description} headingLevel={4} />
+                </div>
+              ))}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** Usage beyond what the plans include, at the rates in force (the Store host's own list). */
+function UsageRates({ data, preview }: { data: Data; preview: boolean }) {
   const [rates, setRates] = useState<StoreRate[]>([]);
   const currency = data.currency ?? "";
+  const surface = useStoreSurface();
   useEffect(() => {
     let live = true;
-    // A preview asks nothing of the Store host: its rates are the live page's business.
-    if (!currency || preview) return;
+    if (!currency || preview || surface.kind !== "public") return;
     storeHostApi.recharge(currency).then(
       (r) => live && setRates(r.rates),
       () => undefined,
@@ -407,145 +592,79 @@ function PlansSection({ data, period, preview, onSelect }: { data: Data; period:
     return () => {
       live = false;
     };
-  }, [currency, preview]);
-  const standard = data.plans.filter((x) => x.kind === "standard");
-  const addOns = data.plans.filter((x) => x.kind === "add_on");
-  if (data.product.status === "coming_soon") return null;
+  }, [currency, preview, surface.kind]);
+  if (rates.length === 0) return null;
   return (
-    <section id="plans" className={styles.detailSection} aria-labelledby="plans-title">
-      <h2 id="plans-title" className={shell.sectionTitle}>
-        Plans &amp; Pricing
-      </h2>
-      <p className={shell.sectionLead}>
-        Prices are in {data.currency ?? "the Store's currency"}
-        {data.tax ? `, before ${data.tax.description}, which the checkout adds` : ", before any tax"}.
-      </p>
-      {standard.length === 0 ? (
-        <p className={`${shell.card} ${shell.empty}`}>No plans are on sale online yet. Contact us for a quote.</p>
-      ) : (
-        <ul className={styles.planCards}>
-          {standard.map((plan) => {
-            const price = priceOf(plan, period, data.currency) ?? plan.prices.map((r) => priceOf(plan, r.interval, data.currency)).find(Boolean);
-            const interval = price?.interval ?? period;
-            const amount = price ? shelfPrice(price.amount_minor, price.currency) : null;
-            const usage = Object.entries(plan.included_usage ?? {}).filter(([, n]) => typeof n === "number" && n > 0);
-            const features = data.comparison
-              .filter((row) => row.key !== "seats")
-              .flatMap((row) => {
-                const value = row.values[plan.plan_version_id];
-                if (value === undefined || value === null || value === false) return [];
-                return [value === true ? row.label : `${row.label}: ${comparisonCell(row as never, value)}`];
-              });
-            return (
-              <li key={plan.plan_version_id} className={`${shell.card} ${styles.planCard} ${plan.recommended ? styles.planCardRecommended : ""}`}>
-                {plan.recommended && <span className={styles.ribbon}>Recommended</span>}
-                <h3 className={styles.planName}>{plan.name}</h3>
-                {plan.caption && <p className={styles.planCaption}>{plan.caption}</p>}
-                <p className={styles.planPrice}>
-                  {plan.billing_type === "free_trial" ? (
-                    "Free trial"
-                  ) : price ? (
-                    <>
-                      <strong>{price.amount_minor === 0 ? "Free" : amount}</strong>
-                      {price.amount_minor > 0 && (
-                        <span>
-                          {price.model === "per_seat" ? " /user" : " "}/{PER[interval]} {taxNote(price.currency)}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    "Not offered for this period"
-                  )}
-                </p>
-                {plan.description?.trim() && <MarkdownLite text={plan.description} headingLevel={4} className={styles.planDescription} />}
-                <dl className={styles.planFacts}>
-                  <div>
-                    <dt>Validity</dt>
-                    <dd>{PERIOD_TERM[interval] ?? interval} from activation</dd>
-                  </div>
-                  {price && price.amount_minor > 0 && (
-                    <div>
-                      <dt>Renewal</dt>
-                      <dd>{renewalText(plan, interval, amount)}</dd>
-                    </div>
-                  )}
-                  <div>
-                    <dt>Seats</dt>
-                    <dd>
-                      {plan.included_seats} included{plan.max_seats && plan.max_seats !== plan.included_seats ? `, up to ${plan.max_seats}` : ""}
-                    </dd>
-                  </div>
-                  {price?.setup_fee_minor ? (
-                    <div>
-                      <dt>Set-up fee</dt>
-                      <dd>{shelfPrice(price.setup_fee_minor, price.currency)} once</dd>
-                    </div>
-                  ) : null}
-                  {usage.length > 0 && (
-                    <div>
-                      <dt>Included each month</dt>
-                      <dd>
-                        <ul className={styles.inlineList}>
-                          {usage.map(([meter, n]) => (
-                            <li key={meter}>
-                              {n.toLocaleString()} {METER_LABEL[meter] ?? meter}
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-                {features.length > 0 && (
-                  <ul className={`${shell.ticks} ${styles.planFeatures}`}>
-                    {features.map((f) => (
-                      <li key={f}>
-                        <Icon name="check" size={16} />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {plan.billing_type !== "free_trial" && price && (
-                  <button type="button" className={plan.recommended ? shell.primary : shell.secondary} onClick={() => onSelect(plan.plan_version_id, interval)}>
-                    Select Plan
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {addOns.length > 0 && (
-        <p className={styles.boxHint}>
-          Add-ons for {data.product.title} ({addOns.map((a) => a.name).join(", ")}) are bought from My Products once you have a plan.
-        </p>
-      )}
-      {rates.length > 0 && (
-        <div className={`${shell.card} ${styles.ratesCard}`}>
-          <h3 className={styles.detailHeading}>Usage beyond what plans include</h3>
-          <p className={styles.boxHint}>Charged from your Consumption Wallet (AI tokens from AI Credits), at the rates in force when used.</p>
-          <table className={styles.ratesTable}>
-            <caption className="w360-visually-hidden">Additional usage rates</caption>
-            <thead>
-              <tr>
-                <th scope="col">Service</th>
-                <th scope="col">Rate</th>
-                <th scope="col">Free each month</th>
+    <details className={styles.planNotes}>
+      <summary>Usage beyond what plans include</summary>
+      <div className={styles.planNotesBody}>
+        <p className={styles.hint}>Charged from your Consumption Wallet (AI tokens from AI Credits), at the rates in force when used.</p>
+        <table className={styles.rates}>
+          <caption className="w360-visually-hidden">Additional usage rates</caption>
+          <thead>
+            <tr>
+              <th scope="col">Service</th>
+              <th scope="col">Rate</th>
+              <th scope="col">Free each month</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rates.map((r) => (
+              <tr key={r.meter}>
+                <th scope="row">{r.label}</th>
+                <td>{rateText(r)}</td>
+                <td>{r.included_units > 0 ? r.included_units.toLocaleString() : "—"}</td>
               </tr>
-            </thead>
-            <tbody>
-              {rates.map((r) => (
-                <tr key={r.meter}>
-                  <th scope="row">{r.label}</th>
-                  <td>{rateText(r)}</td>
-                  <td>{r.included_units > 0 ? r.included_units.toLocaleString() : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+/** The questions the Super Admin wrote; a product without any shows only answers
+ * that follow from its own settings (its trial, its GST, its seats) - nothing invented. */
+function faqsOf(data: Data): { question: string; answer: string }[] {
+  const p = data.product;
+  if ((p.faqs ?? []).length > 0) return p.faqs ?? [];
+  const out: { question: string; answer: string }[] = [];
+  if (p.trial.available && !p.trial.payment_method_required) {
+    out.push({ question: "Do I need a card for the trial?", answer: `No. Start the ${trialAdjective(p.trial.duration_days)}trial free; pay only if you choose a plan.` });
+  }
+  if (p.trial.available) {
+    out.push({
+      question: "What happens if I buy a plan during the trial?",
+      answer: "Your trial keeps running to its end. The plan you pay for starts the day the trial ends, so you keep every trial day and your data stays as it is.",
+    });
+  }
+  if (data.plans.some((x) => x.max_seats === null || (x.max_seats ?? 0) > x.included_seats || x.prices.some((r) => r.model === "per_seat"))) {
+    out.push({ question: "Can I add more seats?", answer: "Yes. Choose more seats at checkout, or add them later from Billing & Subscriptions." });
+  }
+  if (data.tax && data.currency === "INR") {
+    out.push({ question: "Will I get a GST invoice?", answer: `Yes. Every paid order has a GST invoice in your account (${data.tax.description}). Add your GSTIN at checkout to claim input tax credit.` });
+  }
+  return out;
+}
+
+function Faqs({ data }: { data: Data }) {
+  const items = faqsOf(data);
+  if (items.length === 0) return null;
+  return (
+    <section className={styles.section} aria-labelledby="faq-title" id="faq">
+      <h2 id="faq-title" className={styles.sectionTitle}>
+        Questions before you buy
+      </h2>
+      <div className={styles.faqs}>
+        {items.map((f, i) => (
+          <details key={f.question} className={styles.faq} open={i === 0}>
+            <summary>{f.question}</summary>
+            <div className={styles.faqAnswer}>
+              <MarkdownLite text={f.answer} headingLevel={4} />
+            </div>
+          </details>
+        ))}
+      </div>
     </section>
   );
 }
@@ -560,48 +679,44 @@ function Availability({ data }: { data: Data }) {
     return typeof url === "string" && url.startsWith("https://") ? [{ platform, url }] : [];
   });
   const web = access?.web === true;
+  if (!web && apps.length === 0) return null;
   return (
-    <section id="apps" className={styles.detailSection} aria-labelledby="apps-title">
-      <h2 id="apps-title" className={shell.sectionTitle}>
-        App Availability
+    <section id="apps" className={styles.section} aria-labelledby="apps-title">
+      <h2 id="apps-title" className={styles.sectionTitle}>
+        Platform availability
       </h2>
-      {web || apps.length > 0 ? (
-        <ul className={styles.appList}>
-          {web && (
-            <li className={shell.card}>
-              <span className={styles.appIcon}>
-                <Icon name="browser" size={24} />
-              </span>
-              <span className={styles.appText}>
-                <strong>Web application</strong>
-                <span>Opens from My Products after purchase, in any modern browser.</span>
-              </span>
-            </li>
-          )}
-          {apps.map(({ platform, url }) => (
-            <li key={platform} className={shell.card}>
-              <span className={styles.appIcon}>
-                <Icon name={APP_LABEL[platform].icon} size={24} />
-              </span>
-              <span className={styles.appText}>
-                <strong>{APP_LABEL[platform].label}</strong>
-                <a href={url} rel="noopener noreferrer" target="_blank">
-                  Get the official app <Icon name="external" size={14} />
-                </a>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.boxHint}>How to reach {data.product.title} - on the web or in an app - is listed here once it is available.</p>
-      )}
-      {apps.length > 0 && <p className={styles.boxHint}>Subscriptions are bought here on the web; an app opens what your organization already holds.</p>}
+      <ul className={styles.appList}>
+        {web && (
+          <li>
+            <Icon name="browser" size={20} />
+            <span>
+              <strong>Web application</strong>
+              <span>Opens from My Products with your WorkEasy360 sign-in, in any modern browser.</span>
+            </span>
+          </li>
+        )}
+        {apps.map(({ platform, url }) => (
+          <li key={platform}>
+            <Icon name={APP_LABEL[platform].icon} size={20} />
+            <span>
+              <strong>{APP_LABEL[platform].label}</strong>
+              <a href={url} rel="noopener noreferrer" target="_blank">
+                Get the official app <Icon name="external" size={14} />
+              </a>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-export function ProductDetailsScreen({ slug }: { slug: string }) {
-  const [load] = useLoad(() => publicApi.storeProduct(slug), [slug]);
+/** The product page as a route: the public Store's (by slug) or the User Admin
+ * Store's (by product code) - the surface knows which endpoint to ask. */
+export function ProductDetailsScreen({ slug, code }: { slug?: string; code?: string }) {
+  const surface = useStoreSurface();
+  const key = slug ?? code ?? "";
+  const [load] = useLoad(() => surface.loadProduct(key, code ?? key), [key, surface]);
   return (
     <div className={shell.container}>
       <LoadGate load={load} what="this product">
@@ -617,205 +732,158 @@ export function ProductDetailsScreen({ slug }: { slug: string }) {
  * tab's title left alone and no request of its own. */
 export function StoreProductPage({ data, preview: previewProp = false }: { data: PublicStoreProductPage & { preview?: boolean }; preview?: boolean }) {
   const preview = previewProp || data.preview === true;
+  const surface = useStoreSurface();
   const p = data.product;
   const soon = p.status === "coming_soon";
-  const buyable = data.plans.filter((x) => x.kind === "standard" && x.billing_type !== "free_trial");
-  const periods = [...new Set(buyable.flatMap((x) => x.prices.filter((r) => r.amount_minor !== null).map((r) => r.interval)))];
-  // Open on the recommended plan's period, else the first paid plan's - never on a
-  // free plan's alone when something is for sale.
-  const paidPeriod = (plan?: Plan) => plan?.prices.find((r) => (r.amount_minor ?? 0) > 0 && periods.includes(r.interval))?.interval;
-  const start =
-    paidPeriod(buyable.find((x) => x.recommended)) ??
-    buyable.map((x) => paidPeriod(x)).find(Boolean) ??
-    (p.price && periods.includes(p.price.interval) ? p.price.interval : (periods[0] ?? "monthly"));
-  const [period, setPeriod] = useState(start);
-  const [planId, setPlanId] = useState<string | null>(null);
-  const [focusBox, setFocusBox] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
-  const screenshots = p.screenshots ?? [];
-  const images = [...(p.banner ? [p.banner] : []), ...screenshots];
-  const video = p.video ?? null;
-  const highlights = p.highlights ?? [];
-  const offers = freeOffers({ plans: data.plans as never, trial: p.trial, status: p.status });
+  const screenshots = useMemo(() => {
+    const shots = p.screenshots ?? [];
+    // No screenshot and no video: the banner is the one picture there is.
+    return shots.length === 0 && !p.video && p.banner ? [p.banner] : shots;
+  }, [p.screenshots, p.video, p.banner]);
   const about = p.description?.trim() ? p.description : "";
-  // The demo has its own section; the gallery is pictures only. With neither, the
-  // product's mark stands in - never an invented picture.
-  const showGallery = images.length > 0 || !video;
-
-  const sections = [
-    { id: "overview", label: "Overview" },
-    ...(highlights.length > 0 ? [{ id: "features", label: "Features" }] : []),
-    ...(screenshots.length > 0 ? [{ id: "screenshots", label: "Screenshots" }] : []),
-    ...(video ? [{ id: "demo", label: "Demo" }] : []),
-    ...(!soon ? [{ id: "plans", label: "Plans & Pricing" }] : []),
-    { id: "apps", label: "App Availability" },
-  ];
-  const current = useCurrentSection(sections.map((s) => s.id));
+  const web = p.access?.web === true;
+  const facts = [
+    web ? "Works in any browser" : null,
+    p.trial.available && !p.trial.payment_method_required ? "No card needed for trial" : null,
+    data.tax && data.currency === "INR" ? "GST invoice included" : null,
+    p.refund_days ? `${p.refund_days}-day refund window` : null,
+  ].filter((x): x is string => Boolean(x));
 
   useEffect(() => {
-    if (!preview) document.title = `${p.title} - WorkEasy360 Store`;
-  }, [p.title, preview]);
+    if (!preview && surface.kind === "public") document.title = `${p.title} - WorkEasy360 Store`;
+  }, [p.title, preview, surface.kind]);
 
-  // In a preview the page sits inside the Super Admin's console: its section links
-  // scroll the preview and leave the console's address alone.
-  const jump = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
-    if (!preview) return;
-    e.preventDefault();
-    document.getElementById(id)?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
-  };
+  // "#plans" (a card's Buy Now): bring the purchase panel into view.
+  useEffect(() => {
+    if (preview || typeof window === "undefined" || window.location.hash !== "#plans") return;
+    document.getElementById("buy")?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
+  }, [preview]);
+
+  const crumbs = (
+    <nav aria-label="Breadcrumb" className={shell.crumbs}>
+      <ol>
+        <li>{preview ? <span>Store</span> : <Link href={surface.paths.home}>Store</Link>}</li>
+        {p.category && (
+          <li>{preview ? <span>{p.category}</span> : <Link href={surface.paths.products(`category=${encodeURIComponent(p.category)}`)}>{p.category}</Link>}</li>
+        )}
+        <li aria-current="page">{p.title}</li>
+      </ol>
+    </nav>
+  );
 
   return (
-    <div className={styles.productPage} data-preview={preview || undefined}>
-      <nav aria-label="Breadcrumb" className={shell.crumbs}>
-        <ol>
-          <li>{preview ? <span>Store</span> : <Link href={storePaths.home}>Store</Link>}</li>
-          <li>{preview ? <span>Products</span> : <Link href={storePaths.products}>Products</Link>}</li>
-          <li aria-current="page">{p.title}</li>
-        </ol>
-      </nav>
-
-      <header className={styles.detailHead}>
-        <ProductTile code={p.code} logo={p.logo?.url ?? null} icon={tileIcon(p)} size={72} />
-        <div className={styles.detailHeadText}>
-          <h1 className={shell.pageTitle}>{p.title}</h1>
-          {(p.summary || p.tagline) && <p className={shell.pageLead}>{p.summary || p.tagline}</p>}
-          <ul className={shell.chips} aria-label={`About ${p.title}`}>
-            {p.category && <li className={`${shell.chip} ${shell.chipQuiet}`}>{p.category}</li>}
-            <li className={`${shell.chip} ${soon ? shell.chipSoon : ""}`}>{soon ? "Coming Soon" : "Available"}</li>
-            {offers.map((o) => (
-              <li key={o} className={shell.chip}>
-                {o}
-              </li>
-            ))}
-            {p.refund_days ? <li className={`${shell.chip} ${shell.chipQuiet}`}>{p.refund_days}-day refund window</li> : null}
-          </ul>
-          {highlights.length > 0 && (
-            <ul className={styles.heroHighlights} aria-label="Key highlights">
-              {highlights.slice(0, 4).map((h) => (
-                <li key={h}>
-                  <Icon name="check" size={16} />
-                  <span>{h}</span>
+    <div className={styles.page} data-preview={preview || undefined}>
+      {crumbs}
+      <div className={styles.layout}>
+        <header className={styles.head}>
+          <ProductTile code={p.code} logo={p.logo?.url ?? null} icon={tileIcon(p)} size={60} />
+          <div className={styles.headText}>
+            <ul className={styles.chips} aria-label={`About ${p.title}`}>
+              {p.category && <li className={styles.chipCategory}>{p.category}</li>}
+              {soon && <li className={styles.chipSoon}>Coming Soon</li>}
+              {!soon && p.trial.available && <li className={styles.chipTrial}>Free {trialAdjective(p.trial.duration_days)}trial</li>}
+              {!soon && p.status === "owned" && <li className={styles.chipCategory}>Your organization has it</li>}
+              {!soon && p.status === "trial" && <li className={styles.chipCategory}>Trial active</li>}
+            </ul>
+            <h1 className={styles.title}>{p.title}</h1>
+          </div>
+          {(p.summary || p.tagline) && <p className={styles.summaryText}>{p.summary || p.tagline}</p>}
+          {facts.length > 0 && (
+            <ul className={styles.facts}>
+              {facts.map((f) => (
+                <li key={f}>
+                  <Icon name="check" size={15} /> {f}
                 </li>
               ))}
             </ul>
           )}
+        </header>
+
+        <div className={styles.side} id="buy">
+          <PurchasePanel data={data} preview={preview} selected={selected} setSelected={setSelected} />
         </div>
-      </header>
 
-      <nav className={styles.detailTabs} aria-label="On this page">
-        {sections.map((s) => (
-          <a key={s.id} href={`#${s.id}`} aria-current={current === s.id ? "location" : undefined} onClick={(e) => jump(e, s.id)}>
-            {s.label}
-          </a>
-        ))}
-      </nav>
-
-      <div className={`${styles.detailLayout} ${showGallery ? "" : styles.detailLayoutBare}`}>
-        {showGallery && (
-          <div className={styles.detailMedia}>
-            <Gallery title={p.title} icon={p.icon} logo={p.logo?.url ?? null} images={images} code={p.code} onOpen={setViewing} />
-          </div>
-        )}
-        <PlanBox data={data} period={period} setPeriod={setPeriod} planId={planId} setPlanId={setPlanId} preview={preview} focusSignal={focusBox} />
-        <div className={styles.detailMain}>
-          <section id="overview" className={styles.detailSection} aria-labelledby="overview-title">
-            <h2 id="overview-title" className={shell.sectionTitle}>
-              Overview
-            </h2>
-            <div className={styles.about}>{about ? <MarkdownLite text={about} headingLevel={3} /> : <p>{p.summary || p.tagline}</p>}</div>
-          </section>
-
-          {highlights.length > 0 && (
-            <section id="features" className={styles.detailSection} aria-labelledby="features-title">
-              <h2 id="features-title" className={shell.sectionTitle}>
-                Features
-              </h2>
-              <ul className={styles.featureGrid}>
-                {highlights.map((h) => (
-                  <li key={h} className={styles.featureCard}>
-                    <span className={styles.featureCheck}>
-                      <Icon name="check" size={16} />
-                    </span>
-                    <span>{h}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <Ticks title="Benefits" items={p.benefits} />
-          <Ticks title="Use cases" items={p.use_cases} />
-
-          {screenshots.length > 0 && (
-            <section id="screenshots" className={styles.detailSection} aria-labelledby="screenshots-title">
-              <h2 id="screenshots-title" className={shell.sectionTitle}>
-                Screenshots
-              </h2>
-              <ul className={styles.shotGrid}>
-                {screenshots.map((shot, i) => (
-                  <li key={`${shot.url}-${i}`}>
-                    <button type="button" className={styles.shot} onClick={() => setViewing(i + (p.banner ? 1 : 0))}>
-                      <span className={styles.shotFrame}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image */}
-                        <img src={shot.url} alt="" loading="lazy" draggable={false} />
-                      </span>
-                      <span className={styles.shotCaption}>
-                        <span className="w360-visually-hidden">View full screen:</span> {shot.caption || `Screenshot ${i + 1}`}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {video && (
-            <section id="demo" className={styles.detailSection} aria-labelledby="demo-title">
-              <h2 id="demo-title" className={shell.sectionTitle}>
-                Product demo
-              </h2>
-              {video.title && <h3 className={styles.demoTitle}>{video.title}</h3>}
-              {video.description && <p className={styles.demoLead}>{video.description}</p>}
-              <div className={styles.demoPlayer}>
-                <DemoVideo title={p.title} video={video} fallbackPoster={images[0]?.url ?? null} code={p.code} />
-              </div>
-            </section>
-          )}
-
-          <Ticks id="setup" title="Setup requirements" items={p.setup_requirements} />
-          {(p.documentation_url || p.support_url) && (
-            <p className={styles.docLinks}>
-              {p.documentation_url && (
-                <a href={p.documentation_url} rel="noopener noreferrer" target="_blank">
-                  <Icon name="book" size={16} /> Documentation
-                </a>
-              )}
-              {p.support_url && (
-                <a href={p.support_url} rel="noopener noreferrer" target="_blank">
-                  <Icon name="headset" size={16} /> Product support
-                </a>
-              )}
+        <div className={styles.main}>
+          <MediaGallery title={p.title} icon={p.icon} logo={p.logo?.url ?? null} video={p.video ?? null} images={screenshots} code={p.code} onZoom={setViewing} />
+          {p.video && (p.video.title || p.video.description) && (
+            <p className={styles.hint}>
+              {p.video.title && <strong>{p.video.title}. </strong>}
+              {p.video.description}
             </p>
+          )}
+          <WhatYouGet data={data} />
+          {(about || (p.benefits ?? []).length > 0 || (p.use_cases ?? []).length > 0) && (
+            <section className={styles.section} aria-labelledby="overview-title" id="overview">
+              <h2 id="overview-title" className={styles.sectionTitle}>
+                Overview
+              </h2>
+              {about && (
+                <div className={styles.about}>
+                  <MarkdownLite text={about} headingLevel={3} />
+                </div>
+              )}
+              {[
+                { title: "Benefits", items: p.benefits ?? [] },
+                { title: "Use cases", items: p.use_cases ?? [] },
+              ]
+                .filter((g) => g.items.length > 0)
+                .map((g) => (
+                  <div key={g.title} className={styles.tickGroup}>
+                    <h3>{g.title}</h3>
+                    <ul className={styles.ticks}>
+                      {g.items.map((item) => (
+                        <li key={item}>
+                          <Icon name="check" size={15} /> {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+            </section>
+          )}
+          <ComparePlans data={data} />
+          <UsageRates data={data} preview={preview} />
+          <Faqs data={data} />
+          <Availability data={data} />
+          {((p.setup_requirements ?? []).length > 0 || p.documentation_url || p.support_url) && (
+            <section className={styles.section} aria-labelledby="setup-title">
+              <h2 id="setup-title" className={styles.sectionTitle}>
+                Before you start
+              </h2>
+              {(p.setup_requirements ?? []).length > 0 && (
+                <ul className={styles.ticks}>
+                  {(p.setup_requirements ?? []).map((item) => (
+                    <li key={item}>
+                      <Icon name="check" size={15} /> {item}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className={styles.docLinks}>
+                {p.documentation_url && (
+                  <a href={p.documentation_url} rel="noopener noreferrer" target="_blank">
+                    <Icon name="book" size={16} /> Documentation
+                  </a>
+                )}
+                {p.support_url && (
+                  <a href={p.support_url} rel="noopener noreferrer" target="_blank">
+                    <Icon name="headset" size={16} /> Product support
+                  </a>
+                )}
+              </p>
+            </section>
           )}
         </div>
       </div>
 
-      <PlansSection
-        data={data}
-        period={period}
-        preview={preview}
-        onSelect={(id, interval) => {
-          setPeriod(interval);
-          setPlanId(id);
-          setFocusBox((n) => n + 1);
-        }}
-      />
-      <Availability data={data} />
       {!preview && data.related.length > 0 && (
-        <section className={styles.detailSection} aria-labelledby="related-title">
-          <h2 id="related-title" className={shell.sectionTitle}>
+        <section className={styles.section} aria-labelledby="related-title">
+          <h2 id="related-title" className={styles.sectionTitle}>
             Related products
           </h2>
-          <ul className={`${styles.productGrid} ${styles.productGridThree}`}>
+          <ul className={styles.related}>
             {data.related.map((r) => (
               <ProductCard
                 key={r.code}
@@ -842,7 +910,9 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
           </ul>
         </section>
       )}
-      {viewing !== null && images.length > 0 && <Lightbox title={p.title} images={images} start={viewing} onClose={() => setViewing(null)} />}
+      {viewing !== null && screenshots.length > 0 && <Lightbox title={p.title} images={screenshots} start={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
+
+export { taxNote };

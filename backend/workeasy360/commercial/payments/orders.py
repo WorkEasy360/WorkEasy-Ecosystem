@@ -230,6 +230,9 @@ class Quote:
     coupon: Any = None
     discount_minor: int = 0
     tax: Any = None
+    #: ADR-080: the product is still held (a trial, a free plan, a paid term):
+    #: the plan bought now starts when that ends (``subscriptions.terms``).
+    schedule: Any = None
 
     @property
     def tax_minor(self) -> int:
@@ -278,6 +281,7 @@ class Quote:
             "is_trial": self.is_trial,
             "trial_days": self.trial_days,
             "requires_payment": self.requires_payment,
+            "schedule": self.schedule.as_dict() if self.schedule is not None else None,
             "setup_fee_minor": self.setup_fee_minor if self.requires_payment else 0,
             # ADR-058: before the coupon and GST; then the coupon, then GST.
             "subtotal_minor": (
@@ -314,16 +318,26 @@ class Quote:
         }
 
 
-def _open_subscription() -> Any:
+def _open_subscriptions() -> list[Any]:
     from workeasy360.commercial.subscriptions.selectors import (
         subscriptions_for_organization,
     )
 
+    return [
+        s
+        for s in subscriptions_for_organization()
+        if s.status is not SubscriptionStatus.EXPIRED
+    ]
+
+
+def _open_subscription(scope: str = "", *, among: Any = None) -> Any:
+    """The open subscription of one scope (ADR-080): a product's own, or the
+    organization-wide one (``""``) that bundles and carts share."""
     return next(
         (
             s
-            for s in subscriptions_for_organization()
-            if s.status is not SubscriptionStatus.EXPIRED
+            for s in (among if among is not None else _open_subscriptions())
+            if s.product_code == scope
         ),
         None,
     )
@@ -507,6 +521,15 @@ def _assert_open_for(subscription: Any, product_codes: Any, *, at: datetime) -> 
     """The running subscription (if any) can take these products: it is not
     owing money or ending, and holds none of them already."""
     if subscription is None:
+        held = {
+            i.product_code for s in _open_subscriptions() for i in s.effective_items(at)
+        }
+        if held & set(product_codes):
+            raise OrderNotAllowed(
+                "This organization already has that product.",
+                reason="already_owned",
+                product_codes=sorted(held & set(product_codes)),
+            )
         return
     if subscription.status in _CLOSED_FOR_ORDERS:
         raise OrderNotAllowed(
@@ -521,7 +544,12 @@ def _assert_open_for(subscription: Any, product_codes: Any, *, at: datetime) -> 
             "The subscription is ending; nothing can be added to it.",
             reason="subscription_not_open",
         )
-    held = {i.product_code for i in subscription.effective_items(at)}
+    held = {
+        i.product_code
+        for s in [subscription, *_open_subscriptions()]
+        if s.status is not SubscriptionStatus.EXPIRED
+        for i in s.effective_items(at)
+    }
     if held & set(product_codes):
         raise OrderNotAllowed(
             "This organization already has that product.",
@@ -772,12 +800,19 @@ def _base_quote(
     quantity: Any = 1,
     with_trial: Any = False,
     cart_items: Any = None,
+    accept_schedule: Any = False,
     at: datetime,
     seller: Seller = DIRECT,
 ) -> Quote:
     from workeasy360.commercial.billing.services import billing_account_or_none
+    from workeasy360.commercial.subscriptions import terms
     from workeasy360.commercial.subscriptions.domain import prorate
     from workeasy360.commercial.subscriptions.selectors import sale_facts
+    from workeasy360.commercial.subscriptions.services import scope_for
+
+    # ``accept_schedule`` is the customer's consent to the dates a scheduled
+    # term shows; ``place`` checks it, the price never depends on it.
+    del accept_schedule
 
     if (
         isinstance(quantity, bool)
@@ -809,7 +844,15 @@ def _base_quote(
             "Set up billing (currency and billing email) before buying.",
             reason="billing_account_required",
         )
-    subscription = _open_subscription()
+    everything = _open_subscriptions()
+    subscription = _open_subscription("", among=everything)
+    if activate_subscription_id in (None, "") and any(
+        s.status in _CLOSED_FOR_ORDERS for s in everything
+    ):
+        raise OrderNotAllowed(
+            "Pay the open invoice before buying anything else.",
+            reason="outstanding_balance",
+        )
     if cart_items is not None:
         if any(
             v not in (None, "")
@@ -832,17 +875,26 @@ def _base_quote(
             at=at,
             seller=seller,
         )
+    named = (
+        next(
+            (s for s in everything if str(s.id) == str(activate_subscription_id)),
+            None,
+        )
+        if activate_subscription_id not in (None, "")
+        else None
+    )
     target = _target(
         plan_version_id=plan_version_id,
         bundle_version_id=bundle_version_id,
         activate_subscription_id=activate_subscription_id,
         declined_plan_version_ids=declined_plan_version_ids,
-        open_subscription=subscription,
+        open_subscription=named or subscription,
         at=at,
         seller=seller,
     )
 
     if target.kind == "activation":
+        subscription = target.subscription
         facts = [
             f
             for f in sale_facts(ctx.organization_id)
@@ -864,6 +916,54 @@ def _base_quote(
             collection_mode=account.collection_mode,
             open_subscription=subscription,
             seller=seller,
+        )
+
+    schedule = None
+    if target.kind == "plan":
+        # ADR-080: a plan is bought into its product's own subscription; one
+        # the organization still holds is scheduled after what holds it now.
+        subscription = _open_subscription(scope_for(target.plan), among=everything)
+        if target.plan.plan_kind is not PlanKind.ADD_ON:
+            decision = terms.decide(
+                product_code=target.plan.product_code,
+                plan_code=target.plan.plan_code,
+                interval=interval,
+                at=at,
+                state=everything,
+            )
+            if decision.refused:
+                raise OrderNotAllowed(
+                    decision.refuse_message, reason=decision.refuse_reason
+                )
+            schedule = decision.schedule
+            if schedule is not None and target.free_trial:
+                raise OrderNotAllowed(
+                    "This organization already has this product; a trial "
+                    "cannot follow it.",
+                    reason="already_owned",
+                )
+    if schedule is not None:
+        return _scheduled_quote(
+            ctx,
+            target,
+            schedule=schedule,
+            interval=interval,
+            quantity=quantity,
+            account=account,
+            currency=subscription.currency if subscription is not None else None,
+            at=at,
+            seller=seller,
+        )
+    if (
+        subscription is not None
+        and subscription.status is SubscriptionStatus.TRIALING
+        and subscription.trial_ends_at is not None
+        and subscription.trial_ends_at <= at
+        and target.kind != "activation"
+    ):
+        raise OrderNotAllowed(
+            "Your trial has just ended. Try again in a few minutes.",
+            reason="subscription_not_open",
         )
 
     if target.free_trial and subscription is not None:
@@ -898,7 +998,11 @@ def _base_quote(
             )
 
     currency = subscription.currency if subscription is not None else account.currency
-    chosen = subscription.billing_interval if subscription is not None else interval
+    # ADR-080: a subscription that still holds lines keeps its interval (an
+    # add-on joins its base's term); a product's own subscription with nothing
+    # left on it starts afresh on the interval chosen now.
+    holds_lines = subscription is not None and bool(subscription.effective_items(at))
+    chosen = subscription.billing_interval if holds_lines else interval
     quote = _price(
         ctx,
         target,
@@ -910,9 +1014,7 @@ def _base_quote(
         seller=seller,
     )
     recurring = int(quote.total.minor_units)
-    running = (
-        subscription is not None and subscription.status is SubscriptionStatus.ACTIVE
-    )
+    running = holds_lines and subscription.status is SubscriptionStatus.ACTIVE
     due = (
         prorate(
             recurring,
@@ -1023,6 +1125,12 @@ def place(
     now = timezone.now()
     q = _quote(ctx, at=now, seller=seller, **request)
     _refuse_partner_wallet_account(q)
+    if q.schedule is not None and request.get("accept_schedule") is not True:
+        raise OrderNotAllowed(
+            "Confirm when the new plan starts before you pay.",
+            reason="schedule_not_accepted",
+            starts_at=q.schedule.starts_at.isoformat(),
+        )
     if q.requires_payment:
         order = _place_payable(ctx, q, idempotency_key=idempotency_key, request=request)
     else:
@@ -1243,6 +1351,7 @@ def _new_order(ctx: TenantContext, q: Quote, *, key: str, status: str) -> Any:
         discount_minor=q.discount_minor if q.requires_payment else 0,
         tax_minor=q.tax_minor if q.requires_payment else 0,
         idempotency_key=key,
+        starts_at=q.schedule.starts_at if q.schedule is not None else None,
     )
 
 
@@ -1445,6 +1554,7 @@ def _place_fulfilled(
                     quantity=line.quantity,
                     with_trial=False,
                     billing_interval=q.billing_interval,
+                    scope="",
                 )
                 record["subscription_item_id"] = str(bought.id)
                 line_id, subscription_id = line_id or bought.id, bought.subscription_id
@@ -1453,6 +1563,10 @@ def _place_fulfilled(
             ctx, subscription_id=q.target.subscription.id, idempotency_key=inner_key
         )
         subscription_id = subscription.id
+    elif q.target.kind == "plan" and q.schedule is not None:
+        # ADR-080: nothing to pay, but the product is still held - the term is
+        # recorded with the order below and starts when the current one ends.
+        subscription_id = None
     elif q.target.kind == "plan":
         line = subscriptions.purchase_plan(
             ctx,
@@ -1490,6 +1604,22 @@ def _place_fulfilled(
         order.lines = records
         order.fulfilled_at = now
         order.save()
+        if q.target.kind == "plan" and q.schedule is not None:
+            from workeasy360.commercial.subscriptions import terms
+
+            terms.schedule_term(
+                organization_id=ctx.organization_id,
+                order_id=order.id,
+                order_number=order.number,
+                plan=q.target.plan,
+                quantity=q.quantity,
+                interval=q.billing_interval,
+                currency=q.currency,
+                snapshot=q.snapshot,
+                schedule=q.schedule,
+                bought_by_user_id=ctx.user_id,
+                ctx=ctx,
+            )
         _sync_summary(order)
         audit.record(
             ctx,
@@ -1615,6 +1745,7 @@ def order_view(order: Any) -> dict[str, Any]:
         "discount_minor": order.discount_minor,
         "tax_minor": order.tax_minor,
         "is_trial": order.is_trial,
+        "starts_at": order.starts_at.isoformat() if order.starts_at else None,
         "channel": order.channel or "direct",
         # ADR-063: who paid, never what a partner paid (the customer reads this).
         "paid_by": "partner_wallet"
@@ -1754,6 +1885,7 @@ def fulfil(organization_id: UUID, order_id: UUID) -> str:
                             billing_interval=BillingInterval(order.billing_interval),
                             snapshot=record["snapshot"],
                             order_number=order.number,
+                            scope="",
                         )
                         added[record["product_code"]] = item
                         line = line or item
@@ -1764,6 +1896,8 @@ def fulfil(organization_id: UUID, order_id: UUID) -> str:
                         order_number=order.number,
                     )
                     line = None
+                elif order.kind == Order.Kind.PLAN and order.starts_at is not None:
+                    subscription, line = _fulfil_scheduled(ctx, order, now)
                 else:
                     subscription, line = system.add_paid_line(
                         ctx,
@@ -1797,10 +1931,11 @@ def fulfil(organization_id: UUID, order_id: UUID) -> str:
             refund_attempt = _succeeded_attempt(invoice)
             outcome = "failed"
         else:
-            _link_invoice(invoice, order, subscription, line, by_product=added)
+            if subscription is not None:
+                _link_invoice(invoice, order, subscription, line, by_product=added)
             order.status = Order.Status.FULFILLED
             order.fulfilled_at = now
-            order.subscription_id = subscription.id
+            order.subscription_id = subscription.id if subscription is not None else None
             order.subscription_item_id = line.id if line is not None else None
             if added:
                 order.lines = [
@@ -1849,6 +1984,150 @@ def fulfil(organization_id: UUID, order_id: UUID) -> str:
     metrics.increment("commercial_orders_fulfilment_total", outcome=outcome)
     logger.info("payments.order.fulfilment", order_id=str(order_id), outcome=outcome)
     return outcome
+
+
+def _fulfil_scheduled(ctx: TenantContext, order: Any, now: datetime) -> tuple[Any, Any]:
+    """A paid plan the customer bought while still holding the product
+    (ADR-080). Decided again now: if what held it has ended in the meantime the
+    plan starts at once; otherwise the paid term is recorded and starts when
+    the current one ends. ``(None, None)`` when scheduled."""
+    from workeasy360.commercial.subscriptions import system, terms
+
+    plan = catalog.require_plan_version(order.plan_version_id)
+    interval = BillingInterval(order.billing_interval)
+    decision = terms.decide(
+        product_code=plan.product_code,
+        plan_code=plan.plan_code,
+        interval=interval,
+        at=now,
+    )
+    if decision.refused:
+        raise CommercialError(decision.refuse_message, reason=decision.refuse_reason)
+    if decision.schedule is None:
+        return system.add_paid_line(
+            ctx,
+            plan_version_id=order.plan_version_id,
+            bundle_version_id=None,
+            declined_plan_version_ids=[],
+            quantity=order.quantity,
+            billing_interval=interval,
+            snapshot=order.price_snapshot,
+            order_number=order.number,
+        )
+    terms.schedule_term(
+        organization_id=order.organization_id,
+        order_id=order.id,
+        order_number=order.number,
+        plan=plan,
+        quantity=order.quantity,
+        interval=interval,
+        currency=order.currency,
+        snapshot=order.price_snapshot,
+        schedule=decision.schedule,
+        bought_by_user_id=order.placed_by_user_id,
+    )
+    return None, None
+
+
+def link_scheduled_term(term: Any, subscription: Any, line: Any) -> None:
+    """ADR-080: a scheduled term has started. Its order's invoice *is* the new
+    first period's: it takes that period, so the period invoicing finds it
+    invoiced and paid and never bills it again. Runs inside the system
+    transaction that started the term (``subscriptions.system.apply_term``)."""
+    from workeasy360.commercial.payments.models import Invoice, InvoiceLine, Order
+
+    organization_id = term.organization_id
+    order = (
+        Order.unscoped.select_for_update()
+        .filter(id=term.order_id, organization_id=organization_id)
+        .first()
+    )
+    if order is None:
+        return
+    invoice = (
+        Invoice.unscoped.select_for_update()
+        .filter(order_id=order.id, organization_id=organization_id)
+        .first()
+    )
+    if invoice is not None and invoice.subscription_id is None:
+        invoice.subscription_id = subscription.id
+        invoice.period_start = subscription.current_period_start
+        invoice.period_end = subscription.current_period_end
+        invoice.version += 1
+        invoice.save(
+            update_fields=[
+                "subscription",
+                "period_start",
+                "period_end",
+                "version",
+                "updated_at",
+            ]
+        )
+        InvoiceLine.unscoped.filter(
+            organization_id=organization_id,
+            invoice=invoice,
+            subscription_item_id__isnull=True,
+            product_code=term.product_code,
+            kind=InvoiceLine.Kind.CHARGE,
+        ).update(subscription_item_id=line.id)
+    order.subscription_id = subscription.id
+    order.subscription_item_id = line.id
+    order.version += 1
+    order.save(
+        update_fields=["subscription", "subscription_item_id", "version", "updated_at"]
+    )
+    _sync_summary(order)
+
+
+def _scheduled_quote(
+    ctx: TenantContext,
+    target: Any,
+    *,
+    schedule: Any,
+    interval: BillingInterval,
+    quantity: Any,
+    account: Any,
+    currency: str | None,
+    at: datetime,
+    seller: Seller,
+) -> Quote:
+    """A plan that starts when the current holding ends (ADR-080): the full
+    term at today's price, no proration (nothing is shared with the current
+    period), and the set-up fee only with the product's first paid plan."""
+    from workeasy360.commercial.subscriptions.selectors import has_paid_for
+
+    quote = _price(
+        ctx,
+        target,
+        currency=currency or account.currency,
+        interval=interval,
+        quantity=quantity,
+        region=account.billing_region,
+        at=at,
+        seller=seller,
+    )
+    recurring = int(quote.total.minor_units)
+    first_paid = schedule.current_kind != "plan" and not has_paid_for(
+        ctx.organization_id, product_code=target.plan.product_code
+    )
+    setup_fee = int(quote.setup_fee_minor or 0) if first_paid else 0
+    return Quote(
+        target=target,
+        currency=currency or account.currency,
+        billing_interval=interval,
+        quantity=quantity,
+        recurring_amount_minor=recurring,
+        amount_due_minor=recurring + setup_fee,
+        setup_fee_minor=setup_fee,
+        prorated=False,
+        is_trial=False,
+        trial_days=0,
+        collection_mode=account.collection_mode,
+        snapshot=quote.as_snapshot(),
+        open_subscription=None,
+        seller=seller,
+        schedule=schedule,
+    )
 
 
 def _fulfil_wallet_order(order: Any, organization_id: UUID, now: datetime) -> str:

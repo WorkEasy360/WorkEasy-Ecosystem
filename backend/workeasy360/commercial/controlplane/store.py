@@ -68,6 +68,8 @@ PLAN_TYPES: dict[str, str] = {
     BillingInterval.QUARTERLY.value: "Quarterly",
     BillingInterval.SEMI_ANNUAL.value: "Every six months",
     BillingInterval.ANNUAL.value: "Yearly",
+    BillingInterval.BIENNIAL.value: "Every two years",
+    BillingInterval.TRIENNIAL.value: "Every three years",
     BillingInterval.ONE_TIME.value: "One-time",
     "free_trial": "Free trial",
 }
@@ -154,6 +156,7 @@ def _on_sale_plans(
             {
                 "name": plan["name"],
                 "kind": plan["kind"],
+                "billing_type": plan.get("billing_type", "paid"),
                 "prices": by_target.get(plan["plan_version_id"], []),
             }
         )
@@ -173,17 +176,17 @@ def _flat(plans: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, A
 def price_from(
     plans: list[dict[str, Any]],
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """The card's "from" price, and the yearly saving on that same plan when
-    its annual price is below twelve monthly ones (the struck-through amount
-    is that real twelve-month total, never a made-up list price)."""
-    flat = _flat(plans)
-    monthly = [
-        pair for pair in flat if pair[1]["interval"] == BillingInterval.MONTHLY.value
-    ]
-    pool = monthly or flat
-    if not pool:
+    """The card's "from" price - the cheapest **paid** plan at its real
+    interval (ADR-080: never a ₹0 trial or free plan, never a made-up
+    "/month") - and the yearly saving on that same plan when its annual price
+    is below twelve monthly ones (the struck-through amount is that real
+    twelve-month total, never a made-up list price)."""
+    from workeasy360.commercial.subscriptions.marketplace import starting_paid
+
+    found = starting_paid(plans)
+    if found is None:
         return None, None
-    plan, best = min(pool, key=lambda pair: pair[1]["amount_minor"])
+    plan, best = found
     price = {
         "amount_minor": best["amount_minor"],
         "currency": best["currency"],

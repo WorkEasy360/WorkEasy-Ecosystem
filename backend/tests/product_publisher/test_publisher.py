@@ -109,7 +109,14 @@ def test_bootstrap_lists_the_direct_books_and_what_this_person_may_do(staff, boo
     assert added.status_code == 201, added.content
     boot = staff.get(f"{API}/publisher").json()
     assert book in [b["id"] for b in boot["books"]]
-    assert boot["intervals"] == ["monthly", "quarterly", "semi_annual", "annual"]
+    assert boot["intervals"] == [
+        "monthly",
+        "quarterly",
+        "semi_annual",
+        "annual",
+        "biennial",
+        "triennial",
+    ]
     assert boot["can_manage"] == {"catalog": True, "pricing": True, "integration": True}
     assert "Field Service" in boot["categories"]
 

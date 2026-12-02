@@ -53,6 +53,25 @@ export interface ProductAccess {
   /** `renew`: when access ended, and the plan it was on. */
   ended_at?: string;
   lapsed_plan_name?: string;
+  /** ADR-080, a held product: a paid plan can be changed from the end of its
+   * term; what is held now, when it renews or ends; and a paid plan already
+   * bought that starts when the current one ends. */
+  change_plan_available?: boolean;
+  free_plan?: boolean;
+  current_plan_code?: string;
+  current_plan_name?: string;
+  current_interval?: string | null;
+  renews_at?: string | null;
+  ends_at?: string | null;
+  scheduled?: ScheduledPlan | null;
+}
+
+export interface ScheduledPlan {
+  plan_code: string;
+  plan_name: string;
+  starts_at: string;
+  ends_at: string | null;
+  interval: string;
 }
 
 export interface ProductAccessMap {

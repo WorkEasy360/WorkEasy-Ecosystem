@@ -13,6 +13,8 @@ import { RechargeScreen } from "./Recharge";
 import { PolicyScreen } from "./Policy";
 import { HelpScreen } from "./Help";
 import { PartnersScreen } from "./Partners";
+import { ProductCard } from "./ProductCard";
+import { ConsoleStoreSurface, consoleSurface } from "./surface";
 
 /**
  * The Digital Store's pages (ADR-065), as a buyer meets them: the four menus and
@@ -180,6 +182,27 @@ const QUOTE = ok({
   tax_minor: 432000,
   lines: [],
 });
+const SCHEDULED_QUOTE = {
+  kind: "plan",
+  description: "Easy CRM Advanced",
+  product_codes: ["easy_crm"],
+  currency: "INR",
+  billing_interval: "annual",
+  quantity: 1,
+  recurring_amount_minor: 2400000,
+  amount_due_minor: 2832000,
+  prorated: false,
+  is_trial: false,
+  trial_days: 0,
+  requires_payment: true,
+  setup_fee_minor: 0,
+  subtotal_minor: 2400000,
+  coupon: null,
+  discount_minor: 0,
+  tax: { label: "GST", rate_bp: 1800, amount_minor: 432000, description: "GST (18%)" },
+  tax_minor: 432000,
+  lines: [],
+};
 const RAZORPAY = ok({ available: true, provider: "razorpay", label: "Razorpay", methods: ["UPI", "Cards", "Net Banking", "Wallets"], test_mode: false });
 
 function shellRoutes(signedIn: boolean): Record<string, Reply[]> {
@@ -423,18 +446,21 @@ describe("a product's page", () => {
         <ProductDetailsScreen slug="easy-crm" />
       </StoreShell>,
     );
-    expect(await screen.findByRole("link", { name: /Buy Now/ })).toHaveAttribute("href", `/store/checkout?plan=${PLAN_PRO}&interval=annual`);
-    expect(screen.getByRole("link", { name: /Start 7-day Free Trial/ })).toHaveAttribute("href", "/store/checkout?trial=easy_crm&trial_plan=crm_pro");
-    // Plans & Pricing: renewal, included usage, the usage rates beyond it.
-    expect(screen.getByText(/Renews every year at the plan's price, currently/)).toBeInTheDocument();
-    expect(screen.getByText("10,000 AI tokens")).toBeInTheDocument();
+    // ADR-080: the panel opens on the recommended paid plan at its own period.
+    expect(await screen.findByRole("link", { name: /Continue to checkout/ })).toHaveAttribute("href", `/store/checkout?plan=${PLAN_PRO}&interval=annual`);
+    // The trial is an option of the same panel; it goes to the trial checkout.
+    fireEvent.click(screen.getByRole("radio", { name: /Free trial/ }));
+    expect(screen.getByRole("link", { name: /Start free trial/ })).toHaveAttribute("href", "/store/checkout?trial=easy_crm&trial_plan=crm_pro");
+    fireEvent.click(screen.getByRole("radio", { name: /Advanced/ }));
+    // Compare plans: the included usage; the usage rates beyond it.
+    expect(screen.getByRole("row", { name: /AI tokens/ })).toHaveTextContent("10,000");
     expect(await screen.findByRole("table", { name: "Additional usage rates" })).toBeInTheDocument();
-    // Overview: setup requirements; App Availability: the official link only.
+    // Before you start: setup requirements; Platform availability: the official link only.
     expect(screen.getByText("A WhatsApp Business number")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Get the official app/ })).toHaveAttribute("href", "https://play.google.com/store/apps/details?id=x");
     // More seats: the estimate follows, GST added on top.
     fireEvent.click(screen.getByRole("button", { name: "More seats" }));
-    expect(screen.getByRole("link", { name: /Buy Now/ })).toHaveAttribute("href", `/store/checkout?plan=${PLAN_PRO}&interval=annual&quantity=2`);
+    expect(screen.getByRole("link", { name: /Continue to checkout/ })).toHaveAttribute("href", `/store/checkout?plan=${PLAN_PRO}&interval=annual&quantity=2`);
   });
 
   it("a Coming Soon product shows everything and sells nothing", async () => {
@@ -448,8 +474,8 @@ describe("a product's page", () => {
       </StoreShell>,
     );
     expect(await screen.findByText("Not on sale yet")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Buy Now/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Free Trial/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Continue to checkout/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /free trial/i })).toBeNull();
   });
 });
 
@@ -462,11 +488,12 @@ describe("the checkout", () => {
         <CheckoutScreen />
       </StoreShell>,
     );
-    expect(await screen.findByRole("radio", { name: /Existing Account/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /Create New Account/ })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "I have an account" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Create an account" })).toBeInTheDocument();
     expect(screen.getByRole("form", { name: "Sign in" })).toBeInTheDocument();
-    expect(await screen.findByText("Advanced")).toBeInTheDocument(); // the order summary
-    expect(screen.getByText("Sign in to see the final amount and pay.")).toBeInTheDocument();
+    expect(await screen.findByText(/WorkEasy CRM · Advanced/)).toBeInTheDocument(); // the order summary
+    expect(screen.getByText("Sign in to see how to pay.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Sign in to continue/ })).toBeDisabled();
   });
 
   it("with WorkEasy360 Accounts hosting identity, signs in and up there and comes back to this checkout (ADR-073)", async () => {
@@ -495,7 +522,7 @@ describe("the checkout", () => {
     expect(assign).toHaveBeenLastCalledWith(`/login?next=${encodeURIComponent(`/store/checkout?plan=${PLAN_PRO}&interval=annual`)}`);
     await expectNoViolations(container);
 
-    fireEvent.click(screen.getByRole("radio", { name: /Create New Account/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "Create an account" }));
     fireEvent.click(screen.getByRole("button", { name: /Create an account on WorkEasy360 Accounts/ }));
     expect(assign.mock.calls.at(-1)?.[0]).toMatch(/^\/signup\?next=%2Fstore%2Fcheckout/);
     window.history.replaceState(null, "", "/");
@@ -525,16 +552,17 @@ describe("the checkout", () => {
         <CheckoutScreen />
       </StoreShell>,
     );
-    // One organization: chosen by itself.
-    expect(await screen.findByText("Current Organization")).toBeInTheDocument();
+    // One organization: chosen by itself, its details filled in.
+    expect(await screen.findByDisplayValue("Acme Enterprises Pvt. Ltd.")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("mk@acme.example")).toBeInTheDocument();
     expect(await screen.findByText("GST (18%)")).toBeInTheDocument();
     expect(screen.getAllByText("₹28,320").length).toBeGreaterThan(0);
     expect(screen.getByRole("radio", { name: /Razorpay/ })).toBeChecked();
-    fireEvent.click(screen.getByRole("switch", { name: "Use Platform Wallet" }));
-    expect(screen.getByLabelText("Wallet Amount to Use")).toHaveValue("10000");
-    expect(screen.getByText("₹18,320")).toBeInTheDocument(); // Amount Payable Now
+    fireEvent.click(screen.getByRole("checkbox", { name: /Platform Wallet/ }));
+    expect(screen.getByLabelText("Wallet amount to use")).toHaveValue("10000");
+    expect(screen.getByText("₹18,320")).toBeInTheDocument(); // Total today
     await expectNoViolations(container);
-    fireEvent.click(screen.getByRole("button", { name: /Pay ₹18,320 & Subscribe/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Pay ₹18,320 with Razorpay/ }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://rzp.io/l/abc"));
     const order = calls.find((c) => c.key === "POST /api/v1/orgs/acme/orders");
     expect(order?.body).toEqual({ plan_version_id: PLAN_PRO, billing_interval: "annual" }); // identifiers, never a price
@@ -559,16 +587,55 @@ describe("the checkout", () => {
       </StoreShell>,
     );
     expect(await screen.findByText(/Online payment in INR is not available yet/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Pay ₹28,320 & Subscribe/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Pay ₹28,320/ })).toBeDisabled();
   });
 
-  it("a plan that cannot join the organization's billing period is explained, not a catalog error", async () => {
+  it("a plan with no price for the chosen period is explained, not a catalog error", async () => {
     const { quoteProblem } = await import("./Checkout");
     const { ApiError } = await import("@/lib/api/client");
     const err = new ApiError(409, { code: "price_not_available", interval: "monthly", detail: "This is a catalog defect" });
-    expect(quoteProblem(err)).toBe(
-      "Your organization's subscription renews monthly, so a new product joins it monthly - and this plan has no monthly price. Choose a plan sold monthly, or contact us.",
+    // ADR-080: each product has its own subscription - no "join the organization's period".
+    expect(quoteProblem(err)).toBe("This plan has no price for the chosen billing period. Choose another plan or period, or contact us.");
+  });
+
+  it("a plan bought during a trial says when it starts, and is placed only once accepted (ADR-080)", async () => {
+    search = new URLSearchParams(`plan=${PLAN_PRO}&interval=annual`);
+    vi.spyOn(checkoutNavigation, "assign").mockImplementation(() => undefined);
+    const schedule = {
+      starts_at: "2027-01-02T10:00:00+00:00",
+      ends_at: "2028-01-02T10:00:00+00:00",
+      replaces: "product_trial",
+      current_plan_code: "crm_pro",
+      current_kind: "product_trial",
+    };
+    const calls = mockApi({
+      ...shellRoutes(true),
+      "GET /api/v1/orgs/acme/access": [OWNER],
+      "GET /api/v1/orgs/acme/billing-account": [PROFILE],
+      "GET /api/v1/orgs/acme/wallets": [wallets(0)],
+      "POST /api/v1/orgs/acme/orders/quote": [ok({ ...SCHEDULED_QUOTE, schedule })],
+      "GET /api/v1/public/store/payment-option": [RAZORPAY],
+      "POST /api/v1/referrals/convert": [ok({ converted: false })],
+      "POST /api/v1/orgs/acme/orders": [{ status: 201, body: { order_id: ORDER, number: "ORD-000124", requires_payment: true, invoice_id: INVOICE, kind: "plan", status: "pending_payment" } }],
+      [`POST /api/v1/orgs/acme/billing/invoices/${INVOICE}/pay`]: [
+        { status: 202, body: { attempt_id: ATTEMPT, invoice_id: INVOICE, status: "awaiting_payment", amount_minor: 2832000, currency: "INR", provider: "razorpay", checkout_url: "https://rzp.io/l/def", failure_code: null, expires_at: "" } },
+      ],
+    });
+    render(
+      <StoreShell>
+        <CheckoutScreen />
+      </StoreShell>,
     );
+    expect(await screen.findByRole("heading", { name: /Your free trial keeps running/ })).toBeInTheDocument();
+    expect(screen.getAllByText("2 Jan 2027").length).toBeGreaterThan(0);
+    const pay = screen.getByRole("button", { name: /Pay ₹28,320/ });
+    expect(pay).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I understand my paid plan starts on 2 Jan 2027/ }));
+    await waitFor(() => expect(pay).toBeEnabled());
+    fireEvent.click(pay);
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /api/v1/orgs/acme/orders")).toBe(true));
+    const order = calls.find((c) => c.key === "POST /api/v1/orgs/acme/orders");
+    expect(order?.body).toEqual({ plan_version_id: PLAN_PRO, billing_interval: "annual", accept_schedule: true });
   });
 
   it("nothing chosen is said plainly", async () => {
@@ -579,6 +646,35 @@ describe("the checkout", () => {
       </StoreShell>,
     );
     expect(screen.getByText("Nothing was chosen to buy.")).toBeInTheDocument();
+  });
+});
+
+describe("one Store in two places (ADR-080)", () => {
+  it("the User Admin Store links stay in User Admin, for its organization", () => {
+    const paths = consoleSurface("acme").paths;
+    expect(paths.product("easy-crm", "easy_crm")).toBe("/o/acme/store/easy_crm");
+    expect(paths.checkout({ plan: PLAN_PRO, interval: "annual", quantity: 2 })).toBe(`/o/acme/checkout?plan=${PLAN_PRO}&interval=annual&quantity=2`);
+    expect(paths.trial("easy_crm", "crm_pro")).toBe("/o/acme/checkout?trial=easy_crm&trial_plan=crm_pro");
+    expect(paths.products("category=Sales")).toBe("/o/acme/store?category=Sales");
+  });
+
+  it("draws the public Store's own card in User Admin, its links in User Admin", async () => {
+    mockApi({
+      "GET /api/v1/auth/session": [SIGNED_IN],
+      "GET /api/v1/organizations": [ONE_ORG],
+      "GET /api/v1/orgs/acme/product-access": [ok({ products: {} })],
+    });
+    render(
+      <ConsoleStoreSurface orgSlug="acme">
+        <ul>
+          <ProductCard card={{ ...CRM, price: { amount_minor: 999900, currency: "INR", interval: "annual", plan_name: "Advanced" } } as never} />
+        </ul>
+      </ConsoleStoreSurface>,
+    );
+    expect(screen.getByRole("link", { name: /View details: / })).toHaveAttribute("href", "/o/acme/store/easy_crm");
+    // The server's "from" price, at its real period - never "/month" for a yearly plan.
+    expect(screen.getByText("₹9,999")).toBeInTheDocument();
+    expect(screen.getByText(/\/year/)).toBeInTheDocument();
   });
 });
 

@@ -81,6 +81,9 @@ class BillingAccount(TenantScopedModel):
     postal_code = models.CharField(max_length=20, blank=True, default="", db_default="")
     #: ISO 3166-1 alpha-2, or empty.
     country = models.CharField(max_length=2, blank=True, default="", db_default="")
+    #: ADR-080: the billing contact's mobile number, as entered at checkout
+    #: (digits, spaces, "+", "-" only). Shown on the invoice's contact line.
+    billing_phone = models.CharField(max_length=20, blank=True, default="", db_default="")
 
     #: Derived from the verified billing address, never from IP or locale, and
     #: used to select a regional price book.

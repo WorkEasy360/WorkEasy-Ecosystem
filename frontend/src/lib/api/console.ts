@@ -306,6 +306,18 @@ export interface OrderRequest {
   storefront?: string;
   /** ADR-058: a coupon code; the server decides what it takes off. */
   coupon_code?: string;
+  /** ADR-080: the customer accepted when a scheduled plan starts (required then). */
+  accept_schedule?: boolean;
+}
+
+/** ADR-080: the product is still held (a trial, a free plan, a paid plan): the
+ * plan bought now is paid for today and starts when that ends. */
+export interface OrderSchedule {
+  starts_at: string;
+  ends_at: string;
+  replaces: "product_trial" | "trial" | "free_plan" | "plan";
+  current_plan_code: string;
+  current_kind: "product_trial" | "trial" | "free_plan" | "plan";
 }
 
 /** One product's line in a cart quote or order, priced by the server. */
@@ -344,6 +356,8 @@ export interface OrderQuote {
   discount_minor?: number;
   tax?: { label: string; rate_bp: number; amount_minor: number; description: string } | null;
   tax_minor?: number;
+  /** ADR-080: when the plan starts, if not today. */
+  schedule?: OrderSchedule | null;
 }
 
 export type OrderStatus = "pending_payment" | "paid" | "fulfilled" | "cancelled" | "expired" | "failed";
@@ -376,6 +390,8 @@ export interface Order {
   coupon_code?: string | null;
   discount_minor?: number;
   tax_minor?: number;
+  /** ADR-080: a plan that starts when the current one ends. */
+  starts_at?: string | null;
 }
 
 // --- product trials (Phase 11) ----------------------------------------------------------
@@ -400,6 +416,8 @@ export interface ProductTrial {
  * the public catalog's own fields, priced in this organization's currency,
  * plus what it already holds. */
 export interface ExploreProduct {
+  /** ADR-080: a paid plan already bought that starts when the current one ends. */
+  scheduled?: { plan_code: string; plan_name: string; starts_at: string; ends_at: string | null; interval: string } | null;
   code: string;
   slug: string;
   name: string;

@@ -12,14 +12,33 @@ import type { PublisherBootstrap, PublisherPlanRow, PublisherPriceBook, Publishe
 import { backchannelUriProblem, looksLikeHttps, looksLikeVideo, slugFrom, SLUG_PATTERN } from "../model";
 
 /** The billing periods a plan can be priced for (the server's `INTERVALS`). */
-export const PERIODS = ["monthly", "quarterly", "semi_annual", "annual"] as const;
+export const PERIODS = ["monthly", "quarterly", "semi_annual", "annual", "biennial", "triennial"] as const;
 export type Period = (typeof PERIODS)[number];
 export const PERIOD_NAME: Record<Period, string> = {
   monthly: "Monthly",
   quarterly: "Quarterly",
   semi_annual: "Every 6 months",
   annual: "Yearly",
+  biennial: "Every 2 years",
+  triennial: "Every 3 years",
 };
+
+/** ADR-080: the product page's "What you get" cards and FAQs. */
+export interface FeatureCardDraft {
+  key: string;
+  title: string;
+  description: string;
+  icon: string;
+}
+
+export interface FaqDraft {
+  key: string;
+  question: string;
+  answer: string;
+}
+
+/** The catalog's icon keys a feature card may use ("" = a tick). */
+export const FEATURE_ICONS = ["", "customers", "users", "chart", "board", "book", "headset", "box", "megaphone", "wallet", "cart", "cog", "calendar", "shield"] as const;
 
 export const LIMITS = {
   name: 128,
@@ -34,6 +53,13 @@ export const LIMITS = {
   videoDescription: 500,
   storeTitle: 128,
   storeSummary: 200,
+  featureCards: 24,
+  featureTitle: 80,
+  featureText: 240,
+  faqs: 30,
+  faqQuestion: 200,
+  faqAnswer: 1500,
+  altText: 200,
 } as const;
 
 export type PriceBook = PublisherPriceBook;
@@ -65,6 +91,8 @@ export interface PlanDraft {
   /** Has a published version (it is, or was, sold). */
   published: boolean;
   advancedOpen: boolean;
+  /** ADR-080: why a saved plan is or is not in the Store (the server's word). */
+  storeState?: PublisherPlanRow["store_state"];
 }
 
 let planSeq = 0;
@@ -73,8 +101,15 @@ export function newPlanKey(): string {
   return `new-${Date.now().toString(36)}-${planSeq}`;
 }
 
-const emptyPrices = (): Record<Period, string> => ({ monthly: "", quarterly: "", semi_annual: "", annual: "" });
-const noneOffered = (): Record<Period, boolean> => ({ monthly: false, quarterly: false, semi_annual: false, annual: false });
+const emptyPrices = (): Record<Period, string> => ({ monthly: "", quarterly: "", semi_annual: "", annual: "", biennial: "", triennial: "" });
+const noneOffered = (): Record<Period, boolean> => ({ monthly: false, quarterly: false, semi_annual: false, annual: false, biennial: false, triennial: false });
+export { noneOffered };
+
+let contentSeq = 0;
+export function contentKey(): string {
+  contentSeq += 1;
+  return `c-${Date.now().toString(36)}-${contentSeq}`;
+}
 
 export function blankPlan(bookId: string, name = ""): PlanDraft {
   return {
@@ -156,6 +191,7 @@ export function planFromRow(row: PublisherPlanRow, books: PriceBook[]): PlanDraf
     recommended: row.recommended,
     published: row.published,
     advancedOpen: false,
+    storeState: row.store_state,
   };
 }
 
@@ -169,6 +205,9 @@ export interface ShotDraft {
   caption: string;
   /** The caption as stored, to send only a change. */
   savedCaption: string;
+  /** ADR-080: what a screen reader says ("" = the caption), and as stored. */
+  alt?: string;
+  savedAlt?: string;
   progress: number | null;
 }
 
@@ -226,6 +265,9 @@ export interface PublisherDraft {
   trialEnabled: boolean;
   trialDays: string;
   plans: PlanDraft[];
+  /** ADR-080. */
+  featureCards: FeatureCardDraft[];
+  faqs: FaqDraft[];
 }
 
 export function blankDraft(bookId: string): PublisherDraft {
@@ -270,6 +312,8 @@ export function blankDraft(bookId: string): PublisherDraft {
     trialEnabled: false,
     trialDays: "14",
     plans: [blankPlan(bookId, "Starter")],
+    featureCards: [],
+    faqs: [],
   };
 }
 
@@ -336,6 +380,20 @@ export function check(draft: PublisherDraft, books: PriceBook[], { publish, take
     const days = Number(draft.trialDays);
     if (!Number.isInteger(days) || days < 1 || days > 365) out.trialDays = "A trial lasts 1 to 365 days.";
   }
+  if (draft.featureCards.length > LIMITS.featureCards) out.featureCards = `At most ${LIMITS.featureCards} feature cards.`;
+  draft.featureCards.forEach((c, i) => {
+    if (!c.title.trim() && c.description.trim()) out[`featureCards.${i}`] = "Give the card a title.";
+    else if (c.title.length > LIMITS.featureTitle) out[`featureCards.${i}`] = `A title is at most ${LIMITS.featureTitle} characters.`;
+    else if (c.description.length > LIMITS.featureText) out[`featureCards.${i}`] = `A description is at most ${LIMITS.featureText} characters.`;
+  });
+  if (draft.faqs.length > LIMITS.faqs) out.faqs = `At most ${LIMITS.faqs} questions.`;
+  draft.faqs.forEach((q, i) => {
+    const hasQ = Boolean(q.question.trim());
+    const hasA = Boolean(q.answer.trim());
+    if (hasQ !== hasA) out[`faqs.${i}`] = hasQ ? "Write the answer." : "Write the question.";
+    else if (q.question.length > LIMITS.faqQuestion) out[`faqs.${i}`] = `A question is at most ${LIMITS.faqQuestion} characters.`;
+    else if (q.answer.length > LIMITS.faqAnswer) out[`faqs.${i}`] = `An answer is at most ${LIMITS.faqAnswer.toLocaleString()} characters.`;
+  });
   if (draft.storeTitle.length > LIMITS.storeTitle) out.storeTitle = `At most ${LIMITS.storeTitle} characters.`;
   if (draft.storeSummary.length > LIMITS.storeSummary) out.storeSummary = `At most ${LIMITS.storeSummary} characters.`;
 
@@ -402,6 +460,10 @@ export function toRequest(draft: PublisherDraft, books: PriceBook[]): Record<str
     video_title: draft.videoMode === "none" ? "" : draft.videoTitle.trim(),
     video_description: draft.videoMode === "none" ? "" : draft.videoDescription.trim(),
     highlights: features,
+    feature_cards: draft.featureCards
+      .filter((c) => c.title.trim() || c.description.trim())
+      .map((c) => ({ title: c.title.trim(), description: c.description.trim(), icon: c.icon })),
+    faqs: draft.faqs.filter((q) => q.question.trim() || q.answer.trim()).map((q) => ({ question: q.question.trim(), answer: q.answer.trim() })),
     ...draft.channels,
   };
   if (!draft.slugLocked) product.slug = effectiveSlug(draft);
@@ -473,6 +535,8 @@ export function fieldKey(field: string | undefined | null): string | null {
     health_url: "healthUrl",
     highlights: "features",
     duration_days: "trialDays",
+    feature_cards: "featureCards",
+    faqs: "faqs",
   };
   const plan = /^plans\.(\d+)\.?(.*)$/.exec(field);
   if (plan) {
@@ -525,7 +589,17 @@ export function fromState(state: PublisherState, mediaUrl: (mediaId: string) => 
     shots: media
       .filter((m) => m.kind === "screenshot")
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map((m) => ({ key: `shot-${m.id}`, mediaId: m.id, file: null, src: mediaUrl(m.id), caption: m.caption, savedCaption: m.caption, progress: null })),
+      .map((m) => ({
+        key: `shot-${m.id}`,
+        mediaId: m.id,
+        file: null,
+        src: mediaUrl(m.id),
+        caption: m.caption,
+        savedCaption: m.caption,
+        alt: m.alt_text ?? "",
+        savedAlt: m.alt_text ?? "",
+        progress: null,
+      })),
     removedShots: [],
     marketingUrl: listing.marketing_url ?? "",
     documentationUrl: listing.documentation_url ?? "",
@@ -547,6 +621,8 @@ export function fromState(state: PublisherState, mediaUrl: (mediaId: string) => 
     trialEnabled: Boolean(p.channels?.trial?.enabled),
     trialDays: String(p.channels?.trial?.duration_days ?? 14),
     plans: plans.length ? plans : [blankPlan(books[0]?.id ?? "", "Starter")],
+    featureCards: (listing.feature_cards ?? []).map((c) => ({ key: contentKey(), title: c.title, description: c.description, icon: c.icon })),
+    faqs: (listing.faqs ?? []).map((q) => ({ key: contentKey(), question: q.question, answer: q.answer })),
   };
 }
 
@@ -560,6 +636,8 @@ const FIELD_LABEL: Record<string, string> = {
   logo: "Product logo",
   description: "Full description",
   features: "Key features",
+  featureCards: "What you get cards",
+  faqs: "Questions before you buy",
   videoUrl: "Video link",
   videoTitle: "Video title",
   videoDescription: "Video description",

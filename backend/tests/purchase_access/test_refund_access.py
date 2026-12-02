@@ -91,8 +91,13 @@ def test_by_default_a_refund_is_money_only(bought, billing_staff):
 def test_ending_access_at_the_period_end_ends_only_the_refunded_product(
     bought, billing_staff
 ):
-    subscription = (
-        bought["client"].get(url(bought["slug"], "subscriptions")).json()["results"][0]
+    # ADR-080: Desk has its own subscription.
+    subscription = next(
+        s
+        for s in bought["client"]
+        .get(url(bought["slug"], "subscriptions"))
+        .json()["results"]
+        if any(i["product_code"] == "desk" for i in s["items"])
     )
     attempt = _attempt_for(bought, bought["desk_order"])
     response = _refund(
@@ -125,13 +130,15 @@ def test_ending_access_now_withdraws_the_product_at_once(bought, billing_staff):
     assert subscription["status"] == "active"
 
 
-def test_the_last_product_ends_by_cancelling_the_subscription(shop, billing_staff):
+def test_a_products_own_subscription_ends_with_its_refunded_product(shop, billing_staff):
+    """ADR-080: the product's own subscription holds only it - its line ends, and
+    the subscription bills nothing more."""
     order = buy(shop, "crm_professional")
     response = _refund(
         billing_staff, shop, _attempt_for(shop, order), amount=100, end_access="now"
     )
     assert response.status_code == 202, response.content
-    assert response.json()["access"]["cancelled_subscriptions"]
+    assert response.json()["access"]["ended_items"]
     assert not _entitled(shop["id"], "crm")
 
 

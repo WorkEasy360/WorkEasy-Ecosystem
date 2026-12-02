@@ -416,6 +416,8 @@ def merchandising(product: Any) -> dict[str, Any]:
         "subcategory": product.subcategory,
         "tags": list(product.tags or []),
         "highlights": list(product.highlights or []),
+        "feature_cards": list(product.feature_cards or []),
+        "faqs": list(product.faqs or []),
         "benefits": list(product.benefits or []),
         "use_cases": list(product.use_cases or []),
         "setup_requirements": list(product.setup_requirements or []),
@@ -501,6 +503,7 @@ def media_rows(product_ids: list[Any]) -> dict[str, list[dict[str, Any]]]:
                 "content_type": m.content_type,
                 "size_bytes": m.size_bytes,
                 "caption": m.caption,
+                "alt_text": m.alt_text,
                 "sort_order": m.sort_order,
             }
         )

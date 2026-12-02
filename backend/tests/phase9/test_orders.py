@@ -139,7 +139,9 @@ def test_the_next_period_is_invoiced_in_full_from_the_subscription(shop):
     )
 
 
-def test_a_line_added_to_a_running_subscription_pays_the_prorated_rest(shop):
+def test_a_second_product_opens_its_own_subscription_for_a_full_period(shop):
+    """ADR-080: each product keeps its own term - a second product is never
+    prorated against the first one's billing period."""
     place_and_pay(
         shop["client"],
         shop["slug"],
@@ -155,9 +157,8 @@ def test_a_line_added_to_a_running_subscription_pays_the_prorated_rest(shop):
         )
         .json()
     )
-    assert quote["prorated"] and quote["requires_payment"]
-    assert 0 < quote["amount_due_minor"] <= 2999
-    assert quote["recurring_amount_minor"] == 2999
+    assert not quote["prorated"] and quote["requires_payment"]
+    assert quote["amount_due_minor"] == quote["recurring_amount_minor"] == 2999
     order = place_and_pay(
         shop["client"],
         shop["slug"],
@@ -166,8 +167,11 @@ def test_a_line_added_to_a_running_subscription_pays_the_prorated_rest(shop):
     )
     assert order["status"] == "fulfilled"
     assert order["amount_due_minor"] == quote["amount_due_minor"]
-    items = {i["plan_code"] for i in _subscriptions(shop)[0]["items"]}
-    assert items == {"crm_professional", "books_professional"}
+    by_product = {
+        i["product_code"]: s["id"] for s in _subscriptions(shop) for i in s["items"]
+    }
+    assert set(by_product) == {"crm", "books"}
+    assert by_product["crm"] != by_product["books"]
     assert _entitled(shop, "books")
 
 
@@ -324,10 +328,16 @@ def test_a_product_already_held_cannot_be_ordered_again(shop):
         shop["id"],
         plan_version_id=_version(shop, "crm_starter"),
     )
-    again = place_order(
+    same = place_order(
+        shop["client"], shop["slug"], plan_version_id=_version(shop, "crm_starter")
+    )
+    assert (same.status_code, same.json()["reason"]) == (409, "already_owned")
+    # ADR-080: another plan of a held product is never a second line - it is
+    # scheduled for when the current term ends, once the customer accepts that.
+    other = place_order(
         shop["client"], shop["slug"], plan_version_id=_version(shop, "crm_professional")
     )
-    assert (again.status_code, again.json()["reason"]) == (409, "already_owned")
+    assert (other.status_code, other.json()["reason"]) == (409, "schedule_not_accepted")
 
 
 def test_nothing_can_be_bought_while_an_invoice_is_overdue(shop):

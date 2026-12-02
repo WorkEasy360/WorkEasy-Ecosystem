@@ -12,7 +12,7 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const COUPON = /^[A-Z0-9][A-Z0-9_-]{2,31}$/;
-export const INTERVALS = ["monthly", "quarterly", "semi_annual", "annual"] as const;
+export const INTERVALS = ["monthly", "quarterly", "semi_annual", "annual", "biennial", "triennial"] as const;
 const MAX_QUANTITY = 100_000;
 
 export type CheckoutTarget =
@@ -25,7 +25,15 @@ export interface CheckoutContext {
   returnTo?: { product: string; url: string };
 }
 
-export function checkoutHref(args: { plan: string; interval: string; quantity?: number; coupon?: string; returnTo?: { product: string; url: string } }): string {
+export interface CheckoutArgs {
+  plan: string;
+  interval: string;
+  quantity?: number;
+  coupon?: string;
+  returnTo?: { product: string; url: string };
+}
+
+export function checkoutHref(args: CheckoutArgs): string {
   const params = new URLSearchParams({ plan: args.plan, interval: args.interval });
   if (args.quantity && args.quantity > 1) params.set("quantity", String(args.quantity));
   if (args.coupon) params.set("coupon", args.coupon);

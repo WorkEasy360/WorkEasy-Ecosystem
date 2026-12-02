@@ -779,3 +779,52 @@
     flex: 1 1 auto;
   }
 }
+
+/* ADR-080: feature cards and FAQs - one row per entry, its tools beside it. */
+.contentList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.contentItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--w360-border);
+  border-radius: 10px;
+  background: var(--w360-surface);
+}
+
+.contentFields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.contentFields textarea {
+  resize: vertical;
+}
+
+.contentFields :global(.w360-error-text) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.contentTools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .contentFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

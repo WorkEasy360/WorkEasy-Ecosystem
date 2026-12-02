@@ -347,7 +347,7 @@ describe("the checkout's trial", () => {
     );
     expect(await screen.findByText(/Your workspace is created automatically/)).toBeInTheDocument();
     expect(screen.queryByText(/Create one in User Admin/)).toBeNull();
-    const start = await screen.findByRole("button", { name: /Start Free Trial/ });
+    const start = await screen.findByRole("button", { name: /Start free trial/i });
     await waitFor(() => expect(start).toBeEnabled());
     fireEvent.click(start);
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/store/checkout/complete?trial=${TRIAL_ID}&org=new-ws`));

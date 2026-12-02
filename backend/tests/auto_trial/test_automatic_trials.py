@@ -366,7 +366,9 @@ def test_expiry_offers_upgrade_and_buying_restores_access_with_the_same_seat(
     assert _launch(owner, slug, "easy_crm").status_code == 200
 
 
-def test_buying_during_a_trial_converts_it_and_keeps_access(shop_for, four_products):
+def test_buying_during_a_trial_converts_it_and_keeps_access(
+    shop_for, four_products, monkeypatch
+):
     shop = shop_for()
     client, slug = shop["client"], shop["slug"]
     _activate(client, slug, "easy_helpdesk")
@@ -375,9 +377,25 @@ def test_buying_during_a_trial_converts_it_and_keeps_access(shop_for, four_produ
         slug,
         shop["id"],
         plan_version_id=str(four_products["easy_helpdesk"]["plan_version_id"]),
+        accept_schedule=True,
     )
+    # ADR-080: the paid plan waits for the trial's end; access never stops.
     card = _access(client, slug)["easy_helpdesk"]
-    assert card["action"] == "open" and card["holding"] == "subscription"
+    assert card["action"] == "open" and card["holding"] == "trial"
+    assert card["scheduled"] is not None
+    (trial,) = _trials(shop["id"], "easy_helpdesk")
+    from workeasy360.commercial.subscriptions.system import apply_due_terms
+
+    after = trial.ends_at + timedelta(minutes=1)
+    with monkeypatch.context() as clock:
+        clock.setattr(timezone, "now", lambda: after)
+        assert apply_due_terms(shop["id"]) == 1
+        from workeasy360.platform.entitlements.selectors import decision_for_organization
+
+        assert (
+            decision_for_organization(shop["id"], "easy_helpdesk").status.value
+            == "active"
+        )
     assert len(_trials(shop["id"], "easy_helpdesk")) == 1
 
 

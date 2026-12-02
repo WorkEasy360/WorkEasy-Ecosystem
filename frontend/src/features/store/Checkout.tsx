@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/sidebar/icons";
 import { ApiError } from "@/lib/api/client";
 import { consoleApi, type ConsoleAccess, type Order, type OrderQuote, type OrderRequest } from "@/lib/api/console";
 import { orgAccountApi, type BillingProfile, type OrgWallets } from "@/lib/api/orgAccount";
-import { publicApi, type PublicStoreCard } from "@/lib/api/public";
+import { publicApi, type PublicStoreCard, type PublicStorePage } from "@/lib/api/public";
 import { storeHostApi, type PaymentOption, type StorePaymentAttempt } from "@/lib/api/storeHost";
 import { productAccessApi } from "@/lib/api/productAccess";
 import { describeError } from "@/features/controlplane/ui";
@@ -17,32 +17,39 @@ import { PAYMENT_POLL, checkoutNavigation, safeCheckoutUrl } from "@/features/co
 import { shelfPrice } from "@/features/storefront/StoreBrowser";
 import { useMyAccount, useStoreAccount } from "./account";
 import { checkoutFrom, type CheckoutContext } from "./checkoutLinks";
+import { PERIOD_MONTHS, addMonths, dayLabel, perLabel, periodLabel, termLabel, trialLength } from "./format";
 import { rememberReturnTo } from "./returnTo";
-import { METER_LABEL, PERIOD_LABEL, PERIOD_TERM } from "./ProductDetails";
 import { ProductTile, tileIcon } from "./ProductCard";
 import { StoreSignInForm, StoreSignUpForm } from "./StoreAuth";
 import { useShellCatalog } from "./StoreShell";
 import { trialProblem } from "./productAccess";
 import { myAccountLinks, storePaths } from "./links";
-import styles from "./Checkout.module.css";
+import { useStoreSurface } from "./surface";
+import styles from "./CheckoutPage.module.css";
+import band from "./Checkout.module.css";
 import shell from "./Store.module.css";
 
 /**
- * The Store's checkout (ADR-065, the owner's checkout image):
+ * The checkout (ADR-080, the owner's "Easy CRM - Product Page & Checkout
+ * Redesign", page 3) - the same in the public Store and the User Admin Store:
  *
- *   Product -> Plan -> Shared Login -> Organization -> Review -> Payment ->
- *   Verification -> Confirmation
+ *   Plan ✓ - Details & payment - Done
  *
- * One product, one plan and one organization per order. Four steps on one page:
- * 1. Account & Organization - sign in or create an account (the same WorkEasy360
- *    accounts), then the organization you buy for (chosen by itself when you
- *    belong to one).
- * 2. Billing Details - business or individual, the name and GST number on the
- *    invoice, the billing email (the organization's billing profile).
- * 3. Order Summary - the product, plan, period, seats, included usage, features
- *    and validity.
- * 4. Payment - the server's quote (plan amount, GST, total), the Platform Wallet
- *    (all of it, part of it, or none), and the payment provider for the rest.
+ * Left (about two thirds): 1. Account (name, work email, mobile, organization -
+ * filled in for a signed-in customer), 2. Billing (state or place of supply, PIN,
+ * address, an optional GSTIN), 3. Payment method (only what is really
+ * connected: the payment provider's own methods, and the Platform Wallet where
+ * allowed). Right (sticky): the order summary - product, plan, validity, seats,
+ * Change, coupon, subtotal, discount, GST, wallet, total today, when it starts
+ * and renews - and the one button.
+ *
+ * A free trial is a short page: what it is, how long, the seats, its dates,
+ * ₹0, Start Free Trial - no billing form, no payment method.
+ *
+ * Bought while the product is still held (a trial, a free plan, a paid plan),
+ * the server answers with a `schedule`: the plan is paid for today and starts
+ * when the current one ends. The page says so in plain words and the customer
+ * ticks that they understand before paying (the server refuses otherwise).
  *
  * Nothing here decides a price, an eligibility or an outcome: the quote is the
  * server's, the wallet amount is checked again on the server, the order and the
@@ -54,138 +61,151 @@ const BUY = "commercial.subscription.manage";
 const PAY = "platform.billing.manage";
 const VIEW_BILLING = "platform.billing.view";
 
+/** India's states and union territories - the GST place of supply. */
+const INDIAN_STATES = [
+  "Andaman and Nicobar Islands",
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chandigarh",
+  "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Lakshadweep",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+];
+
+const COUNTRIES: { code: string; name: string }[] = [
+  { code: "IN", name: "India" },
+  { code: "AE", name: "United Arab Emirates" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "US", name: "United States" },
+  { code: "SG", name: "Singapore" },
+  { code: "AU", name: "Australia" },
+  { code: "CA", name: "Canada" },
+];
+
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function addTerm(start: Date, interval: string): Date {
-  const months = { monthly: 1, quarterly: 3, semi_annual: 6, annual: 12 }[interval] ?? 1;
-  const end = new Date(start);
-  end.setMonth(end.getMonth() + months);
-  end.setDate(end.getDate() - 1);
-  return end;
-}
-
-const dateText = (d: Date) => d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
-
-/** The checkout's band (the image's dark header): its title and the three steps. */
-export function CheckoutBand({ step }: { step: "order" | "payment" | "confirmation" }) {
-  const order = ["order", "payment", "confirmation"] as const;
-  const at = order.indexOf(step);
-  const labels = { order: "Order", payment: "Payment", confirmation: "Confirmation" };
+/** The checkout's progress: Plan ✓ - Details & payment - Done. */
+export function CheckoutSteps({ step }: { step: "details" | "done" }) {
+  const at = step === "details" ? 1 : 2;
+  const labels = ["Plan", "Details & payment", "Done"];
   return (
-    <div className={styles.band}>
-      <div>
-        <h1 className={styles.bandTitle}>{step === "confirmation" ? "Order Confirmation" : "Checkout"}</h1>
-        <p className={styles.bandLead}>{step === "confirmation" ? "Your order, its payment and what happens next." : "Complete your order and activate your product."}</p>
-      </div>
+    <div className={styles.stepsBar}>
       <ol className={styles.steps} aria-label="Checkout steps">
-        {order.map((s, i) => (
-          <li key={s} className={`${styles.step} ${i < at ? styles.stepDone : ""} ${i === at ? styles.stepNow : ""}`} aria-current={i === at ? "step" : undefined}>
-            <span className={styles.stepMark}>{i < at ? <Icon name="check" size={18} /> : i + 1}</span>
-            <span>{labels[s]}</span>
+        {labels.map((label, i) => (
+          <li key={label} className={`${styles.step} ${i < at ? styles.stepDone : ""} ${i === at ? styles.stepNow : ""}`} aria-current={i === at ? "step" : undefined}>
+            <span className={styles.stepMark}>{i < at ? <Icon name="check" size={14} /> : i + 1}</span>
+            <span>{label}</span>
           </li>
         ))}
       </ol>
+      <span className={styles.secure}>
+        <Icon name="lock" size={15} /> Secure checkout
+      </span>
     </div>
   );
 }
 
-function Card({ n, icon, title, children, id }: { n: number; icon: string; title: string; children: React.ReactNode; id?: string }) {
+/** Kept for the confirmation page's older callers. */
+export function CheckoutBand({ step }: { step: "order" | "payment" | "confirmation" }) {
+  return <CheckoutSteps step={step === "confirmation" ? "done" : "details"} />;
+}
+
+function Card({ n, title, aside, children }: { n?: number; title: string; aside?: ReactNode; children: ReactNode }) {
   const headingId = useId();
   return (
-    <section id={id} className={`${shell.card} ${styles.card}`} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.cardTitle}>
-        <span className={styles.cardIcon}>
-          <Icon name={icon} size={22} />
-        </span>
-        {n}. {title}
-      </h2>
+    <section className={`${shell.card} ${styles.card}`} aria-labelledby={headingId}>
+      <div className={styles.cardHead}>
+        <h2 id={headingId} className={styles.cardTitle}>
+          {n ? `${n}. ` : ""}
+          {title}
+        </h2>
+        {aside}
+      </div>
       {children}
     </section>
   );
 }
 
-// --- 1. account & organization ---------------------------------------------------
+// --- 1. account ----------------------------------------------------------------------
 
-function AccountStep({ returnPath, trial }: { returnPath: string; trial: boolean }) {
+function SignedOut({ returnPath }: { returnPath: string }) {
   const account = useStoreAccount();
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [sent, setSent] = useState(false);
-  const selectId = useId();
-  if (account.status === "loading") return <p aria-live="polite">Checking your sign-in…</p>;
-  if (account.status === "signed_out") {
-    return (
-      <>
-        <div className={styles.choices} role="radiogroup" aria-label="Your account">
-          <button type="button" role="radio" aria-checked={mode === "existing"} className={styles.choice} onClick={() => setMode("existing")}>
-            <span className={styles.radioDot} aria-hidden="true" />
-            <span>
-              <strong>Existing Account (Login)</strong>
-              <span>I already have a WorkEasy360 account</span>
-            </span>
-          </button>
-          <button type="button" role="radio" aria-checked={mode === "new"} className={styles.choice} onClick={() => setMode("new")}>
-            <Icon name="userPlus" size={26} />
-            <span>
-              <strong>Create New Account</strong>
-              <span>New to WorkEasy360? Create an account</span>
-            </span>
-          </button>
-        </div>
-        {mode === "existing" ? (
-          <StoreSignInForm compact onSignedIn={account.refresh} />
-        ) : sent ? (
-          <p role="status" className={shell.notice}>
-            <Icon name="mail" size={18} /> Check your email. The link signs you in and brings you back to this checkout with your plan still chosen.
-          </p>
-        ) : (
-          <StoreSignUpForm returnPath={returnPath} onSent={() => setSent(true)} />
-        )}
-      </>
-    );
-  }
-  const orgs = account.organizations;
   return (
     <>
-      <div className={`${styles.choices} ${styles.choicesOne}`}>
-        <div className={`${styles.choice} ${styles.choiceOn}`}>
-          <span className={styles.radioDot} aria-hidden="true" />
-          <span>
-            <strong>Signed in{account.session?.name ? ` as ${account.session.name}` : ""}</strong>
-            <span>{account.session?.email}</span>
-          </span>
-          <button type="button" className={styles.linkButton} onClick={() => void account.signOut()}>
-            Not you?
-          </button>
-        </div>
+      <div className={styles.segmented} role="radiogroup" aria-label="Your account">
+        <button type="button" role="radio" aria-checked={mode === "existing"} onClick={() => setMode("existing")}>
+          I have an account
+        </button>
+        <button type="button" role="radio" aria-checked={mode === "new"} onClick={() => setMode("new")}>
+          Create an account
+        </button>
       </div>
-      {orgs.length === 0 ? (
-        <NoOrganization trial={trial} />
+      {mode === "existing" ? (
+        <StoreSignInForm compact onSignedIn={account.refresh} />
+      ) : sent ? (
+        <p role="status" className={shell.notice}>
+          <Icon name="mail" size={18} /> Check your email. The link signs you in and brings you back to this checkout with your plan still chosen.
+        </p>
       ) : (
-        <div className={styles.field}>
-          <label htmlFor={selectId}>
-            Organization / Workspace <span aria-hidden="true">*</span>
-          </label>
-          {orgs.length === 1 ? (
-            <p className={styles.orgFixed}>
-              <Icon name="building" size={20} /> {orgs[0].display_name} <span className={styles.currentChip}>Current Organization</span>
-            </p>
-          ) : (
-            <div className={styles.orgSelect}>
-              <Icon name="building" size={20} />
-              <select id={selectId} className="w360-input" value={account.organization?.slug ?? ""} onChange={(e) => account.chooseOrganization(e.target.value)}>
-                {orgs.map((o) => (
-                  <option key={o.slug} value={o.slug}>
-                    {o.display_name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
+        <StoreSignUpForm returnPath={returnPath} onSent={() => setSent(true)} />
       )}
     </>
+  );
+}
+
+function OrganizationField({ trial, fixed }: { trial: boolean; fixed: boolean }) {
+  const account = useStoreAccount();
+  const selectId = useId();
+  const orgs = account.organizations;
+  if (orgs.length === 0) return <NoOrganization trial={trial} />;
+  return (
+    <div className={styles.field}>
+      <label htmlFor={selectId}>Organization name</label>
+      {orgs.length === 1 || fixed ? (
+        <input id={selectId} className="w360-input" value={account.organization?.display_name ?? orgs[0].display_name} readOnly />
+      ) : (
+        <select id={selectId} className="w360-input" value={account.organization?.slug ?? ""} onChange={(e) => account.chooseOrganization(e.target.value)}>
+          {orgs.map((o) => (
+            <option key={o.slug} value={o.slug}>
+              {o.display_name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
   );
 }
 
@@ -195,7 +215,6 @@ function NoOrganization({ trial }: { trial: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
   const key = useRef(newKey());
   if (trial) {
-    // 2026-11-28: nothing to do first - Start Free Trial creates it.
     return (
       <p className={shell.notice} role="status">
         <Icon name="building" size={18} />
@@ -239,74 +258,112 @@ function NoOrganization({ trial }: { trial: boolean }) {
   );
 }
 
-// --- 2. billing details --------------------------------------------------------------
+// --- 2. billing ----------------------------------------------------------------------
 
-type Billing = { type: "business" | "individual"; name: string; gst: string; email: string };
+type Billing = {
+  name: string;
+  email: string;
+  phone: string;
+  country: string;
+  state: string;
+  postal: string;
+  address: string;
+  city: string;
+  hasGst: boolean;
+  gst: string;
+};
 
 const GSTIN = /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/;
 
 function billingProblems(b: Billing): string[] {
   const found: string[] = [];
-  if (!b.name.trim()) found.push(b.type === "business" ? "Enter the business name for the invoice." : "Enter your full name for the invoice.");
+  if (!b.name.trim()) found.push("Enter the name the invoice is made out to (your business, or your full name).");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email.trim())) found.push("Enter a valid billing email.");
-  if (b.type === "business" && b.gst.trim() && !GSTIN.test(b.gst.trim().toUpperCase())) found.push("That GST number does not look right (15 characters, e.g. 07AAACA1234F1Z5).");
+  if (b.phone.trim() && !/^[0-9 +-]{7,20}$/.test(b.phone.trim())) found.push("Enter the full mobile number (digits only).");
+  if (b.country === "IN" && !b.state) found.push("Choose the state - it is the place of supply for GST.");
+  if (b.country === "IN" && b.postal.trim() && !/^[1-9][0-9]{5}$/.test(b.postal.trim())) found.push("A PIN code is six digits.");
+  if (b.hasGst && !GSTIN.test(b.gst.trim().toUpperCase())) found.push("That GSTIN does not look right (15 characters, e.g. 09ABCDE1234F1Z5).");
   return found;
 }
 
-function BillingStep({
-  billing,
-  setBilling,
-  problems,
-  locked,
-}: {
-  billing: Billing;
-  setBilling: (b: Billing) => void;
-  problems: string[];
-  locked: boolean;
-}) {
-  const ids = { name: useId(), gst: useId(), email: useId(), type: useId() };
-  const set = (patch: Partial<Billing>) => setBilling({ ...billing, ...patch });
+function billingFrom(profile: BillingProfile | null, fallbackName: string, fallbackEmail: string): Billing {
+  return {
+    name: profile?.legal_name || fallbackName,
+    email: profile?.billing_email || fallbackEmail,
+    phone: profile?.billing_phone ?? "",
+    country: profile?.country || "IN",
+    state: profile?.state ?? "",
+    postal: profile?.postal_code ?? "",
+    address: profile?.address_line1 ?? "",
+    city: profile?.city ?? "",
+    hasGst: Boolean(profile?.tax_reference),
+    gst: profile?.tax_reference ?? "",
+  };
+}
+
+function BillingFields({ billing, set, problems, locked }: { billing: Billing; set: (patch: Partial<Billing>) => void; problems: string[]; locked: boolean }) {
+  const ids = { name: useId(), email: useId(), country: useId(), state: useId(), postal: useId(), address: useId(), city: useId(), gst: useId(), hasGst: useId() };
+  const india = billing.country === "IN";
   return (
-    <fieldset className={styles.billing} disabled={locked}>
+    <fieldset className={styles.fields} disabled={locked}>
       <legend className="w360-visually-hidden">Billing details</legend>
       <div className={styles.field}>
-        <span id={ids.type} className={styles.label}>
-          Billing Type
-        </span>
-        <div className={styles.toggle} role="radiogroup" aria-labelledby={ids.type}>
-          {(["business", "individual"] as const).map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={billing.type === t} className={styles.toggleOption} onClick={() => set({ type: t })}>
-              <span className={styles.radioDot} aria-hidden="true" />
-              {t === "business" ? "Business" : "Individual"}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={ids.name}>
-          {billing.type === "business" ? "Business Name" : "Full Name"} <span aria-hidden="true">*</span>
-        </label>
+        <label htmlFor={ids.name}>Invoice name</label>
         <input id={ids.name} className="w360-input" value={billing.name} maxLength={200} autoComplete="organization" onChange={(e) => set({ name: e.target.value })} />
       </div>
-      {billing.type === "business" && (
+      <div className={styles.field}>
+        <label htmlFor={ids.email}>Billing email</label>
+        <input id={ids.email} className="w360-input" type="email" value={billing.email} maxLength={254} autoComplete="email" onChange={(e) => set({ email: e.target.value })} />
+      </div>
+      <div className={styles.field}>
+        <label htmlFor={ids.country}>Country</label>
+        <select id={ids.country} className="w360-input" value={billing.country} onChange={(e) => set({ country: e.target.value, state: "" })}>
+          {COUNTRIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className={styles.field}>
+        <label htmlFor={ids.state}>{india ? "State (place of supply)" : "State or region"}</label>
+        {india ? (
+          <select id={ids.state} className="w360-input" value={billing.state} onChange={(e) => set({ state: e.target.value })}>
+            <option value="">Choose a state</option>
+            {INDIAN_STATES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input id={ids.state} className="w360-input" value={billing.state} maxLength={100} autoComplete="address-level1" onChange={(e) => set({ state: e.target.value })} />
+        )}
+      </div>
+      <div className={styles.field}>
+        <label htmlFor={ids.postal}>{india ? "PIN code" : "Postal code"}</label>
+        <input id={ids.postal} className="w360-input" value={billing.postal} maxLength={india ? 6 : 20} inputMode={india ? "numeric" : "text"} autoComplete="postal-code" onChange={(e) => set({ postal: e.target.value })} />
+      </div>
+      <div className={styles.field}>
+        <label htmlFor={ids.city}>City</label>
+        <input id={ids.city} className="w360-input" value={billing.city} maxLength={100} autoComplete="address-level2" onChange={(e) => set({ city: e.target.value })} />
+      </div>
+      <div className={`${styles.field} ${styles.fieldWide}`}>
+        <label htmlFor={ids.address}>Billing address</label>
+        <input id={ids.address} className="w360-input" value={billing.address} maxLength={200} placeholder="Street, area" autoComplete="street-address" onChange={(e) => set({ address: e.target.value })} />
+      </div>
+      <label className={`${styles.check} ${styles.fieldWide}`} htmlFor={ids.hasGst}>
+        <input id={ids.hasGst} type="checkbox" checked={billing.hasGst} onChange={(e) => set({ hasGst: e.target.checked })} />
+        <span>I have a GSTIN - claim input tax credit</span>
+      </label>
+      {billing.hasGst && (
         <div className={styles.field}>
-          <label htmlFor={ids.gst}>
-            GST Number <span className={styles.optional}>(Optional)</span>
-          </label>
-          <input id={ids.gst} className="w360-input" value={billing.gst} maxLength={15} autoComplete="off" onChange={(e) => set({ gst: e.target.value.toUpperCase() })} />
+          <label htmlFor={ids.gst}>GSTIN</label>
+          <input id={ids.gst} className="w360-input" value={billing.gst} maxLength={15} autoComplete="off" placeholder="09ABCDE1234F1Z5" onChange={(e) => set({ gst: e.target.value.toUpperCase() })} />
         </div>
       )}
-      <div className={`${styles.field} ${styles.fieldWide}`}>
-        <label htmlFor={ids.email}>
-          Billing Email <span aria-hidden="true">*</span>
-        </label>
-        <span className={styles.iconInput}>
-          <Icon name="mail" size={18} />
-          <input id={ids.email} className="w360-input" type="email" value={billing.email} maxLength={254} autoComplete="email" onChange={(e) => set({ email: e.target.value })} />
-        </span>
-      </div>
       {problems.length > 0 && (
-        <ul role="alert" className={styles.problems}>
+        <ul role="alert" className={`${styles.problems} ${styles.fieldWide}`}>
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
@@ -316,11 +373,11 @@ function BillingStep({
   );
 }
 
-// --- 3. order summary ----------------------------------------------------------------
+// --- what is being bought ------------------------------------------------------------
 
 type Picked = {
   card: PublicStoreCard & { highlights?: string[] };
-  plan: PublicStoreCard["plans"][number] & { included_usage?: Record<string, number> };
+  plan: PublicStoreCard["plans"][number] & { included_usage?: Record<string, number>; renewal_rule?: string };
 };
 
 function findPicked(products: PublicStoreCard[], ctx: CheckoutContext): Picked | null {
@@ -336,82 +393,30 @@ function findPicked(products: PublicStoreCard[], ctx: CheckoutContext): Picked |
   return null;
 }
 
-function SummaryStep({ picked, ctx, quote }: { picked: Picked; ctx: CheckoutContext; quote: OrderQuote | null }) {
-  const { card, plan } = picked;
-  const trial = ctx.target.kind === "trial";
-  const interval = ctx.target.kind === "plan" ? ctx.target.interval : "";
-  const seats = ctx.target.kind === "plan" ? ctx.target.quantity : 1;
-  const usage = Object.entries(plan.included_usage ?? {}).filter(([, n]) => typeof n === "number" && n > 0);
-  const today = new Date();
-  const trialDays = quote?.trial_days || card.trial?.duration_days || plan.trial_days || 0;
-  const end = trial ? new Date(today.getTime() + (trialDays - 1) * 86_400_000) : addTerm(today, interval);
-  return (
-    <div className={styles.summary}>
-      <div className={styles.productRow}>
-        <ProductTile code={card.code} logo={card.logo_url} icon={tileIcon(card)} size={64} />
-        <div className={styles.productText}>
-          <strong>{card.title}</strong>
-          <span>{card.summary || card.tagline}</span>
-        </div>
-        <Link href={storePaths.product(card.slug)} className={styles.remove} aria-label={`Change or remove ${card.title}`}>
-          <Icon name="x" size={20} />
-        </Link>
-      </div>
-      <div className={styles.planRow}>
-        <span>
-          <span className={styles.small}>Selected Plan</span>
-          <strong className={styles.planName}>{plan.name}</strong>
-        </span>
-        <span className={styles.periodChip}>{trial ? `Free trial (${trialDays} days)` : `${PERIOD_LABEL[interval] ?? interval} (${PERIOD_TERM[interval] ?? ""})`}</span>
-      </div>
-      <dl className={styles.facts}>
-        <div>
-          <dt>
-            <Icon name="users" size={18} /> Users / Seats
-          </dt>
-          <dd>{seats > 1 ? `${seats} users` : `${plan.included_seats} included${plan.max_seats && plan.max_seats !== plan.included_seats ? ` (up to ${plan.max_seats})` : ""}`}</dd>
-        </div>
-        {usage.map(([meter, n]) => (
-          <div key={meter}>
-            <dt>
-              <Icon name={meter === "ai_tokens" ? "sparkles" : "message"} size={18} /> Included {METER_LABEL[meter] ?? meter}
-            </dt>
-            <dd>{n.toLocaleString()} / month</dd>
-          </div>
-        ))}
-      </dl>
-      {(card.highlights ?? []).length > 0 && (
-        <div className={styles.features}>
-          <p className={styles.featuresTitle}>
-            <Icon name="settings" size={18} /> Key Features
-          </p>
-          <ul className={shell.ticks}>
-            {(card.highlights ?? []).slice(0, 5).map((f) => (
-              <li key={f}>
-                <Icon name="check" size={16} />
-                <span>{f}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <div className={styles.validity}>
-        <Icon name="calendar" size={26} />
-        <span>
-          <strong>{trial ? "Trial Validity" : "Subscription Validity"}</strong>
-          <span>
-            {dateText(today)} – {dateText(end)} ({trial ? `${trialDays} days` : PERIOD_TERM[interval]}) if activated today
-          </span>
-        </span>
-      </div>
-    </div>
-  );
+/** The catalog the checkout reads its product from: the public Store's (already
+ * loaded by its frame), or the organization's own listing in User Admin. */
+export function useCheckoutCatalog(): PublicStorePage | null {
+  const shellCatalog = useShellCatalog();
+  const surface = useStoreSurface();
+  const [own, setOwn] = useState<PublicStorePage | null>(null);
+  useEffect(() => {
+    if (shellCatalog || surface.kind === "public") return;
+    let live = true;
+    surface.loadStore({}).then(
+      (page) => live && setOwn(page),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [shellCatalog, surface]);
+  return shellCatalog ?? own;
 }
 
-// --- 4. payment ------------------------------------------------------------------------
+// --- the server's quote --------------------------------------------------------------
 
 function useQuote(slug: string | null, request: OrderRequest | null, ready: boolean) {
-  const [state, setState] = useState<{ key: string; quote?: OrderQuote; error?: string; couponProblem?: string }>({ key: "" });
+  const [state, setState] = useState<{ key: string; quote?: OrderQuote; error?: string; couponProblem?: string; reason?: string }>({ key: "" });
   const key = slug && request && ready ? `${slug}:${JSON.stringify(request)}` : "";
   useEffect(() => {
     if (!key || !slug || !request) return;
@@ -432,7 +437,8 @@ function useQuote(slug: string | null, request: OrderRequest | null, ready: bool
             return;
           }
         }
-        if (live) setState({ key, error: quoteProblem(err) });
+        const reason = err instanceof ApiError ? (err.body as { reason?: string } | undefined)?.reason : undefined;
+        if (live) setState({ key, error: quoteProblem(err), reason });
       },
     );
     return () => {
@@ -443,41 +449,75 @@ function useQuote(slug: string | null, request: OrderRequest | null, ready: bool
   return state.key === key ? state : { key };
 }
 
-const PERIOD_WORD: Record<string, string> = { monthly: "monthly", quarterly: "quarterly", semi_annual: "every 6 months", annual: "yearly" };
-
-/** Why an order cannot be quoted, in the buyer's words. An organization holds one
- * subscription with one billing period: a product added to it renews with it, so
- * a plan with no price for that period cannot join it. */
+/** Why an order cannot be quoted, in the buyer's words. */
 export function quoteProblem(err: unknown): string {
   if (err instanceof ApiError && err.code === "price_not_available") {
-    const interval = (err.body as { interval?: string } | undefined)?.interval ?? "";
-    const word = PERIOD_WORD[interval] ?? interval.replace(/_/g, " ");
-    return word
-      ? `Your organization's subscription renews ${word}, so a new product joins it ${word} - and this plan has no ${word} price. Choose a plan sold ${word}, or contact us.`
-      : "This plan has no price for your organization's billing period. Choose another plan, or contact us.";
+    return "This plan has no price for the chosen billing period. Choose another plan or period, or contact us.";
   }
   return describeError(err);
 }
 
-/** "Pay ₹18,320 & Subscribe". */
-function payLabel(quote: OrderQuote, payNow: number, fromWallet: number, trial: boolean): string {
-  if (trial || quote.is_trial) return "Start Free Trial";
-  if (!quote.requires_payment) return "Activate Free Plan";
-  if (payNow === 0 && fromWallet > 0) return "Pay from Wallet & Subscribe";
-  return `Pay ${shelfPrice(payNow, quote.currency)} & Subscribe`;
+/** The words for a holding a scheduled plan follows. */
+function currentWords(kind: string): string {
+  switch (kind) {
+    case "product_trial":
+    case "trial":
+      return "free trial";
+    case "free_plan":
+      return "free plan";
+    default:
+      return "current plan";
+  }
+}
+
+/** The browser's view of a payment until there is somewhere to go: the
+ * confirmation (paid from the wallet alone), or the provider's secure page. */
+async function followPayment(
+  attempt: StorePaymentAttempt,
+  { slug, onStatus, onSucceeded, onEnded }: { slug: string; onStatus: (s: string) => void; onSucceeded: (attemptId: string) => void; onEnded: () => void },
+): Promise<void> {
+  const started = Date.now();
+  let current = attempt;
+  while (true) {
+    if (current.status === "succeeded") {
+      onSucceeded(current.attempt_id);
+      return;
+    }
+    if (current.status === "awaiting_payment" && current.checkout_url) {
+      const url = safeCheckoutUrl(current.checkout_url);
+      if (!url) throw new Error("The payment page's address could not be verified, so it was not opened.");
+      onStatus("Opening the secure payment page…");
+      checkoutNavigation.assign(url);
+      return;
+    }
+    if (["failed", "expired", "cancelled"].includes(current.status)) {
+      onEnded();
+      throw new Error(
+        current.status === "failed"
+          ? "The payment could not be started. Nothing was charged; any wallet amount was released. Try again."
+          : "The payment ended before it was completed. Nothing was charged. Try again.",
+      );
+    }
+    if (Date.now() - started > PAYMENT_POLL.timeoutMs) {
+      throw new Error("The payment page is taking longer than usual. Choose Pay again in a minute - it continues the same payment.");
+    }
+    await new Promise((r) => setTimeout(r, PAYMENT_POLL.intervalMs));
+    current = await storeHostApi.payment(slug, current.attempt_id);
+  }
 }
 
 export function CheckoutScreen() {
   const params = useSearchParams();
+  const surface = useStoreSurface();
   const ctx = useMemo(() => checkoutFrom(params), [params]);
   if (!ctx) {
     return (
       <div className={shell.container}>
-        <CheckoutBand step="order" />
+        <CheckoutSteps step="details" />
         <div className={`${shell.card} ${shell.empty}`} role="alert">
           <p>Nothing was chosen to buy.</p>
           <p>
-            <Link href={storePaths.products} className={shell.primary}>
+            <Link href={surface.paths.products()} className={shell.primary}>
               Browse products
             </Link>
           </p>
@@ -485,22 +525,26 @@ export function CheckoutScreen() {
       </div>
     );
   }
-  return <Checkout ctx={ctx} returnPath={`${storePaths.checkout}?${params.toString()}`} />;
+  return <Checkout ctx={ctx} returnPath={`${surface.paths.checkoutBase}?${params.toString()}`} />;
 }
 
 function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: string }) {
   const router = useRouter();
+  const surface = useStoreSurface();
   const account = useStoreAccount();
   const myAccount = useMyAccount();
-  const catalog = useShellCatalog();
+  const catalog = useCheckoutCatalog();
   const slug = account.organization?.slug ?? null;
   const picked = catalog ? findPicked(catalog.products, ctx) : null;
   const trial = ctx.target.kind === "trial";
+  const interval = ctx.target.kind === "plan" ? ctx.target.interval : "";
+  const seats = ctx.target.kind === "plan" ? ctx.target.quantity : 1;
+  const ids = { phone: useId(), name: useId(), email: useId(), accept: useId(), coupon: useId(), wallet: useId() };
 
   const [access, setAccess] = useState<{ slug: string; data?: ConsoleAccess; error?: string } | null>(null);
   const [profile, setProfile] = useState<{ slug: string; account: BillingProfile | null } | null>(null);
   const [wallets, setWallets] = useState<{ slug: string; data: OrgWallets | null } | null>(null);
-  const [billing, setBilling] = useState<Billing>({ type: "business", name: "", gst: "", email: "" });
+  const [billing, setBillingState] = useState<Billing>(billingFrom(null, "", ""));
   const [billingDirty, setBillingDirty] = useState(false);
   const [billingProblemsShown, setBillingProblemsShown] = useState<string[]>([]);
   const [coupon, setCoupon] = useState(ctx.target.kind === "plan" ? (ctx.target.coupon ?? "") : "");
@@ -508,6 +552,7 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
   const [useWallet, setUseWallet] = useState(false);
   const [walletText, setWalletText] = useState("");
   const [option, setOption] = useState<PaymentOption | null>(null);
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -516,6 +561,10 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
   const workspaceKey = useRef(newKey());
   const payKey = useRef(newKey());
   const placed = useRef<Order | null>(null);
+  const setBilling = (patch: Partial<Billing>) => {
+    setBillingState((b) => ({ ...b, ...patch }));
+    setBillingDirty(true);
+  };
 
   // Who may do what in the chosen organization - read again from the server.
   useEffect(() => {
@@ -534,21 +583,17 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
   const canPay = perms.includes(PAY);
   const canSeeBilling = perms.includes(VIEW_BILLING);
 
-  // The billing profile and the wallets, when this person may read them.
+  // The billing profile and the wallets, when this person may read them: what
+  // the organization already gave is filled in, never asked for again.
   useEffect(() => {
     if (!slug || !canSeeBilling) return;
     let live = true;
     consoleApi.billingAccount(slug).then(
       ({ billing_account }) => {
         if (!live) return;
-        setProfile({ slug, account: billing_account as BillingProfile | null });
         const b = billing_account as BillingProfile | null;
-        setBilling({
-          type: "business",
-          name: b?.legal_name || account.organization?.display_name || "",
-          gst: b?.tax_reference ?? "",
-          email: b?.billing_email || account.session?.email || "",
-        });
+        setProfile({ slug, account: b });
+        setBillingState(billingFrom(b, account.organization?.display_name ?? account.session?.name ?? "", account.session?.email ?? ""));
         setBillingDirty(!b);
       },
       () => live && setProfile({ slug, account: null }),
@@ -593,8 +638,10 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
       : null;
   const quoteState = useQuote(slug, request, Boolean(canBuy && billingAccount));
   const quote = quoteState.quote ?? null;
+  const schedule = quote?.schedule ?? null;
 
-  const currency = quote?.currency ?? picked?.plan.prices[0]?.currency ?? billingAccount?.currency ?? "";
+  const row = picked?.plan.prices.find((x) => x.interval === interval && x.amount_minor !== null) ?? null;
+  const currency = quote?.currency ?? row?.currency ?? billingAccount?.currency ?? catalog?.currency ?? "INR";
   useEffect(() => {
     if (!currency) return;
     let live = true;
@@ -611,66 +658,52 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
   const walletBalance = walletData?.platform.exists && walletData.platform.currency === quote?.currency ? walletData.platform.balance_minor : 0;
   const total = quote?.requires_payment ? quote.amount_due_minor : 0;
   const walletMax = Math.min(walletBalance, total);
-  // Exact: the typed amount to minor units with no floating point (amounts.ts).
   const walletWanted = useWallet ? (toMinor(walletText || "0", quote?.currency ?? "INR") ?? -1) : 0;
   const fromWallet = useWallet && walletWanted > 0 ? Math.min(walletMax, walletWanted) : 0;
   const payNow = total - fromWallet;
   const walletAllowed = Boolean(quote?.requires_payment && walletBalance > 0 && canPay);
 
-
   const signedIn = account.status === "signed_in";
   const gatewayNeeded = Boolean(quote?.requires_payment && payNow > 0);
   const gatewayMissing = gatewayNeeded && option !== null && !option.available;
+  const fixedOrganization = surface.kind === "console";
 
   async function saveBilling(): Promise<boolean> {
     if (!slug) return false;
     const found = billingProblems(billing);
     setBillingProblemsShown(found);
     if (found.length) return false;
-    const tax_reference = billing.type === "business" ? billing.gst.trim().toUpperCase() : "";
+    const changes = {
+      legal_name: billing.name.trim(),
+      billing_email: billing.email.trim(),
+      billing_phone: billing.phone.trim(),
+      country: billing.country,
+      state: billing.state,
+      postal_code: billing.postal.trim(),
+      city: billing.city.trim(),
+      address_line1: billing.address.trim(),
+      tax_reference: billing.hasGst ? billing.gst.trim().toUpperCase() : "",
+    };
     if (!billingAccount) {
-      const code = picked?.plan.prices.find((x) => x.amount_minor !== null)?.currency ?? catalog?.currency ?? "INR";
-      await consoleApi.openBillingAccount(slug, { currency: code, billing_email: billing.email.trim() });
-      await orgAccountApi.updateBillingProfile(slug, { legal_name: billing.name.trim(), ...(tax_reference ? { tax_reference } : {}) });
-    } else if (billingDirty) {
-      await orgAccountApi.updateBillingProfile(slug, { legal_name: billing.name.trim(), tax_reference, billing_email: billing.email.trim() });
+      const code = row?.currency ?? catalog?.currency ?? "INR";
+      await consoleApi.openBillingAccount(slug, { currency: code, billing_email: changes.billing_email });
     }
+    await orgAccountApi.updateBillingProfile(slug, changes);
     const fresh = await consoleApi.billingAccount(slug);
     setProfile({ slug, account: fresh.billing_account as BillingProfile | null });
     setBillingDirty(false);
     return true;
   }
 
-  /** The browser's view of the payment until there is somewhere to go. */
   async function follow(attempt: StorePaymentAttempt): Promise<void> {
-    const started = Date.now();
-    let current = attempt;
-    while (true) {
-      if (current.status === "succeeded") {
-        router.push(`${storePaths.complete}?payment=${current.attempt_id}&org=${encodeURIComponent(slug ?? "")}`);
-        return;
-      }
-      if (current.status === "awaiting_payment" && current.checkout_url) {
-        const url = safeCheckoutUrl(current.checkout_url);
-        if (!url) throw new Error("The payment page's address could not be verified, so it was not opened.");
-        setStatus("Opening the secure payment page…");
-        checkoutNavigation.assign(url);
-        return;
-      }
-      if (["failed", "expired", "cancelled"].includes(current.status)) {
+    await followPayment(attempt, {
+      slug: slug ?? "",
+      onStatus: setStatus,
+      onSucceeded: (attemptId) => router.push(`${surface.paths.complete}?payment=${attemptId}&org=${encodeURIComponent(slug ?? "")}`),
+      onEnded: () => {
         payKey.current = newKey();
-        throw new Error(
-          current.status === "failed"
-            ? "The payment could not be started. Nothing was charged; any wallet amount was released. Try again."
-            : "The payment ended before it was completed. Nothing was charged. Try again.",
-        );
-      }
-      if (Date.now() - started > PAYMENT_POLL.timeoutMs) {
-        throw new Error("The payment page is taking longer than usual. Choose Pay again in a minute - it continues the same payment.");
-      }
-      await new Promise((r) => setTimeout(r, PAYMENT_POLL.intervalMs));
-      current = await storeHostApi.payment(slug ?? "", current.attempt_id);
-    }
+      },
+    });
   }
 
   async function referralFirst(organizationId: string): Promise<void> {
@@ -700,9 +733,7 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
     }
     const { trial: started } = await productAccessApi.startTrial(orgSlug, target.product, orderKey.current, target.plan);
     router.push(
-      started
-        ? `${storePaths.complete}?trial=${started.id}&org=${encodeURIComponent(orgSlug)}`
-        : storePaths.product(picked?.card.slug ?? target.product),
+      started ? `${surface.paths.complete}?trial=${started.id}&org=${encodeURIComponent(orgSlug)}` : surface.paths.product(picked?.card.slug ?? target.product, target.product),
     );
   }
 
@@ -712,14 +743,8 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
     setStatus(null);
     setBusy(true);
     try {
-      // A trial needs no billing account; a purchase is quoted on the saved one.
-      if (!trial && (!billingAccount || billingDirty)) {
-        if (await saveBilling()) setStatus("Billing details saved. Review the total, then pay.");
-        setBusy(false);
-        return;
-      }
-      if (account.organization) await referralFirst(account.organization.organization_id);
       if (ctx.target.kind === "trial") {
+        if (account.organization) await referralFirst(account.organization.organization_id);
         try {
           await startTrialHere(ctx.target);
         } catch (err) {
@@ -727,27 +752,37 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
         }
         return;
       }
-      if (!slug) return;
-      if (!request || !quote) return;
+      // A purchase is quoted on the saved billing account.
+      if (!billingAccount || billingDirty) {
+        if (await saveBilling()) setStatus("Billing details saved. Check the total, then pay.");
+        return;
+      }
+      if (account.organization) await referralFirst(account.organization.organization_id);
+      if (!slug || !request || !quote) return;
+      if (schedule && !accepted) {
+        setProblem("Tick the box to confirm when your new plan starts.");
+        return;
+      }
       if (useWallet && (walletWanted < 0 || walletWanted > walletMax)) {
         setProblem(`Enter a wallet amount of at most ${shelfPrice(walletMax, quote.currency)}.`);
-        setBusy(false);
         return;
       }
       if (gatewayMissing) {
         setProblem("Online payment is not available right now. Pay the full amount from the Platform Wallet, or contact support.");
-        setBusy(false);
         return;
       }
-      const order = placed.current ?? (await consoleApi.placeOrder(slug, quoteState.couponProblem ? { ...request, coupon_code: undefined } : request, orderKey.current));
+      const body: OrderRequest = {
+        ...(quoteState.couponProblem ? { ...request, coupon_code: undefined } : request),
+        ...(schedule ? { accept_schedule: true } : {}),
+      };
+      const order = placed.current ?? (await consoleApi.placeOrder(slug, body, orderKey.current));
       placed.current = order;
       if (!order.requires_payment || !order.invoice_id) {
-        router.push(`${storePaths.complete}?order=${order.order_id}&org=${encodeURIComponent(slug)}`);
+        router.push(`${surface.paths.complete}?order=${order.order_id}&org=${encodeURIComponent(slug)}`);
         return;
       }
       if (!canPay) {
         setProblem("Your order is placed. Paying it needs the owner or a Billing Manager of this organization.");
-        setBusy(false);
         return;
       }
       setStatus(fromWallet > 0 && payNow > 0 ? "Reserving the wallet amount and opening the payment page…" : "Processing your payment…");
@@ -756,7 +791,7 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
     } catch (err) {
       setStatus(null);
       if (err instanceof ApiError && (err.body as { reason?: string } | undefined)?.reason === "order_pending") {
-        setProblem("Another order of this organization is waiting for payment. Pay or cancel it in My Account first.");
+        setProblem("Another order of this organization is waiting for payment. Pay or cancel it in Billing & Subscriptions first.");
       } else {
         setProblem(err instanceof ApiError ? describeError(err) : err instanceof Error ? err.message : "Something went wrong. Please try again.");
       }
@@ -769,300 +804,451 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
   if (signedIn && slug && access?.slug === slug && access.data && !canBuy) blockers.push("Only the organization's owner can buy for it. Ask them to complete this purchase.");
   if (signedIn && slug && access?.slug === slug && access.error) blockers.push(access.error);
 
+  // --- the summary's figures: the server's quote, else an estimate from the catalog.
+  const card = picked?.card;
+  const plan = picked?.plan;
+  const estimate = !quote && row && row.amount_minor !== null ? row.amount_minor * seats : null;
+  const subtotal = quote ? (quote.requires_payment ? (quote.subtotal_minor ?? quote.amount_due_minor) - (quote.setup_fee_minor ?? 0) : 0) : (estimate ?? 0);
+  const today = new Date();
+  const trialDays = card?.trial?.duration_days ?? plan?.trial_days ?? 0;
+  const ends = trial
+    ? new Date(today.getTime() + trialDays * 86_400_000)
+    : schedule
+      ? new Date(schedule.ends_at)
+      : addMonths(today, PERIOD_MONTHS[interval] ?? 1);
+  const renews = !trial && plan?.renewal_rule !== "none";
+  const trialSeats = card?.trial?.seat_limit ?? plan?.included_seats ?? null;
+
+  const payWord = option?.available && option.label ? ` with ${option.label}` : "";
+  const label = trial
+    ? busy
+      ? "Setting Up…"
+      : "Start free trial"
+    : !signedIn
+      ? "Sign in to continue"
+      : !billingAccount || billingDirty
+        ? "Continue to payment"
+        : !quote
+          ? "Continue"
+          : !quote.requires_payment
+            ? schedule
+              ? "Confirm plan"
+              : "Activate free plan"
+            : payNow === 0 && fromWallet > 0
+              ? "Pay from Platform Wallet"
+              : `Pay ${shelfPrice(payNow, quote.currency)}${payWord}`;
+  const disabled = trial
+    ? busy || !picked || !signedIn || (!slug && !trialWithoutOrganization)
+    : busy || !signedIn || !slug || !canBuy || !picked || (Boolean(billingAccount) && !billingDirty && !quote) || (gatewayMissing && payNow > 0) || (Boolean(schedule) && !accepted && Boolean(billingAccount) && !billingDirty);
+
+  const productHref = card ? `${surface.paths.product(card.slug, card.code)}#plans` : surface.paths.products();
+
   return (
-    <div className={shell.container}>
-      <CheckoutBand step="order" />
-      {ctx.returnTo && returnOk && (
-        <p className={styles.returnNote}>
-          <Icon name="chevronLeft" size={16} /> <a href={ctx.returnTo.url}>Back to {picked?.card.title ?? "the product"}</a>
-        </p>
-      )}
+    <div className={`${shell.container} ${styles.page}`}>
+      <CheckoutSteps step="details" />
+      <p className={styles.back}>
+        {ctx.returnTo && returnOk ? (
+          <a href={ctx.returnTo.url}>← Back to {card?.title ?? "the product"}</a>
+        ) : (
+          <Link href={productHref}>← Back to {card?.title ?? "the Store"}</Link>
+        )}
+      </p>
+      <h1 className={styles.title}>{trial ? "Start your free trial" : "Complete your purchase"}</h1>
       {catalog && !picked && (
         <p role="alert" className={`${shell.notice} ${shell.warningNotice}`}>
-          <Icon name="alert" size={18} /> This plan is not on sale any more. <Link href={storePaths.products}>Choose another</Link>.
+          <Icon name="alert" size={18} /> This plan is not on sale any more. <Link href={surface.paths.products()}>Choose another</Link>.
         </p>
       )}
-      <div className={styles.grid}>
-        <div className={styles.colLeft}>
-          <Card n={1} icon="user" title="Account & Organization">
-            <AccountStep returnPath={returnPath} trial={trial} />
-          </Card>
-          <Card n={2} icon="receipt" title="Billing Details">
-            {trial ? (
-              <p className={styles.muted}>A free trial needs no billing details.</p>
-            ) : !signedIn || !slug ? (
-              <p className={styles.muted}>Sign in and choose your organization first.</p>
-            ) : !canSeeBilling ? (
-              <p className={styles.muted}>Billing details are kept by the owner and Billing Managers of this organization.</p>
-            ) : billingAccount === undefined ? (
-              <p aria-live="polite">Loading billing details…</p>
-            ) : (
-              <BillingStep
-                billing={billing}
-                setBilling={(b) => {
-                  setBilling(b);
-                  setBillingDirty(true);
-                }}
-                problems={billingProblemsShown}
-                locked={busy || !canPay}
-              />
-            )}
-          </Card>
-        </div>
-        <div className={styles.colMid}>
-          <Card n={3} icon="cart" title="Order Summary">
-            {picked ? <SummaryStep picked={picked} ctx={ctx} quote={quote} /> : <p aria-live="polite">{catalog ? "This plan is not on sale." : "Loading your order…"}</p>}
-          </Card>
-        </div>
-        <div className={styles.colRight}>
-          <Card n={4} icon="card" title="Payment" id="payment">
-            {!signedIn ? (
-              <p className={styles.muted}>Sign in to see the final amount and pay.</p>
-            ) : blockers.length > 0 ? (
-              <p role="alert" className={`${shell.notice} ${shell.warningNotice}`}>
-                {blockers[0]}
-              </p>
-            ) : trial ? (
-              <TrialPay />
-            ) : !billingAccount ? (
-              <p className={styles.muted}>Save your billing details to see the final amount, including GST.</p>
-            ) : quoteState.error ? (
-              <p role="alert" className="w360-error-text">
-                {quoteState.error}
-              </p>
-            ) : !quote ? (
-              <p aria-live="polite">Pricing your order…</p>
-            ) : (
-              <div className={styles.pay}>
-                <dl className={styles.amounts}>
-                  <div>
-                    <dt>
-                      Plan Amount ({picked?.plan.name ?? quote.description}
-                      {ctx.target.kind === "plan" ? ` – ${PERIOD_LABEL[ctx.target.interval] ?? ""}` : ""})
-                    </dt>
-                    <dd>{shelfPrice((quote.subtotal_minor ?? quote.amount_due_minor) - (quote.setup_fee_minor ?? 0), quote.currency)}</dd>
-                  </div>
-                  {(quote.setup_fee_minor ?? 0) > 0 && (
-                    <div>
-                      <dt>One-time set-up fee</dt>
-                      <dd>{shelfPrice(quote.setup_fee_minor ?? 0, quote.currency)}</dd>
-                    </div>
-                  )}
-                  {quote.coupon && (
-                    <div className={styles.discount}>
-                      <dt>Coupon {quote.coupon.code}</dt>
-                      <dd>−{shelfPrice(quote.coupon.discount_minor, quote.currency)}</dd>
-                    </div>
-                  )}
-                  {quote.tax && (
-                    <div>
-                      <dt>{quote.tax.description}</dt>
-                      <dd>{shelfPrice(quote.tax.amount_minor, quote.currency)}</dd>
-                    </div>
-                  )}
-                  <div className={styles.total}>
-                    <dt>Total Amount</dt>
-                    <dd>{quote.requires_payment ? shelfPrice(quote.amount_due_minor, quote.currency) : "Free"}</dd>
-                  </div>
-                </dl>
-                {quote.prorated && quote.requires_payment && <p className={styles.small}>Prorated for the rest of your current billing period.</p>}
-                {quoteState.couponProblem && (
-                  <p role="alert" className="w360-error-text">
-                    {quoteState.couponProblem} The order is priced without it.
-                  </p>
+      <div className={styles.layout}>
+        <div className={styles.main}>
+          {schedule && (
+            <section className={`${shell.card} ${styles.schedule}`} aria-labelledby={`${ids.accept}-title`}>
+              <h2 id={`${ids.accept}-title`} className={styles.cardTitle}>
+                <Icon name="calendar" size={18} /> Your {currentWords(schedule.current_kind)} keeps running
+              </h2>
+              <ul className={styles.scheduleFacts}>
+                <li>
+                  Your {currentWords(schedule.current_kind)} is active until <strong>{dayLabel(schedule.starts_at)}</strong>.
+                </li>
+                <li>
+                  You pay <strong>{quote?.requires_payment ? shelfPrice(quote.amount_due_minor, quote.currency) : "nothing"}</strong> today.
+                </li>
+                <li>
+                  Your {plan?.name ?? "new"} plan starts on <strong>{dayLabel(schedule.starts_at)}</strong> and runs {termLabel(interval)}, to {dayLabel(schedule.ends_at)}.
+                </li>
+                {renews && <li>It then renews every {perLabel(interval)} unless you cancel. You are never charged without paying an invoice yourself.</li>}
+                {plan && trialSeats !== null && plan.included_seats < trialSeats && (
+                  <li>
+                    The new plan includes {plan.included_seats} seat{plan.included_seats === 1 ? "" : "s"}. If more people have a seat now, free the extra seats in Organization &amp; Team before it starts - nothing is deleted.
+                  </li>
                 )}
-                {quote.requires_payment && (
-                  <form
-                    className={styles.coupon}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const code = couponText.trim().toUpperCase();
-                      if (/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)) {
-                        placed.current = null;
-                        orderKey.current = newKey();
-                        setCoupon(code);
-                        setCouponText("");
-                      }
-                    }}
-                  >
-                    {quote.coupon ? (
-                      <button
-                        type="button"
-                        className={styles.linkButton}
-                        onClick={() => {
-                          placed.current = null;
-                          orderKey.current = newKey();
-                          setCoupon("");
-                        }}
-                      >
-                        Remove coupon {quote.coupon.code}
-                      </button>
-                    ) : (
-                      <>
-                        <label className="w360-visually-hidden" htmlFor="store-coupon">
-                          Coupon code
-                        </label>
-                        <input id="store-coupon" className="w360-input" placeholder="Have a coupon?" value={couponText} maxLength={32} autoComplete="off" onChange={(e) => setCouponText(e.target.value)} />
-                        <button type="submit" className={shell.secondary} disabled={!couponText.trim()}>
-                          Apply
-                        </button>
-                      </>
-                    )}
-                  </form>
-                )}
+              </ul>
+              <label className={styles.check} htmlFor={ids.accept}>
+                <input id={ids.accept} type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+                <span>
+                  I understand my paid plan starts on {dayLabel(schedule.starts_at)}, when my {currentWords(schedule.current_kind)} ends.
+                </span>
+              </label>
+            </section>
+          )}
 
-                {walletAllowed && (
-                  <div className={styles.wallet}>
-                    <div className={styles.walletHead}>
-                      <span className={styles.walletIcon}>
-                        <Icon name="wallet" size={24} />
-                      </span>
-                      <span className={styles.walletText}>
-                        <strong>Use Platform Wallet</strong>
-                        <span>Available Wallet Balance: {shelfPrice(walletBalance, quote.currency)}</span>
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={useWallet}
-                        aria-label="Use Platform Wallet"
-                        className={styles.switch}
-                        onClick={() => {
-                          const on = !useWallet;
-                          setUseWallet(on);
-                          // Turned on: as much of the total as the wallet can pay.
-                          setWalletText(on && walletMax > 0 ? (walletMax / 100).toFixed(walletMax % 100 ? 2 : 0) : "");
-                        }}
-                      >
-                        <span />
-                      </button>
-                    </div>
-                    {useWallet && (
-                      <div className={styles.walletAmount}>
-                        <label htmlFor="store-wallet-amount">Wallet Amount to Use</label>
-                        <span className={styles.walletInput}>
-                          <span aria-hidden="true">{quote.currency === "INR" ? "₹" : quote.currency}</span>
-                          <input
-                            id="store-wallet-amount"
-                            inputMode="decimal"
-                            value={walletText}
-                            onChange={(e) => setWalletText(e.target.value.replace(/[^0-9.]/g, ""))}
-                            aria-describedby="wallet-max"
-                          />
-                        </span>
-                        <span id="wallet-max" className={styles.small}>
-                          Up to {shelfPrice(walletMax, quote.currency)}. It is reserved, not taken, until the payment is confirmed.
-                        </span>
-                      </div>
-                    )}
+          <Card n={1} title="Account" aside={!signedIn ? null : fixedOrganization ? null : <span className={styles.muted}>Signed in</span>}>
+            {account.status === "loading" ? (
+              <p aria-live="polite">Checking your sign-in…</p>
+            ) : !signedIn ? (
+              <SignedOut returnPath={returnPath} />
+            ) : (
+              <div className={styles.fields}>
+                <div className={styles.field}>
+                  <label htmlFor={ids.name}>Full name</label>
+                  <input id={ids.name} className="w360-input" value={account.session?.name ?? ""} readOnly />
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor={ids.email}>Work email</label>
+                  <input id={ids.email} className="w360-input" value={account.session?.email ?? ""} readOnly />
+                </div>
+                {!trial && canSeeBilling && billingAccount !== undefined && (
+                  <div className={styles.field}>
+                    <label htmlFor={ids.phone}>Mobile number</label>
+                    <span className={styles.phone}>
+                      <span aria-hidden="true">{billing.country === "IN" ? "+91" : "+"}</span>
+                      <input id={ids.phone} className="w360-input" inputMode="tel" autoComplete="tel-national" value={billing.phone} maxLength={20} onChange={(e) => setBilling({ phone: e.target.value })} />
+                    </span>
                   </div>
                 )}
-                {quote.requires_payment && (
-                  <p className={styles.payNow}>
-                    <span>Amount Payable Now</span>
-                    <strong>{shelfPrice(payNow, quote.currency)}</strong>
+                <OrganizationField trial={trial} fixed={fixedOrganization} />
+                {!fixedOrganization && (
+                  <p className={`${styles.muted} ${styles.fieldWide}`}>
+                    Not you?{" "}
+                    <button type="button" className={styles.linkButton} onClick={() => void account.signOut()}>
+                      Sign out
+                    </button>
                   </p>
-                )}
-                {gatewayNeeded && (
-                  <fieldset className={styles.payVia}>
-                    <legend>Pay via</legend>
-                    {option === null ? (
-                      <p aria-live="polite">Checking payment methods…</p>
-                    ) : option.available ? (
-                      <label className={styles.method}>
-                        <input type="radio" name="pay-via" checked readOnly />
-                        <span>
-                          <strong>{option.label}</strong>
-                          {option.methods.length > 0 && <span className={styles.small}> ({option.methods.join(", ")})</span>}
-                          {option.test_mode && <span className={`${shell.chip} ${shell.chipSoon}`}>Test mode</span>}
-                        </span>
-                        <Icon name="lock" size={18} />
-                      </label>
-                    ) : (
-                      <p role="alert" className={`${shell.notice} ${shell.warningNotice}`}>
-                        Online payment in {quote.currency} is not available yet. Pay the full amount from the Platform Wallet, or contact support.
-                      </p>
-                    )}
-                    {option?.available && <p className={styles.small}>You choose {option.methods.join(", ") || "how to pay"} on {option.label}&apos;s secure page.</p>}
-                  </fieldset>
-                )}
-                {!canPay && quote.requires_payment && (
-                  <p className={`${shell.notice} ${shell.warningNotice}`}>Paying needs the owner or a Billing Manager of this organization.</p>
                 )}
               </div>
             )}
+          </Card>
+
+          {trial ? (
+            <Card title="Your free trial">
+              <dl className={styles.trialFacts}>
+                <div>
+                  <dt>Product</dt>
+                  <dd>{card?.title ?? "…"}</dd>
+                </div>
+                <div>
+                  <dt>Trial length</dt>
+                  <dd>{trialLength(trialDays) ?? "—"}</dd>
+                </div>
+                {trialSeats !== null && (
+                  <div>
+                    <dt>Seats included</dt>
+                    <dd>{trialSeats}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Starts</dt>
+                  <dd>{dayLabel(today.toISOString())} (today)</dd>
+                </div>
+                <div>
+                  <dt>Ends</dt>
+                  <dd>{dayLabel(ends.toISOString())}</dd>
+                </div>
+              </dl>
+              {(card?.highlights ?? []).length > 0 && (
+                <ul className={styles.ticks}>
+                  {(card?.highlights ?? []).map((f) => (
+                    <li key={f}>
+                      <Icon name="check" size={15} /> {f}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className={styles.muted}>No payment and no card. You become the product&apos;s first user right away; invite your team whenever you like.</p>
+            </Card>
+          ) : (
+            <>
+              <Card n={2} title="Billing">
+                {!signedIn || !slug ? (
+                  <p className={styles.muted}>Sign in and choose your organization first.</p>
+                ) : !canSeeBilling ? (
+                  <p className={styles.muted}>Billing details are kept by the owner and Billing Managers of this organization.</p>
+                ) : billingAccount === undefined ? (
+                  <p aria-live="polite">Loading billing details…</p>
+                ) : (
+                  <BillingFields billing={billing} set={setBilling} problems={billingProblemsShown} locked={busy || !canPay} />
+                )}
+              </Card>
+              <Card n={3} title="Payment method">
+                {!quote ? (
+                  <p className={styles.muted}>{signedIn ? "Save your billing details to see the final amount and how to pay." : "Sign in to see how to pay."}</p>
+                ) : !quote.requires_payment ? (
+                  <p className={styles.muted}>Nothing to pay today.</p>
+                ) : (
+                  <div className={styles.methods}>
+                    {gatewayNeeded &&
+                      (option === null ? (
+                        <p aria-live="polite">Checking payment methods…</p>
+                      ) : option.available ? (
+                        <label className={`${styles.method} ${styles.methodOn}`}>
+                          <input type="radio" name="pay-via" checked readOnly />
+                          <span className={styles.methodText}>
+                            <strong>{option.methods.length > 0 ? option.methods.join(" · ") : "Online payment"}</strong>
+                            <span>
+                              On {option.label}&apos;s secure page - you choose there.{option.test_mode ? " (Test mode)" : ""}
+                            </span>
+                          </span>
+                          <Icon name="lock" size={18} />
+                        </label>
+                      ) : (
+                        <p role="alert" className={`${shell.notice} ${shell.warningNotice}`}>
+                          Online payment in {quote.currency} is not available yet. Pay the full amount from the Platform Wallet, or contact support.
+                        </p>
+                      ))}
+                    {walletAllowed && (
+                      <div className={`${styles.method} ${useWallet ? styles.methodOn : ""}`}>
+                        <input
+                          id={ids.wallet}
+                          type="checkbox"
+                          checked={useWallet}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            setUseWallet(on);
+                            setWalletText(on && walletMax > 0 ? (walletMax / 100).toFixed(walletMax % 100 ? 2 : 0) : "");
+                          }}
+                        />
+                        <label htmlFor={ids.wallet} className={styles.methodText}>
+                          <strong>Platform Wallet</strong>
+                          <span>Balance {shelfPrice(walletBalance, quote.currency)} · reserved, not taken, until the payment is confirmed</span>
+                        </label>
+                        {useWallet && (
+                          <span className={styles.walletInput}>
+                            <span aria-hidden="true">{quote.currency === "INR" ? "₹" : quote.currency}</span>
+                            <input aria-label="Wallet amount to use" inputMode="decimal" value={walletText} onChange={(e) => setWalletText(e.target.value.replace(/[^0-9.]/g, ""))} />
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {!canPay && <p className={`${shell.notice} ${shell.warningNotice}`}>Paying needs the owner or a Billing Manager of this organization.</p>}
+                  </div>
+                )}
+              </Card>
+            </>
+          )}
+        </div>
+
+        <aside className={styles.side} aria-label="Order summary">
+          <div className={`${shell.card} ${styles.summary}`}>
+            <h2 className={styles.cardTitle}>Order summary</h2>
+            <div className={styles.item}>
+              {card && <ProductTile code={card.code} logo={card.logo_url} icon={tileIcon(card)} size={44} />}
+              <div className={styles.itemText}>
+                <strong>
+                  {card?.title ?? "…"} · {trial ? "Free trial" : (plan?.name ?? "")}
+                </strong>
+                <span>
+                  {trial
+                    ? [trialLength(trialDays), trialSeats ? `${trialSeats} seats` : null].filter(Boolean).join(" · ")
+                    : [termLabel(interval), plan ? `${seats > 1 ? seats : plan.included_seats} seat${(seats > 1 ? seats : plan.included_seats) === 1 ? "" : "s"}` : null, renews ? "auto-renews" : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </span>
+              </div>
+              <Link href={productHref} className={styles.change}>
+                Change
+              </Link>
+            </div>
+
+            {!trial && quote?.requires_payment && (
+              <form
+                className={styles.coupon}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const code = couponText.trim().toUpperCase();
+                  if (/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)) {
+                    placed.current = null;
+                    orderKey.current = newKey();
+                    setCoupon(code);
+                    setCouponText("");
+                  }
+                }}
+              >
+                {quote.coupon ? (
+                  <p className={styles.couponOn}>
+                    Coupon <strong>{quote.coupon.code}</strong> applied.{" "}
+                    <button
+                      type="button"
+                      className={styles.linkButton}
+                      onClick={() => {
+                        placed.current = null;
+                        orderKey.current = newKey();
+                        setCoupon("");
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </p>
+                ) : (
+                  <>
+                    <label className="w360-visually-hidden" htmlFor={ids.coupon}>
+                      Coupon code
+                    </label>
+                    <input id={ids.coupon} className="w360-input" placeholder="COUPON CODE" value={couponText} maxLength={32} autoComplete="off" onChange={(e) => setCouponText(e.target.value)} />
+                    <button type="submit" className={shell.secondary} disabled={!couponText.trim()}>
+                      Apply
+                    </button>
+                  </>
+                )}
+              </form>
+            )}
+            {quoteState.couponProblem && (
+              <p role="alert" className="w360-error-text">
+                {quoteState.couponProblem} The order is priced without it.
+              </p>
+            )}
+
+            <dl className={styles.amounts}>
+              {trial ? (
+                <>
+                  <div>
+                    <dt>Trial · {trialLength(trialDays) ?? "free"}</dt>
+                    <dd>{shelfPrice(0, currency)}</dd>
+                  </div>
+                  <div className={styles.total}>
+                    <dt>Total today</dt>
+                    <dd>{shelfPrice(0, currency)}</dd>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <dt>Subtotal</dt>
+                    <dd>{shelfPrice(subtotal, currency)}</dd>
+                  </div>
+                  {(quote?.setup_fee_minor ?? 0) > 0 && (
+                    <div>
+                      <dt>One-time set-up fee</dt>
+                      <dd>{shelfPrice(quote?.setup_fee_minor ?? 0, currency)}</dd>
+                    </div>
+                  )}
+                  {quote?.coupon && (
+                    <div className={styles.discount}>
+                      <dt>Discount ({quote.coupon.code})</dt>
+                      <dd>−{shelfPrice(quote.coupon.discount_minor, currency)}</dd>
+                    </div>
+                  )}
+                  {quote?.tax ? (
+                    <div>
+                      <dt>{quote.tax.description}</dt>
+                      <dd>{shelfPrice(quote.tax.amount_minor, currency)}</dd>
+                    </div>
+                  ) : !quote && currency === "INR" ? (
+                    <div>
+                      <dt>GST</dt>
+                      <dd className={styles.muted}>added at payment</dd>
+                    </div>
+                  ) : null}
+                  {fromWallet > 0 && (
+                    <div className={styles.discount}>
+                      <dt>Platform Wallet</dt>
+                      <dd>−{shelfPrice(fromWallet, currency)}</dd>
+                    </div>
+                  )}
+                  <div className={styles.total}>
+                    <dt>{quote ? "Total today" : "Estimated total"}</dt>
+                    <dd>{quote ? (quote.requires_payment ? shelfPrice(payNow, currency) : shelfPrice(0, currency)) : shelfPrice(subtotal, currency)}</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+
+            <dl className={styles.dates}>
+              <div>
+                <dt>{trial ? "Trial starts" : "Plan starts"}</dt>
+                <dd>{schedule ? dayLabel(schedule.starts_at) : "Today"}</dd>
+              </div>
+              <div>
+                <dt>{trial ? "Trial ends" : renews ? "Renews on" : "Ends on"}</dt>
+                <dd>{dayLabel(ends.toISOString())}</dd>
+              </div>
+            </dl>
+
             {problem && (
               <p role="alert" className="w360-error-text">
                 {problem}
               </p>
             )}
             {status && (
-              <p role="status" className={styles.small}>
+              <p role="status" className={styles.muted}>
                 {status}
               </p>
             )}
-            {signedIn && (slug || trialWithoutOrganization) && (
-              <button
-                type="button"
-                className={`${shell.primary} ${styles.payButton}`}
-                disabled={
-                  trialWithoutOrganization
-                    ? busy || !picked
-                    : busy || !canBuy || !picked || (!trial && Boolean(billingAccount) && !quote) || (gatewayMissing && payNow > 0)
-                }
-                onClick={() => void submit()}
-              >
-                <Icon name="lock" size={20} />
-                {trial
-                  ? busy
-                    ? "Setting Up…"
-                    : "Start Free Trial"
-                  : !billingAccount || billingDirty
-                    ? "Save Billing Details"
-                    : quote
-                    ? payLabel(quote, payNow, fromWallet, trial)
-                    : "Continue"}
-                <Icon name="chevronRight" size={18} />
-              </button>
-            )}
-            {signedIn && slug && (
-              <p className={styles.small}>
-                Orders and invoices are kept in{" "}
-                <button type="button" className={styles.linkButton} onClick={() => void myAccount.open(myAccountLinks(slug)[1].path)}>
-                  My Account → Billing &amp; Subscriptions
-                </button>
-                .
+            {quoteState.error && (
+              <p role="alert" className="w360-error-text">
+                {quoteState.error}
               </p>
             )}
-          </Card>
-        </div>
+            {blockers.length > 0 && (
+              <p role="alert" className={`${shell.notice} ${shell.warningNotice}`}>
+                {blockers[0]}
+              </p>
+            )}
+
+            <button type="button" className={`${shell.primary} ${styles.pay}`} disabled={disabled} aria-busy={busy || undefined} onClick={() => void submit()}>
+              <Icon name="lock" size={17} /> {label}
+            </button>
+
+            {!trial && (
+              <p className={styles.terms}>
+                By paying you agree to the <Link href={storePaths.policy("subscription-terms")}>Subscription Terms</Link> and{" "}
+                <Link href={storePaths.policy("refund-cancellation")}>Refund Policy</Link>.
+                {renews && quote && quote.requires_payment
+                  ? ` Renews on ${dayLabel(ends.toISOString())} at ${shelfPrice(quote.recurring_amount_minor, quote.currency)}${quote.tax ? " + GST" : ""} unless cancelled. Nothing is ever charged automatically - you pay each renewal invoice yourself.`
+                  : ""}
+              </p>
+            )}
+            {trial && <p className={styles.terms}>Nothing is charged. When the trial ends you can choose a plan, or let it end.</p>}
+          </div>
+          <ul className={`${shell.card} ${styles.assurances}`}>
+            <li>
+              <Icon name="check" size={15} /> {trial ? "Opens in My Products right away" : "Instant access in My Products"}
+            </li>
+            {!trial && currency === "INR" && (
+              <li>
+                <Icon name="check" size={15} /> GST invoice emailed after payment
+              </li>
+            )}
+            <li>
+              <Icon name="check" size={15} /> Need help?{" "}
+              <Link href={`${storePaths.help}#contact`} className={styles.supportLink}>
+                Contact support
+              </Link>
+            </li>
+            {signedIn && slug && (
+              <li>
+                <Icon name="receipt" size={15} />{" "}
+                <button type="button" className={styles.linkButton} onClick={() => void myAccount.open(myAccountLinks(slug)[1].path)}>
+                  Orders and invoices
+                </button>
+              </li>
+            )}
+          </ul>
+        </aside>
       </div>
-      <TrustStrip />
     </div>
   );
 }
 
-function TrialPay() {
-  return (
-    <div className={styles.pay}>
-      <p className={styles.payNow}>
-        <span>Amount Payable Now</span>
-        <strong>Nothing</strong>
-      </p>
-      <p className={styles.small}>A free trial needs no payment and no card. When it ends, you can choose a plan from My Products.</p>
-    </div>
-  );
-}
-
+/** What is true of every purchase - kept for the confirmation page. */
 export function TrustStrip() {
   const items = [
     { icon: "shield", title: "Secure Payment", text: "Paid on the provider's secure page" },
     { icon: "bolt", title: "Instant Activation", text: "Starts once payment is confirmed" },
-    { icon: "receipt", title: "Invoices & Renewals", text: "Kept in My Account" },
+    { icon: "receipt", title: "Invoices & Renewals", text: "Kept in Billing & Subscriptions" },
     { icon: "headset", title: "Support", text: "Help from our team" },
   ];
   return (
-    <ul className={`${shell.card} ${styles.trust}`} aria-label="Buying with WorkEasy360">
+    <ul className={`${shell.card} ${band.trust}`} aria-label="Buying with WorkEasy360">
       {items.map((i) => (
         <li key={i.title}>
           <Icon name={i.icon} size={28} />
@@ -1075,3 +1261,5 @@ export function TrustStrip() {
     </ul>
   );
 }
+
+export { periodLabel };

@@ -8,8 +8,9 @@ import { productAccessApi, type ProductAccess } from "@/lib/api/productAccess";
 import { describeError } from "@/features/controlplane/ui";
 import { launchDenialMessage } from "@/features/launcher/launchCopy";
 import { useMyAccount, useStoreAccount } from "./account";
-import { checkoutHref, trialHref } from "./checkoutLinks";
+import { dayLabel } from "./format";
 import { storePaths } from "./links";
+import { useStorePaths } from "./surface";
 import shell from "./Store.module.css";
 
 /**
@@ -165,6 +166,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   const account = useStoreAccount();
   const access = useProductAccess();
   const myAccount = useMyAccount();
+  const paths = useStorePaths();
   const [busy, setBusy] = useState<"" | "start" | "open" | "repair">("");
   const [problem, setProblem] = useState<string | null>(null);
   const polls = useRef(0);
@@ -174,7 +176,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   const current = access.products[code] ?? own ?? undefined;
   const days = current?.trial_days ?? trialDays;
   const trialLabel = compact ? "Try Free" : `Start ${days ? `${days}-day ` : ""}Free Trial`;
-  const buyTo = buyHref ?? `${storePaths.product(productSlug)}#plans`;
+  const buyTo = buyHref ?? `${paths.product(productSlug, code)}#plans`;
 
   // "Setting Up": ask again a few times, then the server's answer stands.
   useEffect(() => {
@@ -199,14 +201,14 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   if (account.status === "signed_out") {
     if (trialPlan) {
       return (
-        <Link href={trialHref(code, trialPlan)} className={shell.primary} aria-label={`${trialLabel}: ${title}`}>
+        <Link href={paths.trial(code, trialPlan)} className={shell.primary} aria-label={`${trialLabel}: ${title}`}>
           {trialLabel}
         </Link>
       );
     }
     if (freePlan && showBuy) {
       return (
-        <Link href={checkoutHref(freePlan)} className={shell.primary} aria-label={`Start Free: ${title}`}>
+        <Link href={paths.checkout(freePlan)} className={shell.primary} aria-label={`Start Free: ${title}`}>
           Start Free
         </Link>
       );
@@ -277,9 +279,9 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   // catalog's free plan, else the product's plans.
   const planTo =
     current?.plan_version_id && current.interval
-      ? checkoutHref({ plan: current.plan_version_id, interval: current.interval })
+      ? paths.checkout({ plan: current.plan_version_id, interval: current.interval })
       : action === "start_free" && freePlan
-        ? checkoutHref(freePlan)
+        ? paths.checkout(freePlan)
         : buyTo;
   // A card keeps to two buttons: the renewal's date is on the product page.
   const note = problem ?? (compact && action === "renew" ? null : accessNote(current));
@@ -349,12 +351,18 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
         return null;
     }
   })();
+  // ADR-080: a trial or a free plan upgrades (the paid term starts when it
+  // ends); a paid plan changes from the end of its term. Neither while a paid
+  // plan already waits to start - that one is shown instead.
   const upgrade =
-    action === "open" && current?.upgrade_available && showBuy && !compact ? (
-      <Link href={buyTo} className={shell.secondary} aria-label={`Upgrade Plan: ${title}`}>
-        Upgrade Plan
+    action === "open" && showBuy && !compact && (current?.upgrade_available || current?.change_plan_available) ? (
+      <Link href={buyTo} className={shell.secondary} aria-label={`${current?.upgrade_available ? "Upgrade Plan" : "Change Plan"}: ${title}`}>
+        {current?.upgrade_available ? "Upgrade Plan" : "Change Plan"}
       </Link>
     ) : null;
+  const scheduled = current?.scheduled ?? null;
+  const startsOn = dayLabel(scheduled?.starts_at);
+  const trialEnds = dayLabel(current?.trial_ends_at);
   // The organization's subscription lives in User Admin (Billing).
   const billingPath = access.slug ? `/o/${encodeURIComponent(access.slug)}/billing` : null;
   const manage =
@@ -367,7 +375,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
           void myAccount.open(billingPath);
         }}
       >
-        Manage Subscription
+        {scheduled ? "View Subscription" : "Manage Subscription"}
       </a>
     ) : null;
   const support =
@@ -394,7 +402,12 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
       {support}
       {action === "open" && current?.holding === "trial" && current.trial_days_left !== null && !compact && (
         <p className={shell.accessNote}>
-          Free trial · {current.trial_days_left} {current.trial_days_left === 1 ? "day" : "days"} left
+          Free trial · {current.trial_days_left} {current.trial_days_left === 1 ? "day" : "days"} left{trialEnds ? ` · ends ${trialEnds}` : ""}
+        </p>
+      )}
+      {scheduled && startsOn && !compact && (
+        <p className={shell.accessNote}>
+          Paid plan: <strong>{scheduled.plan_name}</strong> starts {startsOn}
         </p>
       )}
       {note && (

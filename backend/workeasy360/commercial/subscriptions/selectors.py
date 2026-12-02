@@ -50,6 +50,10 @@ class SubscriptionItemDTO:
     added_at: datetime
     removed_at: datetime | None
     is_derived: bool
+    #: ADR-080: what the line costs a period (``None``: an unpriced bundle
+    #: component), and its interval - a free plan is a priced line at 0.
+    total_amount_minor: int | None = None
+    interval: str = ""
 
     def is_effective_at(self, moment: datetime) -> bool:
         if self.added_at > moment:
@@ -86,6 +90,9 @@ class SubscriptionDTO:
     items: tuple[SubscriptionItemDTO, ...]
     #: ADR-063: who is invoiced (``partner_wallet``: the partner pays from its wallet).
     collection_mode: str = ""
+    #: ADR-080: the product this subscription is for; ``""`` organization-wide.
+    product_code: str = ""
+    activated_at: datetime | None = None
 
     def access_ends_at(self) -> datetime | None:
         candidates = [value for value in (self.cancel_at, self.ended_at) if value]
@@ -185,6 +192,8 @@ def _item_dto(row) -> SubscriptionItemDTO:
         added_at=row.added_at,
         removed_at=row.removed_at,
         is_derived=row.parent_item_id is not None,
+        total_amount_minor=row.total_amount_minor,
+        interval=row.interval,
     )
 
 
@@ -204,6 +213,8 @@ def _subscription_dto(row) -> SubscriptionDTO:
         version=row.version,
         items=tuple(_item_dto(item) for item in row.items.all()),
         collection_mode=row.collection_mode,
+        product_code=row.product_code,
+        activated_at=row.activated_at,
     )
 
 
@@ -539,7 +550,102 @@ def subscriptions_due_for_attention(organization_id: UUID, *, at: datetime) -> l
         )
 
 
+@dataclass(frozen=True, slots=True)
+class ScheduledTermDTO:
+    """A paid term bought now that starts later (ADR-080)."""
+
+    id: UUID
+    organization_id: UUID
+    product_code: str
+    plan_version_id: UUID
+    plan_code: str
+    quantity: int
+    billing_interval: str
+    currency: str
+    total_amount_minor: int | None
+    order_id: UUID
+    order_number: str
+    replaces: str
+    replaces_ref: UUID | None
+    starts_at: datetime
+    ends_at: datetime
+    status: str
+    applied_at: datetime | None
+    subscription_id: UUID | None
+    subscription_item_id: UUID | None
+    failure_reason: str
+
+
+def _term_dto(row: Any) -> ScheduledTermDTO:
+    snapshot = row.price_snapshot or {}
+    return ScheduledTermDTO(
+        id=row.id,
+        organization_id=row.organization_id,
+        product_code=row.product_code,
+        plan_version_id=row.plan_version_id,
+        plan_code=row.plan_code,
+        quantity=row.quantity,
+        billing_interval=row.billing_interval,
+        currency=row.currency,
+        total_amount_minor=snapshot.get("total_amount_minor"),
+        order_id=row.order_id,
+        order_number=row.order_number,
+        replaces=row.replaces,
+        replaces_ref=row.replaces_ref,
+        starts_at=row.starts_at,
+        ends_at=row.ends_at,
+        status=row.status,
+        applied_at=row.applied_at,
+        subscription_id=row.subscription_id,
+        subscription_item_id=row.subscription_item_id,
+        failure_reason=row.failure_reason,
+    )
+
+
+def terms_due(organization_id: UUID, *, at: datetime) -> list[UUID]:
+    """Scheduled terms of **one** organization whose start has arrived - read
+    the way ``subscriptions_due_for_attention`` is, inside its own scope."""
+    from workeasy360.commercial.subscriptions.models import ScheduledTerm
+    from workeasy360.platform.tenancy.db import assert_tenant_scope, organization_db_scope
+    from workeasy360.platform.tenancy.unscoped import unscoped_access
+
+    with (
+        unscoped_access(
+            reason=UNSCOPED_REASON, module="commercial.subscriptions.selectors"
+        ),
+        organization_db_scope(organization_id),
+    ):
+        assert_tenant_scope(organization_id, what="terms_due")
+        return list(
+            ScheduledTerm.unscoped.filter(
+                organization_id=organization_id,
+                status=ScheduledTerm.Status.SCHEDULED,
+                starts_at__lte=at,
+            )
+            .order_by("starts_at", "id")
+            .values_list("id", flat=True)
+        )
+
+
 # --- request-context reads ------------------------------------------------
+
+
+def scheduled_terms(*, product_code: str | None = None) -> tuple[ScheduledTermDTO, ...]:
+    """The current tenant's terms still waiting to start (ADR-080)."""
+    from workeasy360.commercial.subscriptions.models import ScheduledTerm
+
+    rows = ScheduledTerm.objects.filter(status=ScheduledTerm.Status.SCHEDULED)
+    if product_code is not None:
+        rows = rows.filter(product_code=product_code)
+    return tuple(_term_dto(row) for row in rows.order_by("starts_at", "id"))
+
+
+def scheduled_term_for_order(order_id: UUID) -> ScheduledTermDTO | None:
+    """The term an order paid for, whatever its state (current tenant)."""
+    from workeasy360.commercial.subscriptions.models import ScheduledTerm
+
+    row = ScheduledTerm.objects.filter(order_id=order_id).first()
+    return _term_dto(row) if row is not None else None
 
 
 def subscription_detail(subscription_id: UUID) -> SubscriptionDTO | None:

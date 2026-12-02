@@ -366,3 +366,104 @@
     transform: none;
   }
 }
+
+/* --- ADR-080: the product page's media area (video first, screenshots under it) --- */
+
+.media {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mediaStage {
+  position: relative;
+  min-width: 0;
+}
+
+/* A screenshot on the stage keeps the video's 16:9 frame, so switching between
+ * them never moves the page; the picture is shown whole inside it. */
+.stageWide {
+  aspect-ratio: 16 / 9;
+  background: #0d1b16;
+}
+
+.stageWide .stageImage {
+  object-fit: contain;
+  background: #0d1b16;
+}
+
+.mediaStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.mediaThumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.mediaThumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 38px;
+  padding: 0;
+  overflow: hidden;
+  background: #11241d;
+  border: 2px solid var(--store-line, #e5e7eb);
+  border-radius: 8px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mediaThumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.mediaThumbVideo .playMark {
+  position: absolute;
+}
+
+.mediaThumb:hover {
+  border-color: var(--store-green, #007a3d);
+}
+
+.mediaThumb[aria-pressed="true"] {
+  border-color: var(--store-green, #007a3d);
+  box-shadow: 0 0 0 2px var(--store-green-soft, #e6f4ec);
+}
+
+.mediaThumb:focus-visible {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.mediaNames {
+  margin: 0;
+  color: var(--store-muted, #475467);
+  font-size: 0.82rem;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .mediaThumb {
+    width: 96px;
+    height: 56px;
+  }
+}

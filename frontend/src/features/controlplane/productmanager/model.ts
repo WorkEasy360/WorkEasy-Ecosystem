@@ -190,7 +190,7 @@ export const MEDIA_RULES: Record<MediaKind, MediaRule> = {
   video_poster: { maxBytes: 2 * 1024 * 1024, minWidth: 320, minHeight: 180, maxWidth: 4096, maxHeight: 4096 },
 };
 
-export const MAX_SCREENSHOTS = 10;
+export const MAX_SCREENSHOTS = 24;
 export const ACCEPTED_TYPES = ["image/png", "image/jpeg"];
 
 export const MEDIA_HINT: Record<MediaKind, string> = {

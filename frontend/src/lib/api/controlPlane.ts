@@ -559,6 +559,8 @@ export interface ProductMediaRow {
   content_type: string;
   size_bytes: number;
   caption: string;
+  /** ADR-080: what a screen reader says (absent from an older server). */
+  alt_text?: string;
   sort_order: number;
 }
 
@@ -762,7 +764,7 @@ export interface PublisherPlanRow {
   price_book_id: string | null;
   currency: string | null;
   /** Billing period -> amount in minor units, current direct prices. */
-  prices: Partial<Record<"monthly" | "quarterly" | "semi_annual" | "annual", number>>;
+  prices: Partial<Record<"monthly" | "quarterly" | "semi_annual" | "annual" | "biennial" | "triennial", number>>;
   per_user: boolean;
   setup_fee_minor: number;
   discount_bp: number;
@@ -772,13 +774,15 @@ export interface PublisherPlanRow {
   version: number | null;
   published: boolean;
   features: Record<string, unknown>;
+  /** ADR-080: why the plan is or is not in the Store. */
+  store_state?: "on_sale" | "hidden" | "no_price" | "not_published" | "draft";
 }
 
 /** ADR-068: what an empty Add Product page needs. */
 export interface PublisherBootstrap {
   categories: string[];
   books: PublisherPriceBook[];
-  intervals: ("monthly" | "quarterly" | "semi_annual" | "annual")[];
+  intervals: ("monthly" | "quarterly" | "semi_annual" | "annual" | "biennial" | "triennial")[];
   max_plans: number;
   can_manage: { catalog: boolean; pricing: boolean; integration: boolean };
 }
@@ -791,6 +795,9 @@ export interface PublisherState extends PublisherBootstrap, ManagedProduct {
     video_title: string;
     video_description: string;
     highlights: string[];
+    /** ADR-080: absent from an older server. */
+    feature_cards?: { title: string; description: string; icon: string }[];
+    faqs?: { question: string; answer: string }[];
     store_title: string;
     store_summary: string;
     application_url: string;
@@ -968,8 +975,11 @@ export const adminApi = {
       query: { kind, caption: options.caption || undefined },
       onProgress: options.onProgress,
     }),
-  captionProductMedia: (id: string, mediaId: string, caption: string) =>
-    apiFetch<ProductMediaRow>(`${admin}/products/${id}/media/${mediaId}`, { method: "PATCH", body: json({ caption }) }),
+  captionProductMedia: (id: string, mediaId: string, caption: string, altText?: string) =>
+    apiFetch<ProductMediaRow>(`${admin}/products/${id}/media/${mediaId}`, {
+      method: "PATCH",
+      body: json(altText === undefined ? { caption } : { caption, alt_text: altText }),
+    }),
   deleteProductMedia: (id: string, mediaId: string) =>
     apiFetch<{ deleted: boolean }>(`${admin}/products/${id}/media/${mediaId}`, { method: "DELETE" }),
   reorderProductMedia: (id: string, order: string[]) =>

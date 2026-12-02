@@ -24,7 +24,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from workeasy360.commercial.catalog import selectors as catalog
@@ -153,12 +153,19 @@ def _open_subscription(
     now: datetime,
     trial_days: int,
     trial_source: TrialSource | None,
+    scope: str = "",
 ) -> Any:
-    """The organization's open subscription, created on first purchase.
+    """The organization's open subscription for ``scope``, created on first
+    purchase.
 
-    One subscription per organization by construction: a suite purchase
-    becomes many items on one renewal cycle rather than four subscriptions
-    with four dunning cycles.
+    ADR-080: ``scope`` is the product a single-plan purchase is for, so each
+    product keeps its own term and renewal date; ``""`` is the
+    organization-wide scope a bundle or a cart still shares (many items on one
+    renewal cycle rather than four subscriptions with four dunning cycles).
+
+    A product's subscription that holds nothing any more (its last line
+    ended) starts afresh on the interval bought now: no line is left to share
+    the old period.
     """
     from workeasy360.commercial.billing.services import billing_account_for
     from workeasy360.commercial.subscriptions.domain import add_months
@@ -166,11 +173,14 @@ def _open_subscription(
 
     existing = (
         Subscription.objects.select_for_update()
+        .filter(product_code=scope)
         .exclude(status=SubscriptionStatus.EXPIRED.value)
         .order_by("created_at")
         .first()
     )
     if existing is not None:
+        if scope and trial_days == 0:
+            _restart_if_empty(existing, billing_interval=billing_interval, now=now)
         return existing
 
     account = billing_account_for(ctx.organization_id)
@@ -184,6 +194,7 @@ def _open_subscription(
     ends = trial_end(start=now, trial_days=trial_days)
     subscription = Subscription(
         organization_id=ctx.organization_id,
+        product_code=scope,
         status=(
             SubscriptionStatus.TRIALING.value if ends else SubscriptionStatus.ACTIVE.value
         ),
@@ -207,6 +218,7 @@ def _open_subscription(
     except IntegrityError:
         won_by_another = (
             Subscription.objects.select_for_update()
+            .filter(product_code=scope)
             .exclude(status=SubscriptionStatus.EXPIRED.value)
             .order_by("created_at")
             .first()
@@ -215,6 +227,54 @@ def _open_subscription(
             raise
         return won_by_another
     return subscription
+
+
+def _restart_if_empty(
+    subscription: Any, *, billing_interval: BillingInterval, now: datetime
+) -> None:
+    """A product's own subscription whose last line has ended takes the new
+    purchase's interval and a first period starting now (ADR-080)."""
+    from workeasy360.commercial.subscriptions.domain import add_months
+    from workeasy360.commercial.subscriptions.models import SubscriptionItem
+
+    if subscription.status != SubscriptionStatus.ACTIVE.value:
+        return
+    holds = (
+        SubscriptionItem.objects.filter(subscription=subscription, added_at__lte=now)
+        .filter(models.Q(removed_at__isnull=True) | models.Q(removed_at__gt=now))
+        .exists()
+    )
+    if holds:
+        return
+    months = billing_interval.months
+    subscription.billing_interval = billing_interval.value
+    subscription.current_period_start = now
+    subscription.current_period_end = (
+        add_months(now, months) if months else now + timezone.timedelta(days=365)
+    )
+    _bump(
+        subscription,
+        ["billing_interval", "current_period_start", "current_period_end"],
+    )
+
+
+def scope_for(plan: Any) -> str:
+    """The subscription scope a plan is bought into (ADR-080): its own
+    product's, or for an add-on the scope of the subscription that holds the
+    base product (an add-on shares its base's term)."""
+    from workeasy360.commercial.subscriptions.models import SubscriptionItem
+
+    if plan.plan_kind is not PlanKind.ADD_ON:
+        return str(plan.product_code)
+    base = (
+        SubscriptionItem.objects.filter(
+            product_code=plan.addon_for_code, removed_at__isnull=True
+        )
+        .exclude(subscription__status=SubscriptionStatus.EXPIRED.value)
+        .values_list("subscription__product_code", flat=True)
+        .first()
+    )
+    return str(base) if base is not None else str(plan.addon_for_code or "")
 
 
 def _quote_for(
@@ -436,8 +496,12 @@ def purchase_plan(
     billing_interval: BillingInterval = BillingInterval.MONTHLY,
     collection_mode: CollectionMode = CollectionMode.AUTOMATIC,
     renewal_policy: RenewalPolicy = RenewalPolicy.AUTO_RENEW,
+    scope: str | None = None,
 ) -> Any:
     """Buy one plan, creating the subscription if this is the first purchase.
+
+    ADR-080: into the product's own subscription (``scope=None``), or into the
+    one ``scope`` names - ``""``, the organization-wide one a cart shares.
 
     Idempotent on ``idempotency_key``: a retried checkout returns the item it
     created the first time rather than adding a second line.
@@ -475,8 +539,9 @@ def purchase_plan(
             return _resolve_item_ref(claim.result_ref)
 
         trial_days = _trial_days_for(ctx, plan) if with_trial else 0
+        scope = scope_for(plan) if scope is None else scope
         if free_trial:
-            _assert_free_trial_available(trial_days=trial_days)
+            _assert_free_trial_available(trial_days=trial_days, scope=scope)
         subscription = _open_subscription(
             ctx,
             billing_interval=billing_interval,
@@ -485,13 +550,16 @@ def purchase_plan(
             now=now,
             trial_days=trial_days,
             trial_source=trial_source,
+            scope=scope,
         )
         assert_mutable(subscription.status_enum, operation="purchase_plan")
         _assert_member_may_change(ctx, subscription, operation="purchase_plan")
         if plan.plan_kind is PlanKind.ADD_ON:
             _assert_add_on_base(subscription, plan)
 
-        if _open_line_for(subscription, [plan.product_code]):
+        if _open_line_for(subscription, [plan.product_code]) or _held_elsewhere(
+            [plan.product_code], subscription
+        ):
             raise CommercialError(
                 f"This subscription already includes {plan.product_code!r}. "
                 f"Change the existing line's plan instead of adding a second.",
@@ -617,7 +685,7 @@ def purchase_bundle(
                 for item in wanted
             )
             trial_days = 0 if used else bundle.trial_days
-            _assert_free_trial_available(trial_days=trial_days)
+            _assert_free_trial_available(trial_days=trial_days, scope="")
         subscription = _open_subscription(
             ctx,
             billing_interval=billing_interval,
@@ -630,7 +698,9 @@ def purchase_bundle(
         assert_mutable(subscription.status_enum, operation="purchase_bundle")
         _assert_member_may_change(ctx, subscription, operation="purchase_bundle")
 
-        clashing = _open_line_for(subscription, [item.product_code for item in wanted])
+        clashing = _open_line_for(
+            subscription, [item.product_code for item in wanted]
+        ) or _held_elsewhere([item.product_code for item in wanted], subscription)
         if clashing:
             raise CommercialError(
                 f"This subscription already includes {sorted(clashing)}, which "
@@ -1160,7 +1230,12 @@ def end_product(
             .exclude(id__in=[line.id for line in ending])
             .exists()
         )
-        if not others:
+        if not others and not subscription.product_code:
+            # The organization-wide subscription (a bundle, a cart, an older
+            # purchase): its last product ends by cancelling it. A product's own
+            # subscription (ADR-080) simply ends that product's line - the
+            # subscription is left holding nothing, bills nothing, and starts
+            # afresh if the product is bought again.
             raise CommercialError(
                 "This is the subscription's only product. Cancel the subscription "
                 "instead.",
@@ -1495,7 +1570,22 @@ def _check_quantity_headroom(
 # --- helpers used by the commands ----------------------------------------
 
 
-def _assert_free_trial_available(*, trial_days: int) -> None:
+def _held_elsewhere(product_codes: list[str], subscription: Any) -> list[str]:
+    """Which of ``product_codes`` another open subscription of this
+    organization holds (ADR-080: a product is held once, in whichever scope)."""
+    from workeasy360.commercial.subscriptions.models import SubscriptionItem
+
+    return sorted(
+        SubscriptionItem.objects.filter(
+            product_code__in=product_codes, removed_at__isnull=True
+        )
+        .exclude(subscription=subscription)
+        .exclude(subscription__status=SubscriptionStatus.EXPIRED.value)
+        .values_list("product_code", flat=True)
+    )
+
+
+def _assert_free_trial_available(*, trial_days: int, scope: str = "") -> None:
     """A free-trial offer opens a *new* subscription as a trial, or nothing.
 
     Refused when the organization already has a live subscription (a trial is
@@ -1510,7 +1600,11 @@ def _assert_free_trial_available(*, trial_days: int) -> None:
             "This organization has already had its free trial of this product.",
             reason="trial_used",
         )
-    if Subscription.objects.exclude(status=SubscriptionStatus.EXPIRED.value).exists():
+    if (
+        Subscription.objects.filter(product_code=scope)
+        .exclude(status=SubscriptionStatus.EXPIRED.value)
+        .exists()
+    ):
         raise CommercialError(
             "A free trial starts a new subscription, and this organization "
             "already has one. Choose a paid plan instead.",

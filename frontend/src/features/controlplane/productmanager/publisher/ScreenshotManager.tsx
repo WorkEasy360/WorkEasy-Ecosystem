@@ -125,6 +125,18 @@ export function ScreenshotManager({
                 disabled={busy}
                 onChange={(e) => onChange(shots.map((s, j) => (j === i ? { ...s, caption: e.target.value } : s)))}
               />
+              <label className="w360-visually-hidden" htmlFor={`${shot.key}-alt`}>
+                Alternative text for screenshot {i + 1}
+              </label>
+              <input
+                id={`${shot.key}-alt`}
+                className={`w360-input ${styles.shotCaption}`}
+                value={shot.alt ?? ""}
+                maxLength={200}
+                placeholder="Alt text for screen readers (optional)"
+                disabled={busy}
+                onChange={(e) => onChange(shots.map((s, j) => (j === i ? { ...s, alt: e.target.value } : s)))}
+              />
               <div className={styles.shotTools}>
                 {i > 0 && (
                   <button type="button" className={styles.textButton} disabled={busy} onClick={() => move(i, 0)}>

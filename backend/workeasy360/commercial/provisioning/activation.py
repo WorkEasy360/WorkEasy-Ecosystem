@@ -106,7 +106,14 @@ def _buyable(product: dict[str, Any]) -> bool:
 
 
 #: The billing periods a Store checkout link can carry (``checkoutLinks.ts``).
-_CHECKOUT_INTERVALS = ("monthly", "quarterly", "semi_annual", "annual")
+_CHECKOUT_INTERVALS = (
+    "monthly",
+    "quarterly",
+    "semi_annual",
+    "annual",
+    "biennial",
+    "triennial",
+)
 
 
 def _standard_prices(
@@ -179,12 +186,41 @@ def _held_result(
 ) -> dict[str, Any]:
     """The action for a product the organization holds (trial or paid), from
     the authoritative launch decision."""
+    buyable = product is not None and _buyable(product)
+    scheduled = (
+        {
+            "plan_code": holding.scheduled_plan_code,
+            "plan_name": holding.scheduled_plan_name,
+            "starts_at": holding.scheduled_starts_at.isoformat(),
+            "ends_at": holding.scheduled_ends_at.isoformat()
+            if holding.scheduled_ends_at
+            else None,
+            "interval": holding.scheduled_interval,
+        }
+        if getattr(holding, "scheduled_starts_at", None) is not None
+        else None
+    )
+    free = bool(getattr(holding, "free", False))
+    paid = holding.source == "subscription" and not free
     facts: dict[str, Any] = {
         "holding": holding.source,
         "launch_state": decision.state.value,
+        # ADR-080: a trial or a free plan can be upgraded (the paid term starts
+        # when it ends); a paid plan can be changed (from the end of its term).
+        # Neither while a paid plan is already waiting to start.
         "upgrade_available": bool(
-            holding.source == "trial" and product is not None and _buyable(product)
+            (holding.source == "trial" or free) and buyable and scheduled is None
         ),
+        "change_plan_available": bool(paid and buyable and scheduled is None),
+        "free_plan": free,
+        # What is held now (the checkout's own ``plan_code``/``interval`` facts
+        # belong to Start Free and Renew only).
+        "current_plan_code": holding.plan_code,
+        "current_plan_name": holding.plan_name,
+        "current_interval": getattr(holding, "interval", "") or None,
+        "renews_at": holding.renews_at.isoformat() if holding.renews_at else None,
+        "ends_at": holding.cancel_at.isoformat() if holding.cancel_at else None,
+        "scheduled": scheduled,
         "trial_ends_at": None,
         "trial_days_left": None,
     }

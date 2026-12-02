@@ -347,6 +347,11 @@ function ProductDetails({
               },
               { label: "Validity", value: validity },
               {
+                label: "Next plan",
+                value: explore?.scheduled ? `${explore.scheduled.plan_name} - paid, starts ${formatDate(explore.scheduled.starts_at)}` : null,
+                when: Boolean(explore?.scheduled),
+              },
+              {
                 label: "Seats",
                 value: app.seats ? `${formatNumber(app.seats.used)} of ${formatNumber(app.seats.total)} assigned` : null,
                 when: app.licensing_mode === "per_seat",

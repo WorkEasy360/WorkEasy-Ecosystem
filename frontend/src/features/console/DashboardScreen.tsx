@@ -162,7 +162,7 @@ function DashboardBody({ data, slug }: { data: DashboardSummary; slug: string })
             </>
           ) : (
             <p className={local.textBlock}>
-              No active subscription. <Link href={`/o/${slug}/explore`}>Explore products</Link>
+              No active subscription. <Link href={`/o/${slug}/store`}>Explore products</Link>
             </p>
           )}
         </Panel>

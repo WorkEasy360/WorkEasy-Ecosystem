@@ -131,6 +131,8 @@ PROFILE_FIELDS: dict[str, tuple[int, str]] = {
     "country": (2, "Country"),
     "tax_reference": (64, "Tax ID"),
     "billing_email": (254, "Billing email"),
+    # ADR-080: the checkout's mobile number.
+    "billing_phone": (20, "Mobile number"),
 }
 
 
@@ -157,6 +159,13 @@ def _clean_profile_value(field: str, raw: Any) -> str:
             raise CatalogValidationError(
                 "Choose a country (a two-letter code such as IN).", field=field
             )
+    elif field == "billing_phone":
+        if value and not all(ch.isdigit() or ch in " +-" for ch in value):
+            raise CatalogValidationError(
+                "A mobile number has digits, spaces, + and - only.", field=field
+            )
+        if value and sum(ch.isdigit() for ch in value) < 7:
+            raise CatalogValidationError("Enter the full mobile number.", field=field)
     elif field == "postal_code":
         if value and not all(ch.isalnum() or ch in " -" for ch in value):
             raise CatalogValidationError(
@@ -239,6 +248,7 @@ def billing_profile_json(account: Any) -> dict[str, Any]:
         "state": account.state,
         "postal_code": account.postal_code,
         "country": account.country,
+        "billing_phone": account.billing_phone,
         "updated_at": account.updated_at.isoformat() if account.updated_at else None,
     }
 

@@ -32,6 +32,8 @@ BUILDER_INTERVALS = (
     BillingInterval.QUARTERLY,
     BillingInterval.SEMI_ANNUAL,
     BillingInterval.ANNUAL,
+    BillingInterval.BIENNIAL,
+    BillingInterval.TRIENNIAL,
 )
 
 

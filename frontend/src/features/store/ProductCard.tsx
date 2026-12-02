@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Icon } from "@/components/sidebar/icons";
 import type { PublicStoreCard } from "@/lib/api/public";
 import { shelfPrice, taxNote } from "@/features/storefront/StoreBrowser";
-import { storePaths } from "./links";
+import { perLabel, trialAdjective } from "./format";
 import { AccessActions, useProductAccess } from "./productAccess";
+import { useStorePaths } from "./surface";
 import styles from "./StorePages.module.css";
 import card from "./ProductCard.module.css";
 import shell from "./Store.module.css";
@@ -23,8 +24,6 @@ import shell from "./Store.module.css";
  * customer is signed in; for a visitor it is Try Free / Start Free / Buy Now from
  * what the public catalog offers - the checkout signs in and checks again.
  */
-
-const PER: Record<string, string> = { monthly: "month", quarterly: "quarter", semi_annual: "6 months", annual: "year" };
 
 /** Which icon a product tile shows: the Product Manager's icon key where it maps
  * to one of ours, else one picked from the category's words. */
@@ -127,30 +126,24 @@ export function CardIcon({ item, accent, size = 44 }: { item: Pick<PublicStoreCa
   );
 }
 
-/** "₹200 /user/month": the cheapest *paid* price (monthly first, as the server's
- * own "from" price), per seat when that plan is priced per seat. A free plan is its
- * own label ("Free plan"), never "₹0". */
+/** "From ₹9,999/year + GST": the server's own "from" price (ADR-080: the
+ * cheapest *paid* plan at its real period - never a free trial, never a made-up
+ * "/month"), per seat when that plan is priced per seat. A free plan is its own
+ * label ("Free"), never "₹0". Both Stores show exactly this. */
 export function startingPrice(item: Pick<PublicStoreCard, "price" | "plans">): { amount: string; per: string; tax: string } | null {
-  const paid = (item.plans ?? []).flatMap((plan) =>
-    plan.prices.filter((x) => (x.amount_minor ?? 0) > 0 && x.interval !== "one_time").map((x) => ({ plan, row: x })),
-  );
-  const pool = paid.filter((p) => p.row.interval === "monthly");
-  const best = (pool.length ? pool : paid).sort((a, b) => (a.row.amount_minor ?? 0) - (b.row.amount_minor ?? 0))[0];
-  if (best) {
-    const period = PER[best.row.interval] ?? best.row.interval.replace(/_/g, " ");
-    return {
-      amount: shelfPrice(best.row.amount_minor ?? 0, best.row.currency),
-      per: best.row.model === "per_seat" ? `/user/${period}` : `/${period}`,
-      tax: taxNote(best.row.currency),
-    };
-  }
   const price = item.price;
   if (!price || price.amount_minor <= 0) return null;
-  const period = PER[price.interval] ?? price.interval.replace(/_/g, " ");
-  return { amount: shelfPrice(price.amount_minor, price.currency), per: `/${period}`, tax: taxNote(price.currency) };
+  const plan = (item.plans ?? []).find((x) => x.name === price.plan_name);
+  const row = plan?.prices.find((x) => x.interval === price.interval);
+  const period = perLabel(price.interval);
+  return {
+    amount: shelfPrice(price.amount_minor, price.currency),
+    per: row?.model === "per_seat" ? `/user/${period}` : `/${period}`,
+    tax: taxNote(price.currency),
+  };
 }
 
-const CHECKOUT_INTERVALS = ["monthly", "quarterly", "semi_annual", "annual"];
+const CHECKOUT_INTERVALS = ["monthly", "quarterly", "semi_annual", "annual", "biennial", "triennial"];
 
 /** The product's no-cost standard plan on sale, as a checkout link's
  * identifiers (the checkout prices it again). */
@@ -208,8 +201,10 @@ export function ProductCard({ card: item }: { card: PublicStoreCard & { highligh
   const free = freePlanOf(item);
   const accent = accentOf(item);
   const badge = badgeOf(item);
-  const href = storePaths.product(item.slug);
+  const paths = useStorePaths();
+  const href = paths.product(item.slug, item.code);
   const tags = tagsOf(item);
+  const trial = !soon && item.trial?.available ? trialAdjective(item.trial.duration_days) : null;
   return (
     <li className={`${card.card} ${card[accent]}`}>
       <div className={card.head}>
@@ -243,6 +238,11 @@ export function ProductCard({ card: item }: { card: PublicStoreCard & { highligh
           <span className={card.priceNote}>Pricing on request</span>
         )}
       </p>
+      {trial !== null && (
+        <p className={card.trialLine}>
+          <Icon name="sparkles" size={14} /> {trial ? `${trial}free trial` : "Free trial"}
+        </p>
+      )}
       <div className={card.actions}>
         <div className={card.primary}>
           {soon ? (

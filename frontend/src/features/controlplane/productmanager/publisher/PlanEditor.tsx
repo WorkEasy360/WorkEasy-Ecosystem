@@ -2,8 +2,24 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { PERIODS, PERIOD_NAME, blankPlan, type PlanDraft, type PriceBook, type Period, type Problems } from "./model";
+import { PERIODS, PERIOD_NAME, blankPlan, noneOffered, type PlanDraft, type PriceBook, type Period, type Problems } from "./model";
 import styles from "./Publisher.module.css";
+
+/** ADR-080: why a saved plan is or is not in the Store - never a silent omission. */
+const STORE_STATE: Record<NonNullable<PlanDraft["storeState"]>, string> = {
+  on_sale: "In the Store",
+  hidden: "Hidden",
+  no_price: "Not in the Store: no price",
+  not_published: "Not in the Store: not published",
+  draft: "Not in the Store yet",
+};
+const STORE_STATE_HINT: Record<NonNullable<PlanDraft["storeState"]>, string> = {
+  on_sale: "Customers see this plan in the public Store and the User Admin Store.",
+  hidden: "Visible is off: customers do not see this plan.",
+  no_price: "Enter a price (or mark the plan Free) and save.",
+  not_published: "Save the plan with a price to publish it.",
+  draft: "It goes on sale when the product is published (or saved while published).",
+};
 
 /**
  * The page's Plans & Pricing (ADR-068): one card per plan, saved into the very
@@ -198,8 +214,11 @@ function PlanCard({
               ✕
             </button>
           ) : (
-            <span className={`w360-badge ${plan.status === "available" ? "w360-badge-success" : "w360-badge-neutral"}`}>
-              {plan.status === "available" ? "On sale" : plan.status === "draft" ? "Draft" : plan.status}
+            <span
+              className={`w360-badge ${plan.storeState === "on_sale" || (!plan.storeState && plan.status === "available") ? "w360-badge-success" : "w360-badge-neutral"}`}
+              title={plan.storeState ? STORE_STATE_HINT[plan.storeState] : undefined}
+            >
+              {plan.storeState ? STORE_STATE[plan.storeState] : plan.status === "available" ? "On sale" : plan.status === "draft" ? "Draft" : plan.status}
             </span>
           )}
         </div>
@@ -243,7 +262,7 @@ function PlanCard({
                 error={err(`prices.${period}`)}
                 onToggle={(on) => {
                   const offered = plan.free
-                    ? { monthly: false, quarterly: false, semi_annual: false, annual: false, [period]: on || true }
+                    ? { ...noneOffered(), [period]: on || true }
                     : { ...plan.offered, [period]: on };
                   onUpdate({ offered });
                 }}

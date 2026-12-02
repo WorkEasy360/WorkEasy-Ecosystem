@@ -177,6 +177,8 @@ export interface BillingProfile {
   state: string;
   postal_code: string;
   country: string;
+  /** ADR-080: the checkout's mobile number. Absent from an older server. */
+  billing_phone?: string;
   updated_at: string | null;
 }
 
@@ -193,6 +195,7 @@ export type BillingProfileChanges = Partial<
     | "country"
     | "tax_reference"
     | "billing_email"
+    | "billing_phone"
   >
 >;
 

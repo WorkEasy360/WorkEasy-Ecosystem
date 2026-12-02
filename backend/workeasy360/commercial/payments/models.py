@@ -198,6 +198,9 @@ class Order(TenantScopedModel):
     fulfilled_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     failure_reason = models.CharField(max_length=64, blank=True, default="")
+    #: ADR-080: a plan bought while the product is still held starts here (the
+    #: date the customer accepted at checkout); ``None`` means at once.
+    starts_at = models.DateTimeField(null=True, blank=True)
     #: The line fulfilment created (a soft reference, like invoice lines).
     subscription_item_id = models.UUIDField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)

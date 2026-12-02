@@ -60,9 +60,18 @@ INTEGRATION_MANAGE: Final = "platform.staff_integration.manage"
 #: The billing periods a plan may be priced for here - the Store sells each of
 #: them. One-time is not offered: the checkout sells subscriptions only and
 #: refuses a one-time price for one (``payments.orders``).
-INTERVALS: Final = ("monthly", "quarterly", "semi_annual", "annual")
+INTERVALS: Final = (
+    "monthly",
+    "quarterly",
+    "semi_annual",
+    "annual",
+    "biennial",
+    "triennial",
+)
 #: How many plans one product page may carry - the Store shows them side by side.
-MAX_PLANS: Final = 12
+#: A sanity bound on one save, not a product decision: every visible, priced
+#: plan is sold and shown (ADR-080).
+MAX_PLANS: Final = 50
 MAX_SEATS: Final = 100_000
 
 #: The product fields the page edits (beside the integration and the trial).
@@ -83,6 +92,9 @@ PRODUCT_FIELDS: Final = frozenset(
         "video_title",
         "video_description",
         "highlights",
+        # ADR-080: the product page's feature cards and FAQs.
+        "feature_cards",
+        "faqs",
         "customer_store_enabled",
         "reseller_enabled",
         "affiliate_enabled",
@@ -405,9 +417,28 @@ def _plan_rows(product_code: str) -> list[dict[str, Any]]:
                 "version": terms["version"] if terms else None,
                 "published": published is not None,
                 "features": dict(terms["features"]) if terms else {},
+                "store_state": _store_state(plan, published, priced),
             }
         )
     return out
+
+
+def _store_state(
+    plan: dict[str, Any], published: dict[str, Any] | None, priced: dict[str, int]
+) -> str:
+    """Why a plan is or is not in the Store (ADR-080: a plan never disappears
+    without the page saying why). ``on_sale``, ``hidden`` (not visible),
+    ``no_price``, ``not_published`` (no published version) or ``draft`` (not
+    yet on sale - the product is unpublished, or it was saved as a draft)."""
+    if not plan["is_public"]:
+        return "hidden"
+    if not priced:
+        return "no_price"
+    if published is None:
+        return "not_published"
+    if plan["status"] != CatalogStatus.AVAILABLE.value:
+        return "draft"
+    return "on_sale"
 
 
 def _row_for(product_id: UUID) -> dict[str, Any] | None:
@@ -468,6 +499,8 @@ def state(ctx: TenantContext, product_id: UUID) -> dict[str, Any]:
                 ("video_title", ""),
                 ("video_description", ""),
                 ("highlights", []),
+                ("feature_cards", []),
+                ("faqs", []),
                 ("store_title", ""),
                 ("store_summary", ""),
                 ("application_url", ""),

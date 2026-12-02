@@ -17,6 +17,8 @@ class SubscriptionsConfig(AppConfig):
         # publishable at all.
         from workeasy360.commercial.subscriptions import (
             permissions,  # noqa: F401
-            tasks,  # noqa: F401
+            tasks,
         )
         from workeasy360.contracts.events import commercial_events  # noqa: F401
+
+        tasks.register_dispatchers()

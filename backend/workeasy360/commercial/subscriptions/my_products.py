@@ -12,7 +12,7 @@ plus one batched catalog read for plan names.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from django.utils import timezone
@@ -40,6 +40,15 @@ class HoldingDTO:
     renews_at: datetime | None = None
     #: When access ends, for a subscription cancelled to period end.
     cancel_at: datetime | None = None
+    #: ADR-080: the line costs nothing (a free plan), and its billing interval.
+    free: bool = False
+    interval: str = ""
+    #: ADR-080: a paid plan already bought that starts when this ends.
+    scheduled_plan_code: str = ""
+    scheduled_plan_name: str = ""
+    scheduled_starts_at: datetime | None = None
+    scheduled_ends_at: datetime | None = None
+    scheduled_interval: str = ""
 
 
 #: ADR-073 (G13): how long a paid product that ended is still shown in My
@@ -70,6 +79,7 @@ def directory_state(
     moment = at or timezone.now()
     subscriptions = selectors.subscriptions_for_organization()
     trials = selectors.product_trials()
+    waiting = {term.product_code: term for term in selectors.scheduled_terms()}
     ended = _ended_paid_lines(subscriptions, moment)
 
     wanted = (
@@ -82,6 +92,7 @@ def directory_state(
         ]
         + [trial.plan_version_id for trial in trials if trial.is_effective_at(moment)]
         + [item.plan_version_id for item, _end in ended.values()]
+        + [term.plan_version_id for term in waiting.values()]
     )
     plans = catalog.plan_versions(wanted)
 
@@ -109,6 +120,8 @@ def directory_state(
                     else subscription.current_period_end
                 ),
                 cancel_at=_earliest(subscription.cancel_at, ends),
+                free=not item.total_amount_minor and not item.is_derived,
+                interval=item.interval or subscription.billing_interval.value,
             )
     paid = selectors.paid_product_codes(subscriptions, moment)
     for trial in trials:
@@ -124,6 +137,19 @@ def directory_state(
             plan_name=plan.plan_name if plan else trial.plan_code,
             trial_ends_at=trial.ends_at,
             trial_id=str(trial.id),
+        )
+    for code, term in waiting.items():
+        current = found.get(code)
+        if current is None:
+            continue
+        plan = plans.get(term.plan_version_id)
+        found[code] = replace(
+            current,
+            scheduled_plan_code=term.plan_code,
+            scheduled_plan_name=plan.plan_name if plan else term.plan_code,
+            scheduled_starts_at=term.starts_at,
+            scheduled_ends_at=term.ends_at,
+            scheduled_interval=term.billing_interval,
         )
     lapsed: dict[str, LapsedDTO] = {}
     for code, (item, ended_at) in ended.items():

@@ -128,6 +128,11 @@ class Product(models.Model):
     tags = models.JSONField(default=list, blank=True, db_default=[])
     #: The listing's bullet lists: key features, benefits and use cases.
     highlights = models.JSONField(default=list, blank=True, db_default=[])
+    #: ADR-080: the product page's "What you get" cards -
+    #: ``[{"title", "description", "icon"}]`` - and its "Questions before you
+    #: buy" - ``[{"question", "answer"}]``. Presentation only.
+    feature_cards = models.JSONField(default=list, blank=True, db_default=[])
+    faqs = models.JSONField(default=list, blank=True, db_default=[])
     benefits = models.JSONField(default=list, blank=True, db_default=[])
     use_cases = models.JSONField(default=list, blank=True, db_default=[])
     #: ADR-065: what a customer needs before the product works for them (an
@@ -347,6 +352,8 @@ class ProductMedia(models.Model):
     size_bytes = models.PositiveIntegerField()
     #: Shown under a screenshot; plain text only.
     caption = models.CharField(max_length=140, blank=True, default="")
+    #: ADR-080: what a screen reader says for the image ("" = the caption).
+    alt_text = models.CharField(max_length=200, blank=True, default="", db_default="")
     sort_order = models.PositiveIntegerField(default=0)
     uploaded_by_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

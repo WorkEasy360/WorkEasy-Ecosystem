@@ -4,10 +4,11 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/sidebar/icons";
-import { publicApi, type PublicStorePage } from "@/lib/api/public";
+import type { PublicStorePage } from "@/lib/api/public";
 import { describeError } from "@/features/controlplane/ui";
 import { ProductCard } from "./ProductCard";
-import { storePaths } from "./links";
+import { useStoreAccount } from "./account";
+import { useStoreSurface, type StorePaths } from "./surface";
 import styles from "./StorePages.module.css";
 import shell from "./Store.module.css";
 
@@ -41,14 +42,19 @@ function query(f: Filters): Record<string, string | undefined> {
   };
 }
 
-function address(f: Filters): string {
+function address(paths: StorePaths, f: Filters): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query(f))) if (v) params.set(k, v);
-  const s = params.toString();
-  return s ? `${storePaths.products}?${s}` : storePaths.products;
+  return paths.products(params.toString());
 }
 
+/** Every product, searchable and filtered - the public Store's "Products" page,
+ * and (ADR-080) the User Admin Store itself, for that organization: the same
+ * cards, filters and order, from the organization's own listing. */
 export function StoreCatalogScreen() {
+  const surface = useStoreSurface();
+  const account = useStoreAccount();
+  const inConsole = surface.kind === "console";
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -60,16 +66,16 @@ export function StoreCatalogScreen() {
 
   useEffect(() => {
     let live = true;
-    publicApi.store(JSON.parse(key) as Record<string, string | undefined>).then(
+    surface.loadStore(JSON.parse(key) as Record<string, string | undefined>).then(
       (page) => live && setResult({ key, page }),
       (err: unknown) => live && setResult({ key, error: describeError(err) }),
     );
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, surface]);
 
-  const set = (patch: Partial<Filters>) => router.replace(address({ ...filters, ...patch }), { scroll: false });
+  const set = (patch: Partial<Filters>) => router.replace(address(surface.paths, { ...filters, ...patch }), { scroll: false });
   const current = result?.key === key ? result : null;
   const page = current?.page ?? null;
   const categories = (page?.facets.categories ?? []).filter((c) => c.count > 0 || c.value === filters.category);
@@ -79,17 +85,23 @@ export function StoreCatalogScreen() {
 
   return (
     <div className={shell.container}>
-      <nav aria-label="Breadcrumb" className={shell.crumbs}>
-        <ol>
-          <li>
-            <Link href={storePaths.home}>Store</Link>
-          </li>
-          <li aria-current="page">Products</li>
-        </ol>
-      </nav>
+      {!inConsole && (
+        <nav aria-label="Breadcrumb" className={shell.crumbs}>
+          <ol>
+            <li>
+              <Link href={surface.paths.home}>Store</Link>
+            </li>
+            <li aria-current="page">Products</li>
+          </ol>
+        </nav>
+      )}
       <header className={shell.pageHead}>
-        <h1 className={shell.pageTitle}>Products</h1>
-        <p className={shell.pageLead}>Every WorkEasy360 product on sale, with its plans and prices. Prices are before GST, which the checkout adds where it applies.</p>
+        <h1 className={shell.pageTitle}>{inConsole ? "Store" : "Products"}</h1>
+        <p className={shell.pageLead}>
+          {inConsole
+            ? `Products for ${account.organization?.display_name ?? "your organization"}: start a free trial or buy a plan, and open it from My Products. Prices are before GST, which the checkout adds where it applies.`
+            : "Every WorkEasy360 product on sale, with its plans and prices. Prices are before GST, which the checkout adds where it applies."}
+        </p>
       </header>
       <div className={styles.catalog}>
         <aside className={`${shell.card} ${styles.filters}`} aria-label="Filters">
@@ -170,7 +182,7 @@ export function StoreCatalogScreen() {
               className={shell.secondary}
               onClick={() => {
                 setText("");
-                router.replace(pathname ?? storePaths.products, { scroll: false });
+                router.replace(pathname ?? surface.paths.products(), { scroll: false });
               }}
             >
               Clear filters

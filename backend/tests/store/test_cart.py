@@ -194,7 +194,11 @@ def test_a_replayed_key_returns_the_same_cart_order(shop):
     assert other.status_code in (400, 409)
 
 
-def test_a_cart_joins_a_running_subscription_prorated_per_line(shop, third_product):
+def test_a_cart_beside_a_products_own_subscription_is_priced_per_line(
+    shop, third_product
+):
+    """ADR-080: a product bought alone keeps its own subscription; a cart's lines
+    share the organization-wide one, each for a full first period."""
     place_and_pay(
         shop["client"],
         shop["slug"],
@@ -208,7 +212,7 @@ def test_a_cart_joins_a_running_subscription_prorated_per_line(shop, third_produ
         ]
     }
     q = _quote(shop, body).json()
-    assert q["prorated"] is True
+    assert q["prorated"] is False
     by_code = {line["product_code"]: line for line in q["lines"]}
     # Each line is exactly what that plan alone would be quoted at.
     alone = _quote(
@@ -218,18 +222,15 @@ def test_a_cart_joins_a_running_subscription_prorated_per_line(shop, third_produ
     assert by_code["crm"]["amount_due_minor"] == alone["amount_due_minor"]
     assert by_code["notes"]["recurring_amount_minor"] == 999
     assert all(
-        0 < line["amount_due_minor"] <= line["recurring_amount_minor"]
-        for line in q["lines"]
+        line["amount_due_minor"] == line["recurring_amount_minor"] for line in q["lines"]
     )
     assert q["amount_due_minor"] == sum(line["amount_due_minor"] for line in q["lines"])
     order = place_and_pay(shop["client"], shop["slug"], shop["id"], **body)
     assert order["status"] == "fulfilled"
-    subscription = _subscriptions(shop)[0]
-    assert sorted(i["plan_code"] for i in subscription["items"]) == [
-        "books_professional",
-        "crm_starter",
-        "notes_team",
-    ]
+    plans = sorted(
+        sorted(i["plan_code"] for i in s["items"]) for s in _subscriptions(shop)
+    )
+    assert plans == [["books_professional"], ["crm_starter", "notes_team"]]
     assert _entitled(shop, "notes")
 
 
