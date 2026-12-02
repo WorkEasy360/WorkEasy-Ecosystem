@@ -468,8 +468,8 @@ type SettingsDraft = Pick<
   | "notifications_email"
   | "partner_legacy_kyc_policy"
   | "partner_suspended_commission_policy"
-> & { tax_rate: string };
-type SectionKey = "company" | "signup" | "applications" | "partners" | "contact" | "billing" | "notifications";
+> & { tax_rate: string; max_screenshots: string };
+type SectionKey = "company" | "signup" | "applications" | "partners" | "contact" | "billing" | "store" | "notifications";
 
 export function PlatformSettingsScreen() {
   const { permissions } = useAdmin();
@@ -502,6 +502,7 @@ const draftOf = (s: PlatformSettings): SettingsDraft => ({
   partner_legacy_kyc_policy: s.partner_legacy_kyc_policy ?? "allow",
   partner_suspended_commission_policy: s.partner_suspended_commission_policy ?? "accrue",
   tax_rate: taxRateText(s.tax_rate_bp),
+  max_screenshots: s.max_screenshots === undefined ? "" : String(s.max_screenshots),
 });
 
 /** The settings in force, one card per section, each edited in place (Save /
@@ -521,6 +522,12 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
   const typedTax = draft.tax_rate.trim();
   const taxRateBp = typedTax ? toBasisPoints(typedTax) : null;
   const taxInvalid = Boolean(typedTax) && taxRateBp === null;
+  // 2026-12-02: screenshots per product, a whole number in the server's range.
+  const [shotsLow, shotsHigh] = settings.max_screenshots_range ?? [1, 100];
+  const shotsText = draft.max_screenshots.trim();
+  const shots = /^\d+$/.test(shotsText) ? Number(shotsText) : NaN;
+  const shotsKnown = settings.max_screenshots !== undefined;
+  const shotsInvalid = shotsKnown && !(Number.isInteger(shots) && shots >= shotsLow && shots <= shotsHigh);
 
   const open = (key: SectionKey) => {
     setDraft(draftOf(settings));
@@ -529,7 +536,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
   };
 
   const save = async () => {
-    if (taxInvalid) return;
+    if (taxInvalid || shotsInvalid) return;
     setBusy(true);
     setError(null);
     try {
@@ -547,6 +554,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
         company_tax_id: draft.company_tax_id.trim(),
         tax_rate_bp: taxRateBp,
         notifications_email: draft.notifications_email.trim(),
+        ...(shotsKnown ? { max_screenshots: shots } : {}),
         version: settings.version,
       });
       setEditing(null);
@@ -589,7 +597,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
         <Button onClick={() => setEditing(null)} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="primary" loading={busy} disabled={taxInvalid} onClick={() => void save()}>
+        <Button variant="primary" loading={busy} disabled={taxInvalid || shotsInvalid} onClick={() => void save()}>
           Save
         </Button>
       </div>
@@ -788,6 +796,29 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
           />
         )}
       </Card>
+
+      {shotsKnown && (
+        <Card title="Digital Store" description="Limits that apply to every product's Store listing." actions={editButton("store", "Edit Digital Store")}>
+          {editing === "store" ? (
+            <>
+              <div className={local.formGrid}>
+                <TextField
+                  label="Screenshots per product"
+                  inputMode="numeric"
+                  maxLength={3}
+                  value={draft.max_screenshots}
+                  onChange={(v) => setDraft({ ...draft, max_screenshots: v })}
+                  hint={`From ${shotsLow} to ${shotsHigh}. Lowering it keeps the screenshots a product already has; only new ones are refused.`}
+                  error={shotsInvalid ? `Enter a whole number from ${shotsLow} to ${shotsHigh}.` : undefined}
+                />
+              </div>
+              {footer}
+            </>
+          ) : (
+            <DescriptionList items={[{ label: "Screenshots per product", value: String(settings.max_screenshots) }]} />
+          )}
+        </Card>
+      )}
 
       <Card title="Notifications" description="The address kept for platform notices to staff." actions={editButton("notifications", "Edit notifications")}>
         {editing === "notifications" ? (

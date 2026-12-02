@@ -1018,7 +1018,9 @@ MANAGER_STATUS: Final[dict[ProductStatus, str]] = {
 #: cannot be verified by signature here), bounded in bytes and in pixels.
 MEDIA_CONTENT_TYPES: Final = frozenset({"image/png", "image/jpeg"})
 #: ADR-068: up to ten (it was eight); ADR-080: up to twenty-four, shown as
-#: thumbnails under the product page's main media.
+#: thumbnails under the product page's main media. 2026-12-02: only the
+#: default now - the limit is a Super Admin setting
+#: (``platform.administration.site.screenshot_limit``).
 MAX_SCREENSHOTS: Final = 24
 MAX_MEDIA_CAPTION: Final = 140
 MAX_ALT_TEXT: Final = 200

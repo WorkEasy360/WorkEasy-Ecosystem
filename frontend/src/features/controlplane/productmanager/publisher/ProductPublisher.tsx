@@ -360,6 +360,7 @@ export function ProductPublisher({
               <BasicSection draft={draft} boot={boot} problems={problems} busy={busy !== null} edit={edit} productId={productId} />
               <DetailsSection
                 draft={draft}
+                maxScreenshots={boot.max_screenshots}
                 problems={problems}
                 busy={busy !== null}
                 edit={edit}
@@ -575,6 +576,7 @@ function BasicSection({
 
 function DetailsSection({
   draft,
+  maxScreenshots,
   problems,
   busy,
   edit,
@@ -583,6 +585,8 @@ function DetailsSection({
   onOpen,
 }: {
   draft: PublisherDraft;
+  /** The Super Admin's screenshot limit (Settings). */
+  maxScreenshots?: number;
   problems: Problems;
   busy: boolean;
   edit: (patch: Partial<PublisherDraft>) => void;
@@ -605,6 +609,7 @@ function DetailsSection({
 
       <ScreenshotManager
         shots={draft.shots}
+        max={maxScreenshots}
         busy={busy}
         error={problems.shots}
         onChange={(shots) => edit({ shots })}

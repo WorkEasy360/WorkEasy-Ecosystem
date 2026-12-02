@@ -284,6 +284,7 @@ export function ProductDetail({ productId }: { productId: string }) {
                     busy={busy}
                     reload={reload}
                     onPreview={() => setPreviewing(true)}
+                    maxScreenshots={data.max_screenshots}
                   />
                 )}
                 {tab === "integration" && (

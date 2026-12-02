@@ -22,6 +22,7 @@ export function ScreenshotManager({
   error,
   onChange,
   onRemoveStored,
+  max = MAX_SCREENSHOTS,
 }: {
   shots: ShotDraft[];
   busy: boolean;
@@ -29,6 +30,8 @@ export function ScreenshotManager({
   onChange: (shots: ShotDraft[]) => void;
   /** A stored screenshot taken off the page (deleted on save). */
   onRemoveStored: (mediaId: string) => void;
+  /** The Super Admin's limit (Settings, 2026-12-02); 24 from an older server. */
+  max?: number;
 }) {
   const hintId = useId();
   const input = useRef<HTMLInputElement | null>(null);
@@ -36,14 +39,14 @@ export function ScreenshotManager({
   const [over, setOver] = useState(false);
   const [dragging, setDragging] = useState<number | null>(null);
   const [enlarged, setEnlarged] = useState<number | null>(null);
-  const room = MAX_SCREENSHOTS - shots.length;
+  const room = max - shots.length;
 
   async function addFiles(list: FileList | File[]) {
     setProblem(null);
     const files = [...list];
     if (files.length === 0) return;
     if (files.length > room) {
-      setProblem(room > 0 ? `Only ${room} more screenshot${room === 1 ? "" : "s"} can be added (at most ${MAX_SCREENSHOTS}).` : `The maximum of ${MAX_SCREENSHOTS} screenshots is reached.`);
+      setProblem(room > 0 ? `Only ${room} more screenshot${room === 1 ? "" : "s"} can be added (at most ${max}).` : `The maximum of ${max} screenshots is reached.`);
       return;
     }
     const added: ShotDraft[] = [];
@@ -78,7 +81,7 @@ export function ScreenshotManager({
         Product screenshots
       </span>
       <p id={hintId} className="w360-hint">
-        {MEDIA_HINT.screenshot} Up to {MAX_SCREENSHOTS}. The first is the cover the Store shows largest; drag to change the order.
+        {MEDIA_HINT.screenshot} Up to {max}. The first is the cover the Store shows largest; drag to change the order.
       </p>
       {shots.length > 0 && (
         <ol className={styles.shotGrid} aria-label="Screenshots, in Store order">

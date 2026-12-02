@@ -281,6 +281,7 @@ export function ScreenshotsField({
   onCaptionCommit,
   error,
   busy = false,
+  max = MAX_SCREENSHOTS,
 }: {
   shots: ShotItem[];
   onAdd: (files: File[]) => void;
@@ -290,10 +291,12 @@ export function ScreenshotsField({
   onCaptionCommit?: (index: number) => void;
   error?: string | null;
   busy?: boolean;
+  /** The Super Admin's limit (Settings, 2026-12-02); 24 from an older server. */
+  max?: number;
 }) {
   const hintId = useId();
   const [problem, setProblem] = useState<string | null>(null);
-  const room = MAX_SCREENSHOTS - shots.length;
+  const room = max - shots.length;
   const message = problem ?? error ?? null;
   return (
     <div className={styles.picker} role="group" aria-labelledby={`${hintId}-label`}>
@@ -301,7 +304,7 @@ export function ScreenshotsField({
         Screenshots
       </span>
       <p id={hintId} className="w360-hint">
-        {MEDIA_HINT.screenshot} Up to {MAX_SCREENSHOTS}; shown in this order.
+        {MEDIA_HINT.screenshot} Up to {max}; shown in this order.
       </p>
       {shots.length > 0 && (
         <ol className={styles.shotList} aria-label="Screenshots">
@@ -338,7 +341,7 @@ export function ScreenshotsField({
           }}
         />
       ) : (
-        <p className={styles.muted}>The maximum of {MAX_SCREENSHOTS} screenshots is reached.</p>
+        <p className={styles.muted}>The maximum of {max} screenshots is reached.</p>
       )}
       {message && (
         <p className="w360-error-text" role="alert">

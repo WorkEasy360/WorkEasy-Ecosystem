@@ -173,7 +173,7 @@ function ListingForm({ product: p, categories, busy, reload }: { product: Consol
 
 /** Logo, banner and screenshots, each stored the moment it is chosen (with
  * upload progress) and removed or reordered in place. */
-function MediaSection({ product: p, busy, reload }: { product: ConsoleProduct; busy: boolean; reload: () => void }) {
+function MediaSection({ product: p, busy, reload, maxScreenshots }: { product: ConsoleProduct; busy: boolean; reload: () => void; maxScreenshots?: number }) {
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [problem, setProblem] = useState<Record<string, string | null>>({});
   const [working, setWorking] = useState(false);
@@ -257,6 +257,7 @@ function MediaSection({ product: p, busy, reload }: { product: ConsoleProduct; b
         <div className={styles.full}>
           <ScreenshotsField
             shots={shots}
+            max={maxScreenshots}
             busy={disabled}
             error={problem.shots}
             onAdd={(files) => {
@@ -301,6 +302,7 @@ export function ListingTab({
   busy,
   reload,
   onPreview,
+  maxScreenshots,
 }: {
   product: ConsoleProduct;
   categories: string[];
@@ -308,6 +310,8 @@ export function ListingTab({
   busy: boolean;
   reload: () => void;
   onPreview: () => void;
+  /** The Super Admin's screenshot limit (Settings). */
+  maxScreenshots?: number;
 }) {
   if (!manage) {
     return (
@@ -332,7 +336,7 @@ export function ListingTab({
       </div>
       <ListingForm product={product} categories={categories} busy={busy} reload={reload} />
       <MerchandisingForm product={product} busy={busy} reload={reload} />
-      <MediaSection key={mediaKey} product={product} busy={busy} reload={reload} />
+      <MediaSection key={mediaKey} product={product} busy={busy} reload={reload} maxScreenshots={maxScreenshots} />
     </div>
   );
 }

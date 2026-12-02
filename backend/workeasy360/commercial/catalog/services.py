@@ -28,7 +28,6 @@ from django.utils import timezone
 
 from workeasy360.commercial.catalog.domain import (
     MAX_MEDIA_CAPTION,
-    MAX_SCREENSHOTS,
     MAX_STORE_SUMMARY,
     MAX_STORE_TITLE,
     MAX_VIDEO_BYTES,
@@ -758,10 +757,17 @@ def upload_product_media(
         existing = list(
             ProductMedia.objects.filter(product_id=product.id, kind=kind.value)
         )
-        if kind is ProductMediaKind.SCREENSHOT and len(existing) >= MAX_SCREENSHOTS:
-            raise CatalogValidationError(
-                f"A product has at most {MAX_SCREENSHOTS} screenshots.", field="file"
-            )
+        if kind is ProductMediaKind.SCREENSHOT:
+            # 2026-12-02: the Super Admin's limit (Settings), no longer fixed.
+            from workeasy360.platform.administration.site import screenshot_limit
+
+            limit = screenshot_limit()
+            if len(existing) >= limit:
+                raise CatalogValidationError(
+                    f"A product has at most {limit} screenshots. A Super Admin can "
+                    "raise the limit in Settings (Screenshots per product).",
+                    field="file",
+                )
         file_id, _grant = files.register_upload(
             ctx,
             filename=f"{kind.value}.png"

@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { ProductManager } from "./ProductManager";
 import { ProductDetail } from "./ProductDetail";
 import { imageSize } from "./model";
+import { ScreenshotsField } from "./ImagePicker";
 import { AdminContextForTest, expectNoViolations, mockApi, ok } from "../testSupport";
 
 /**
@@ -371,6 +372,15 @@ describe("Product images", () => {
   it("reads an image's size from its bytes, as the server does", async () => {
     expect(await imageSize(pngFile(640, 400))).toEqual({ width: 640, height: 400 });
     expect(await imageSize(new File(["GIF89a"], "x.gif"))).toBeNull();
+  });
+
+  it("the screenshot list follows the Super Admin's limit, not a fixed 24 (2026-12-02)", () => {
+    const shot = (n: number) => ({ key: `s${n}`, url: `/shot${n}.png`, caption: "" });
+    const noop = () => undefined;
+    const { rerender } = render(<ScreenshotsField shots={[shot(1)]} max={2} onAdd={noop} onMove={noop} onRemove={noop} onCaption={noop} />);
+    expect(screen.getByText(/Up to 2; shown in this order/)).toBeInTheDocument();
+    rerender(<ScreenshotsField shots={[shot(1), shot(2)]} max={2} onAdd={noop} onMove={noop} onRemove={noop} onCaption={noop} />);
+    expect(screen.getByText("The maximum of 2 screenshots is reached.")).toBeInTheDocument();
   });
 });
 

@@ -293,6 +293,9 @@ export interface PlatformSettings {
   partner_legacy_kyc_policy: "allow" | "restrict";
   /** ADR-063: whether a suspended partner keeps accruing commission. */
   partner_suspended_commission_policy: "accrue" | "stop";
+  /** 2026-12-02: how many screenshots one product may have, and the allowed range. */
+  max_screenshots: number;
+  max_screenshots_range: [number, number];
   version: number;
 }
 
@@ -587,6 +590,7 @@ export const adminConsoleApi = {
     company_tax_id: string;
     tax_rate_bp: number | null;
     notifications_email: string;
+    max_screenshots?: number;
     version: number;
   }) => apiFetch<PlatformSettings>("/api/v1/admin/settings", { method: "PUT", body: json(body) }),
   roles: () => apiFetch<{ results: StaffRoleRow[] }>("/api/v1/admin/security/roles"),

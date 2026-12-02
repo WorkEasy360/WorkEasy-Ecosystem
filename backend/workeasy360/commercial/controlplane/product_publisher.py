@@ -459,12 +459,15 @@ def bootstrap(ctx: TenantContext) -> dict[str, Any]:
     can be priced in, the billing periods, and what this person may do."""
     authz.require(ctx, CATALOG_VIEW)
     from workeasy360.commercial.catalog import categories
+    from workeasy360.platform.administration.site import screenshot_limit
 
     return {
         "categories": categories.options(),
         "books": _books(),
         "intervals": list(INTERVALS),
         "max_plans": MAX_PLANS,
+        # 2026-12-02: the Super Admin's screenshot limit (Settings).
+        "max_screenshots": screenshot_limit(),
         "can_manage": {
             "catalog": _can(ctx, CATALOG_MANAGE),
             "pricing": _can(ctx, PRICING_MANAGE),

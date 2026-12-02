@@ -62,6 +62,10 @@ class PlatformSettings(models.Model):
     partner_suspended_commission_policy = models.CharField(
         max_length=16, default="accrue", db_default="accrue"
     )
+    #: 2026-12-02: how many screenshots one product's Store listing may hold
+    #: (the Product Manager and the upload check read it). 24 was fixed in
+    #: code before (ADR-080); the Super Admin now chooses, 1 to 100.
+    max_screenshots = models.PositiveSmallIntegerField(default=24, db_default=24)
     version = models.PositiveIntegerField(default=1)
     updated_by_id = models.UUIDField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -81,6 +85,10 @@ class PlatformSettings(models.Model):
                     partner_suspended_commission_policy__in=["accrue", "stop"]
                 ),
                 name="ck_platform_settings_suspended_commission",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(max_screenshots__gte=1, max_screenshots__lte=100),
+                name="ck_platform_settings_max_screenshots",
             ),
         ]
 

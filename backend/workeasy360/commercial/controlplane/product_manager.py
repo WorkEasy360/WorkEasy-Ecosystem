@@ -189,8 +189,12 @@ def detail(ctx: TenantContext, product_id: UUID) -> dict[str, Any]:
     if product is None:
         raise CommercialRecordNotFound("No such product.", product_id=str(product_id))
     readiness = catalog_selectors.readiness_for(product_id) or []
+    from workeasy360.platform.administration.site import screenshot_limit
+
     return {
         "product": {**product, "readiness": readiness},
+        # 2026-12-02: the Super Admin's limit (Settings), for the picker.
+        "max_screenshots": screenshot_limit(),
         "categories": listed["categories"],
         "can_see_integrations": listed["can_see_integrations"],
         "can_see_activity": authz.check(ctx, AUDIT_VIEW).allowed

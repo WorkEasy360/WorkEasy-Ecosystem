@@ -132,6 +132,18 @@ def tax_rate_override() -> int | None:
     return row.tax_rate_bp if row is not None else None
 
 
+#: 2026-12-02: the screenshots one product may have - the Super Admin's choice
+#: within these bounds; the default is what ADR-080 fixed in code.
+DEFAULT_MAX_SCREENSHOTS = 24
+MAX_SCREENSHOTS_RANGE = (1, 100)
+
+
+def screenshot_limit() -> int:
+    """How many screenshots one product's listing may hold (Settings)."""
+    row = _row()
+    return int(row.max_screenshots) if row is not None else DEFAULT_MAX_SCREENSHOTS
+
+
 def support_email() -> str:
     return str(public_site()["support_email"] or settings.DEFAULT_FROM_EMAIL)
 
@@ -156,6 +168,8 @@ def settings_view(ctx: TenantContext) -> dict[str, Any]:
         else "accrue",
         "default_currency": str(settings.PUBLIC_CATALOG_DEFAULT_CURRENCY),
         "currencies": [code.value for code in CurrencyCode],
+        "max_screenshots": row.max_screenshots if row else DEFAULT_MAX_SCREENSHOTS,
+        "max_screenshots_range": list(MAX_SCREENSHOTS_RANGE),
         "version": row.version if row else 0,
     }
 
@@ -222,6 +236,25 @@ def update_settings(
             )
         return str(value)
 
+    # Absent keeps the stored value, like the policies below.
+    if "max_screenshots" in body:
+        screenshots = body.get("max_screenshots")
+        low, high = MAX_SCREENSHOTS_RANGE
+        if (
+            isinstance(screenshots, bool)
+            or not isinstance(screenshots, int)
+            or not low <= screenshots <= high
+        ):
+            raise SecurityPolicyValidationError(
+                f"Screenshots per product must be a whole number from {low} to {high}.",
+                field="max_screenshots",
+            )
+    else:
+        screenshots = (
+            current_row.max_screenshots
+            if current_row is not None
+            else DEFAULT_MAX_SCREENSHOTS
+        )
     legacy = _policy("partner_legacy_kyc_policy", LEGACY_KYC_POLICIES, "allow")
     suspended = _policy(
         "partner_suspended_commission_policy", SUSPENDED_COMMISSION_POLICIES, "accrue"
@@ -244,6 +277,7 @@ def update_settings(
         "notifications_email": _email(
             body.get("notifications_email"), "notifications_email"
         ),
+        "max_screenshots": screenshots,
     }
     with transaction.atomic():
         row = PlatformSettings.objects.select_for_update().filter(id=1).first()

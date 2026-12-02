@@ -126,6 +126,25 @@ describe("platform settings' new sections", () => {
     await waitFor(() => expect(bodyOf(calls, `PUT ${SETTINGS}`)).toEqual({ ...UNCHANGED, tax_rate_bp: 1250 }));
   });
 
+  it("sets the screenshots per product (2026-12-02): a whole number in the server's range, sent with every save", async () => {
+    const withLimit = { ...CURRENT, max_screenshots: 24, max_screenshots_range: [1, 100] };
+    const calls = mockApi({ [`GET ${SETTINGS}`]: [ok(withLimit)], [`PUT ${SETTINGS}`]: [ok({ ...withLimit, max_screenshots: 40, version: 8 })] });
+    asStaff([SETTINGS_VIEW, SETTINGS_MANAGE], <PlatformSettingsScreen />);
+    expect((await screen.findByText("Screenshots per product")).nextElementSibling).toHaveTextContent("24");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Digital Store" }));
+    const field = screen.getByLabelText("Screenshots per product");
+    expect(field).toHaveValue("24");
+    expect(screen.getByText(/Lowering it keeps the screenshots a product already has/)).toBeInTheDocument();
+    for (const wrong of ["0", "101", "2.5", "ten"]) {
+      fireEvent.change(field, { target: { value: wrong } });
+      expect(screen.getByText("Enter a whole number from 1 to 100.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    }
+    fireEvent.change(field, { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bodyOf(calls, `PUT ${SETTINGS}`)).toEqual({ ...UNCHANGED, max_screenshots: 40 }));
+  });
+
   it("starts the rate field from what is stored, and clearing it goes back to the default", async () => {
     const calls = mockApi({ [`GET ${SETTINGS}`]: [ok({ ...CURRENT, tax_rate_bp: 1250 })], [`PUT ${SETTINGS}`]: [ok(CURRENT)] });
     asStaff([SETTINGS_VIEW, SETTINGS_MANAGE], <PlatformSettingsScreen />);

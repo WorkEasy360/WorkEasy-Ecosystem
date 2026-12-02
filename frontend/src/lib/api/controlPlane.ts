@@ -739,6 +739,8 @@ export interface StoreQuery {
 /** One product whole (ADR-051): the console's view plus its publish checklist. */
 export interface ManagedProduct {
   product: ConsoleProduct & { readiness: ReadinessItem[] };
+  /** The Super Admin's screenshot limit (Settings). Absent from an older server. */
+  max_screenshots?: number;
   categories: string[];
   can_see_integrations: boolean;
   can_see_activity: boolean;
@@ -789,6 +791,8 @@ export interface PublisherBootstrap {
   books: PublisherPriceBook[];
   intervals: ("monthly" | "quarterly" | "semi_annual" | "annual" | "biennial" | "triennial")[];
   max_plans: number;
+  /** The Super Admin's screenshot limit (Settings). Absent from an older server. */
+  max_screenshots?: number;
   can_manage: { catalog: boolean; pricing: boolean; integration: boolean };
 }
 
