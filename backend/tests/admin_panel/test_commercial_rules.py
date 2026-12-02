@@ -47,7 +47,8 @@ def _lines(shop):
     subscriptions = (
         shop["client"].get(url(shop["slug"], "subscriptions")).json()["results"]
     )
-    items = subscriptions[0]["items"] if subscriptions else []
+    # ADR-080: each product bought on its own has its own subscription.
+    items = [item for subscription in subscriptions for item in subscription["items"]]
     return [item for item in items if not item["removed_at"]]
 
 
@@ -96,7 +97,8 @@ class TestRenewalRule:
         # After it the line ends, the period rolls, and the other plan carries on.
         _age(shop)
         counts = system.process_due_subscriptions(at=timezone.now())
-        assert counts["periods_rolled"] == 1
+        # ADR-080: each product's own subscription rolls its own period.
+        assert counts["periods_rolled"] == 2
         assert {line["plan_code"] for line in _lines(shop)} == {"books_professional"}
         # And it is access that ends, not only a line in a list.
         assert _owned(shop) == {"books"}

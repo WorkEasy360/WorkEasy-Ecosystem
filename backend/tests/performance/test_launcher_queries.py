@@ -35,7 +35,9 @@ def test_the_app_directory_has_a_bounded_query_budget(
     org = entitled_org("crm")
 
     client.force_login(org["user"])
-    with django_assert_max_num_queries(27):
+    # 27 -> 28 (ADR-080): one more constant read - the scheduled paid terms,
+    # so a card can say a paid plan starts when the trial ends.
+    with django_assert_max_num_queries(28):
         response = client.get(f"/api/v1/orgs/{org['org'].slug}/apps")
     assert response.status_code == 200
     assert len(response.json()["apps"]) == 2

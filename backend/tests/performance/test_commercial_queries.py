@@ -140,7 +140,9 @@ def test_subscription_list_does_not_scale_with_item_count(
         )
         result, with_two = _count(subscription_selectors.subscriptions_for_organization)
 
-    assert len(result[0].items) == 2
+    # ADR-080: each product has its own subscription; the read is still two
+    # queries (subscriptions, then every line in one prefetch).
+    assert sum(len(s.items) for s in result) == 2
     assert with_two == with_one, f"{with_one} -> {with_two} queries for one more line"
 
 

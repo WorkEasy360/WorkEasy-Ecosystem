@@ -105,7 +105,14 @@ def test_a_free_trial_plan_is_built_published_and_listed(builder):
         "monthly",
         "semi_annual",
     }
-    assert overview["intervals"] == ["monthly", "quarterly", "semi_annual", "annual"]
+    assert overview["intervals"] == [
+        "monthly",
+        "quarterly",
+        "semi_annual",
+        "annual",
+        "biennial",
+        "triennial",
+    ]
     assert "GBP" in overview["currencies"]
 
 
@@ -316,8 +323,16 @@ def test_a_free_trial_opens_a_new_subscription_once(builder, console_org, login)
         paying["slug"],
         plan_version_id=str(catalog["versions"]["crm_starter"].id),
     )
+    # ADR-080: a customer who pays for CRM may still try Books - the trial
+    # opens Books' own subscription; CRM's is untouched.
     late = _purchase(paying_owner, paying["slug"], plan_version_id=version["id"])
-    assert (late.status_code, late.json()["reason"]) == (409, "subscription_exists")
+    assert late.status_code in (200, 201), late.content
+    by_product = {
+        item["product_code"]: s["status"]
+        for s in paying_owner.get(url(paying["slug"], "subscriptions")).json()["results"]
+        for item in s["items"]
+    }
+    assert by_product == {"crm": "active", "books": "trialing"}
 
 
 def test_the_marketplace_lists_what_can_be_bought_in_the_organizations_currency(
@@ -358,8 +373,10 @@ def test_the_marketplace_lists_what_can_be_bought_in_the_organizations_currency(
     member = org["add"]("member")
     owner = login(org["owner"])
     before = login(member["user"]).get(url(org["slug"], "marketplace")).json()
-    assert before["currency"] is None and before["billing_account"] is False
-    assert all(p["prices"] == [] for p in before["plans"])
+    # ADR-080: before billing details exist, the Store's default currency
+    # (not "no prices"); the checkout opens the billing account.
+    assert before["currency"] == "GBP" and before["billing_account"] is False
+    assert any(p["prices"] for p in before["plans"])
 
     _open_account(owner, org["slug"])
     offers = login(member["user"]).get(url(org["slug"], "marketplace")).json()

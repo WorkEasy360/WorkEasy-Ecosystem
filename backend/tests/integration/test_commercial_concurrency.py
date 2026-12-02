@@ -291,10 +291,10 @@ def test_concurrent_identical_purchases_buy_once(
 def test_concurrent_different_purchases_do_not_create_two_subscriptions(
     catalog, customer, billing_account, in_tenant
 ):
-    """One subscription per organization, under a race.
+    """One subscription per product, under a race (ADR-080).
 
-    Two different products bought at the same instant must land on one
-    renewal cycle, not two.
+    Two different products bought at the same instant each land on their own
+    product's subscription - never a duplicate, never a product held twice.
     """
     ctx = customer["ctx"]
     billing_account(ctx)
@@ -322,9 +322,10 @@ def test_concurrent_different_purchases_do_not_create_two_subscriptions(
     assert not errors, errors
 
     with in_tenant(ctx):
-        assert Subscription.objects.count() == 1
+        scopes = sorted(Subscription.objects.values_list("product_code", flat=True))
         open_items = SubscriptionItem.objects.filter(removed_at__isnull=True)
         products = [item.product_code for item in open_items]
+    assert scopes == ["books", "crm"], results
     assert sorted(products) == ["books", "crm"], results
     assert len(products) == len(set(products)), "a product was duplicated"
 

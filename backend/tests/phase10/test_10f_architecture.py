@@ -516,4 +516,5 @@ def test_phase_10_leaves_the_legacy_catalog_alone():
         # defaults (Product.best_for_teams, Product.accent) - no catalog row is
         # rewritten (tests/portal_store/test_store_redesign_cards.py).
         "0017_store_card_accent_and_teams.py",
+        "0018_product_page_content.py",
     ]

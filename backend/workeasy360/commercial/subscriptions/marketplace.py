@@ -146,12 +146,16 @@ def _per_month(price: dict[str, Any]) -> float:
 def starting_paid(
     plans: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """The cheapest paid plan by its monthly cost, as ``(plan, price)`` - the
-    price shown is that plan's real amount and interval ("from ₹9,999/year"),
-    never a ₹0 trial and never a made-up "/month"."""
+    """The cheapest paid price, as ``(plan, price)``: a paid monthly price when
+    there is one (the card then offers the yearly saving beside it), else the
+    cheapest per month at its own real period ("from ₹9,999/year") - never a ₹0
+    trial or free plan, never a made-up "/month"."""
     pool = paid_prices(plans)
     if not pool:
         return None
+    monthly = [pair for pair in pool if pair[1].get("interval") == "monthly"]
+    if monthly:
+        return min(monthly, key=lambda pair: pair[1]["amount_minor"])
     return min(pool, key=lambda pair: (_per_month(pair[1]), pair[1]["amount_minor"]))
 
 

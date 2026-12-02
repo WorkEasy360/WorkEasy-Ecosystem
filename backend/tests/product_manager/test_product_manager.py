@@ -493,7 +493,7 @@ def test_screenshots_append_reorder_caption_delete_and_are_capped(manager):
     from workeasy360.commercial.catalog.domain import MAX_SCREENSHOTS
 
     # ADR-068: up to ten screenshots (the owner's brief; it was eight).
-    assert MAX_SCREENSHOTS == 10
+    assert MAX_SCREENSHOTS == 24  # ADR-080
     product = _create(manager)
     ids = []
     for n in range(MAX_SCREENSHOTS):
