@@ -571,7 +571,7 @@ def test_publishing_is_refused_until_the_checklist_is_met(manager):
     assert refused.status_code == 400
     assert refused.json()["missing"] == [
         "Logo",
-        "WorkEasy360 sign-in verified",
+        "WorkEasy360 sign-in connected",
         "At least one active plan",
     ]
     detail = _detail(manager, product["id"])

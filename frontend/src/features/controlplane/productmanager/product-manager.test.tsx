@@ -343,6 +343,16 @@ describe("Product Manager list", () => {
     expect(screen.getByRole("link", { name: "Draft Tool" })).toBeInTheDocument();
   });
 
+  it("the list says Waiting for sign-in, not Published, for a product the Store cannot sell yet", async () => {
+    const hrms = product({ id: "p3", code: "hrms", name: "HRMS", slug: "hrms", sign_in_ready: false });
+    mockApi({ [`GET ${ADMIN}/products/console`]: [ok({ ...CATALOG, products: [product({ sign_in_ready: true }), hrms] })] });
+    renderAs(MANAGE, <ProductManager />);
+    const row = (await screen.findByRole("link", { name: "HRMS" })).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Waiting for sign-in")).toBeInTheDocument();
+    const live = screen.getByRole("link", { name: "Easy Sample" }).closest("tr") as HTMLElement;
+    expect(within(live).getByText("Published")).toBeInTheDocument();
+  });
+
   it("a viewer sees the catalog but no way to add, edit, publish or archive", async () => {
     mockApi({ [`GET ${ADMIN}/products/console`]: [ok(CATALOG)] });
     renderAs(VIEW, <ProductManager />);
@@ -401,6 +411,18 @@ describe("Product detail", () => {
     expect(screen.getByText("Logo").closest("li")).toHaveTextContent("missing");
     expect(screen.getByText("Plans/Pricing required before final Store sale activation.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    await expectNoViolations(container);
+  });
+
+  it("a published product whose sign-in is not connected says it is not on sale yet (2026-12-02)", async () => {
+    const waiting = product({ sign_in_ready: false });
+    mockApi({ [`GET ${ADMIN}/products/p1`]: [ok(managed(waiting))] });
+    const { container } = renderAs(MANAGE, <ProductDetail productId="p1" />);
+    await screen.findByRole("heading", { level: 1, name: "Easy Sample" });
+    // The header badge and the Overview's Store visibility row.
+    expect(screen.getAllByText("Waiting for sign-in")).toHaveLength(2);
+    expect(screen.getByText("Published, but not on sale yet")).toBeInTheDocument();
+    expect(screen.getByText(/Finish Sign-in setup on the Integration tab/)).toBeInTheDocument();
     await expectNoViolations(container);
   });
 

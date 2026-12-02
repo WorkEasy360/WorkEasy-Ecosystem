@@ -26,7 +26,7 @@ import { IntegrationTab } from "./IntegrationTab";
 import { ListingTab } from "./ListingTab";
 import { PlansPricingTab } from "./PlansPricingTab";
 import { trialLabel, visibilityOf } from "./model";
-import { ManagerStatusBadge, VisibilityBadge, deleteMessage, listingOf } from "./ProductManager";
+import { ManagerStatusBadge, VisibilityBadge, deleteMessage, listingOf, waitingForSignIn } from "./ProductManager";
 import { ProductMark } from "./ProductMark";
 import { StorePreview } from "./StorePreview";
 import { ProductPublisher } from "./publisher/ProductPublisher";
@@ -89,7 +89,7 @@ function Overview({ product: p, readiness }: { product: ConsoleProduct; readines
             { label: "Category", value: p.category },
             { label: "Short description", value: p.tagline },
             { label: "Status", value: <ManagerStatusBadge status={p.manager_status} /> },
-            { label: "Store visibility", value: <VisibilityBadge visibility={visibilityOf(p.listing)} /> },
+            { label: "Store visibility", value: <VisibilityBadge visibility={visibilityOf(p.listing)} waiting={waitingForSignIn(p)} /> },
             { label: "Trial", value: trialLabel(p.channels.trial) },
             { label: "Application URL", value: p.application_url ? <UrlCell url={p.application_url} /> : null },
             { label: "Launch URL", value: p.launch_url ? <UrlCell url={p.launch_url} /> : null },
@@ -213,7 +213,7 @@ export function ProductDetail({ productId }: { productId: string }) {
                 badges={
                   <>
                     <ManagerStatusBadge status={p.manager_status} />
-                    <VisibilityBadge visibility={visibility} />
+                    <VisibilityBadge visibility={visibility} waiting={waitingForSignIn(p)} />
                   </>
                 }
                 meta={[<code key="slug" className={styles.code}>{p.slug}</code>, p.category || null, `Updated ${formatDate(p.updated_at)}`].filter(Boolean)}
@@ -267,6 +267,13 @@ export function ProductDetail({ productId }: { productId: string }) {
                   ) : undefined
                 }
               />
+              {waitingForSignIn(p) && (
+                <Alert tone="warning" title="Published, but not on sale yet">
+                  Customers see {p.name} as &ldquo;Coming soon&rdquo; and cannot start a trial or buy it, because its WorkEasy360 sign-in is not connected:
+                  the Store sells only products customers can open. Finish Sign-in setup on the Integration tab; it goes on sale by itself the moment
+                  the setup passes.
+                </Alert>
+              )}
               <Tabs label="Product sections" tabs={tabs} selected={tab} onSelect={setTab}>
                 {tab === "overview" && <Overview product={p} readiness={p.readiness} />}
                 {tab === "listing" && (

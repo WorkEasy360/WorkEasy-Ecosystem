@@ -447,12 +447,17 @@ def update_product(
 def _assert_publishable(product: Any, *, overrides: dict[str, Any] | None = None) -> None:
     from workeasy360.commercial.catalog.selectors import publish_readiness
 
-    missing = [
-        i["label"] for i in publish_readiness(product, overrides=overrides) if not i["ok"]
-    ]
+    unmet = [i for i in publish_readiness(product, overrides=overrides) if not i["ok"]]
+    missing = [i["label"] for i in unmet]
     if missing:
+        # 2026-12-02: what to do, not only what is missing - the sign-in one
+        # especially, which is finished elsewhere (the Integration tab).
+        how = " ".join(i["detail"] for i in unmet if i["key"] == "sign_in_verified")
         raise CatalogValidationError(
-            "This product cannot be published yet. Missing: " + ", ".join(missing) + ".",
+            "This product cannot be published yet. Missing: "
+            + ", ".join(missing)
+            + "."
+            + (f" {how}" if how else ""),
             field="listing",
             missing=missing,
         )

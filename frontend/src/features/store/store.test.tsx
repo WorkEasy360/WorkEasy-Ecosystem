@@ -13,7 +13,7 @@ import { RechargeScreen } from "./Recharge";
 import { PolicyScreen } from "./Policy";
 import { HelpScreen } from "./Help";
 import { PartnersScreen } from "./Partners";
-import { ProductCard } from "./ProductCard";
+import { CardIcon, MAX_CARD_LOGO_RATIO, ProductCard, ProductTile } from "./ProductCard";
 import { ConsoleStoreSurface, consoleSurface } from "./surface";
 
 /**
@@ -426,6 +426,34 @@ const PAGE = {
   comparison: [{ key: "pipelines", label: "Sales pipelines", kind: "boolean", unit: "", values: { [PLAN_PRO]: true } }],
   related: [],
 };
+
+describe("a product's logo (2026-12-02)", () => {
+  /** Plays the browser loading an image of this natural size. */
+  function loaded(img: HTMLImageElement, width: number, height: number) {
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: width });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: height });
+    fireEvent.load(img);
+  }
+
+  it("a wide wordmark is shown in a wider box - never replaced by a category icon", () => {
+    const { container } = render(<CardIcon item={{ ...SOON, logo_url: "/api/v1/public/products/easy-hr/media/m1" }} accent="green" />);
+    const img = container.querySelector("img") as HTMLImageElement;
+    expect(img).toHaveAttribute("src", "/api/v1/public/products/easy-hr/media/m1");
+    loaded(img, 300, 100);
+    expect(container.querySelector("img")).not.toBeNull();
+    // 3:1, capped for a card, where the name and a badge share the row.
+    expect((container.firstChild as HTMLElement).style.width).toBe(`${Math.round(44 * MAX_CARD_LOGO_RATIO)}px`);
+  });
+
+  it("a square logo keeps a square box; a logo that fails to load falls back to the icon", () => {
+    const { container } = render(<ProductTile code="easy_hr" logo="/api/v1/public/products/easy-hr/media/m1" icon="users" size={60} />);
+    loaded(container.querySelector("img") as HTMLImageElement, 256, 256);
+    expect((container.firstChild as HTMLElement).style.width).toBe("60px");
+    fireEvent.error(container.querySelector("img") as HTMLImageElement);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("svg")).not.toBeNull();
+  });
+});
 
 describe("a product's page", () => {
   it("sells the chosen plan through the checkout, by identifiers only", async () => {

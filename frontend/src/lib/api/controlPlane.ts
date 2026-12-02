@@ -627,6 +627,9 @@ export interface ConsoleProduct {
   video?: { id: string; content_type: string; size_bytes: number; extension: string } | null;
   /** Where a holder's "Open" goes (the integration's launch URL), or "". */
   launch_url: string;
+  /** Whether its WorkEasy360 sign-in is connected - the Store sells only such a
+   * product (a published one without it shows "Coming soon"). Absent from an older server. */
+  sign_in_ready?: boolean;
   plans: ConsoleProductPlan[];
   channels: {
     direct: { listed: boolean; available: boolean; public_plans: number; priced_plans: number; ready: boolean };

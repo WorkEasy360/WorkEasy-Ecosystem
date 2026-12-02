@@ -118,8 +118,22 @@ export function ManagerStatusBadge({ status }: { status: ManagerStatus }) {
   );
 }
 
+/** Published, but not on sale: the Store sells only products customers can
+ * open, so until its WorkEasy360 sign-in is connected customers see "Coming
+ * soon" (2026-12-02, HRMS). The server's own answer; never guessed here. */
+export function waitingForSignIn(p: Pick<ConsoleProduct, "listing" | "status" | "sign_in_ready">): boolean {
+  return p.listing === "listed" && p.status === "available" && p.sign_in_ready === false;
+}
+
 /** A product's store visibility in the one badge style. */
-export function VisibilityBadge({ visibility }: { visibility: Visibility }) {
+export function VisibilityBadge({ visibility, waiting = false }: { visibility: Visibility; waiting?: boolean }) {
+  if (waiting && visibility === "published") {
+    return (
+      <Badge tone="warning" dot>
+        Waiting for sign-in
+      </Badge>
+    );
+  }
   return (
     <Badge tone={VISIBILITY_TONE[visibility] ?? "neutral"} dot>
       {VISIBILITY_LABEL[visibility]}
@@ -205,7 +219,7 @@ export function ProductManager({ openNew = false }: { openNew?: boolean } = {}) 
       header: "Store visibility",
       priority: "high",
       value: (p) => visibilityOf(p.listing),
-      render: (p) => <VisibilityBadge visibility={visibilityOf(p.listing)} />,
+      render: (p) => <VisibilityBadge visibility={visibilityOf(p.listing)} waiting={waitingForSignIn(p)} />,
     },
     {
       key: "trial",

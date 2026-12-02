@@ -238,6 +238,9 @@ def console(ctx: TenantContext) -> dict[str, Any]:
     media = catalog_selectors.media_rows([p["id"] for p in built["products"]])
     videos = catalog_selectors.product_videos([p["id"] for p in built["products"]])
     launch_urls = ecosystem_selectors.launch_urls(p["code"] for p in built["products"])
+    # 2026-12-02: the Store's own sell gate, so the list says when a published
+    # product is not on sale yet ("Waiting for sign-in") instead of "Published".
+    ready = catalog_selectors.sign_in_ready_codes({p["code"] for p in built["products"]})
 
     products = []
     for product in built["products"]:
@@ -255,6 +258,7 @@ def console(ctx: TenantContext) -> dict[str, Any]:
                 # 2026-11-04: the product page's uploaded video, or None.
                 "video": videos.get(str(product["id"])),
                 "launch_url": launch_urls.get(code, ""),
+                "sign_in_ready": code in ready,
                 "plans": [
                     {
                         "code": p["code"],

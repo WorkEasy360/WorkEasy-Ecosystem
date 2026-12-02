@@ -510,6 +510,23 @@ def media_rows(product_ids: list[Any]) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+def _sign_in_publishable(product_code: str) -> bool:
+    """Whether the product's sign-in lets it be sold, by the Store's own rule.
+
+    2026-12-02 (HRMS): publishing accepted a product whose integration was an
+    ADR-074 draft - "nothing to verify yet" - while the Store, by the owner's
+    sell gate (30 Nov), sells only products customers can open
+    (``sign_in_ready_codes``). The product was "Published" in Super Admin and
+    "Coming soon" in every Store. The checklist now asks the Store's question,
+    plus the one completed sign-in the checklist has required since 18 Nov,
+    so a product that publishes is on sale at once."""
+    from workeasy360.platform.ecosystem import selectors as ecosystem_selectors
+
+    if product_code not in sign_in_ready_codes({product_code}):
+        return False
+    return ecosystem_selectors.sign_in_proven(product_code) is not False
+
+
 def publish_readiness(
     product: Any, *, overrides: dict[str, Any] | None = None
 ) -> list[dict[str, Any]]:
@@ -545,7 +562,7 @@ def publish_readiness(
         status=product.status_enum,
         has_app_link=any(str(url).strip() for url in links.values()),
         return_destinations=ecosystem_selectors.has_return_destinations(product.code),
-        sign_in_verified=ecosystem_selectors.sign_in_proven(product.code),
+        sign_in_verified=_sign_in_publishable(product.code),
         has_active_plan=Plan.objects.filter(
             product_id=product.id,
             addon_for__isnull=True,
@@ -716,6 +733,27 @@ def video_url(slug: str, video: dict[str, Any]) -> str:
     return f"/api/v1/public/products/{slug}/videos/{video['id']}.{video['extension']}"
 
 
+def _on_the_store() -> Any:
+    """The products the customer Store shows - exactly ``public_products``'
+    rule: listed and on sale, or announced "Coming soon" (2026-12-02: an
+    announced product shows its logo, banner, screenshots and video too)."""
+    from django.db.models import Q
+
+    return Q(product__customer_store_enabled=True) & (
+        Q(
+            product__status=ProductStatus.AVAILABLE.value,
+            product__listing=ProductListing.LISTED.value,
+        )
+        | Q(
+            product__listing=ProductListing.COMING_SOON.value,
+            product__status__in=[
+                ProductStatus.DRAFT.value,
+                ProductStatus.AVAILABLE.value,
+            ],
+        )
+    )
+
+
 def public_video_file_id(slug: str, media_id: Any, extension: str) -> Any | None:
     """The file behind a Store product's uploaded video - only a product on
     the customer Store, only its video, only at its own extension - or
@@ -724,12 +762,10 @@ def public_video_file_id(slug: str, media_id: Any, extension: str) -> Any | None
 
     row = (
         ProductMedia.objects.filter(
+            _on_the_store(),
             id=media_id,
             kind=ProductMediaKind.VIDEO.value,
             product__slug=str(slug),
-            product__status=ProductStatus.AVAILABLE.value,
-            product__listing=ProductListing.LISTED.value,
-            product__customer_store_enabled=True,
         )
         .values_list("file_id", "content_type")
         .first()
@@ -747,6 +783,7 @@ def public_media_file_id(slug: str, media_id: Any) -> Any | None:
 
     return (
         ProductMedia.objects.filter(
+            _on_the_store(),
             id=media_id,
             kind__in=[
                 ProductMediaKind.LOGO.value,
@@ -755,9 +792,6 @@ def public_media_file_id(slug: str, media_id: Any) -> Any | None:
                 ProductMediaKind.VIDEO_POSTER.value,
             ],
             product__slug=str(slug),
-            product__status=ProductStatus.AVAILABLE.value,
-            product__listing=ProductListing.LISTED.value,
-            product__customer_store_enabled=True,
         )
         .values_list("file_id", flat=True)
         .first()

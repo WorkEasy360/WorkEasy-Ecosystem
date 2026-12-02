@@ -84,44 +84,54 @@ export function toneOf(code: string): (typeof TONES)[number] {
   return TONES[hashOf(code) % TONES.length];
 }
 
+/** The widest a logo's box grows, as a multiple of its height: on a product
+ * page's header, and on a card, where the name and a badge share the row. */
+export const MAX_LOGO_RATIO = 2.4;
+export const MAX_CARD_LOGO_RATIO = 1.8;
+
+/** The uploaded logo, shown whatever its shape (2026-12-02: the Store showed
+ * category icons instead of wide logos): a wide wordmark gets a wider box, up
+ * to {@link MAX_LOGO_RATIO}, instead of being replaced. `null` once the image
+ * fails to load, so the caller draws its icon. */
+function useLogo(url: string | null | undefined, size: number, maxRatio = MAX_LOGO_RATIO) {
+  const [broken, setBroken] = useState(false);
+  const [ratio, setRatio] = useState(1);
+  const src = url && !broken ? url : null;
+  const width = src ? Math.round(size * Math.min(Math.max(ratio, 1), maxRatio)) : size;
+  const img = src ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image
+    <img
+      src={src}
+      alt=""
+      width={width}
+      height={size}
+      decoding="async"
+      onLoad={(e) => {
+        const el = e.currentTarget;
+        if (el.naturalHeight > 0) setRatio(el.naturalWidth / el.naturalHeight);
+      }}
+      onError={() => setBroken(true)}
+    />
+  ) : null;
+  return { img, width };
+}
+
 export function ProductTile({ code, logo, icon, size = 56 }: { code: string; logo: string | null; icon: string; size?: number }) {
+  const shown = useLogo(logo, size);
   return (
-    <span className={`${styles.tile} ${styles[toneOf(code)]}`} style={{ width: size, height: size }} aria-hidden="true">
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image
-        <img src={logo} alt="" width={size} height={size} />
-      ) : (
-        <Icon name={icon} size={Math.round(size * 0.5)} />
-      )}
+    <span className={`${styles.tile} ${styles[toneOf(code)]}`} style={{ width: shown.width, height: size }} aria-hidden="true">
+      {shown.img ?? <Icon name={icon} size={Math.round(size * 0.5)} />}
     </span>
   );
 }
 
-/** The card's icon: the product's logo when it is roughly square (a wide
- * wordmark is unreadable at this size), else its icon on the accent tint. */
+/** The card's icon: the product's uploaded logo whenever it has one, else its
+ * icon on the accent tint. */
 export function CardIcon({ item, accent, size = 44 }: { item: Pick<PublicStoreCard, "logo_url" | "icon" | "category" | "name" | "title">; accent: Accent; size?: number }) {
-  const [wide, setWide] = useState(false);
-  const logo = item.logo_url && !wide ? item.logo_url : null;
+  const shown = useLogo(item.logo_url, size, MAX_CARD_LOGO_RATIO);
   return (
-    <span className={`${card.icon} ${card[accent]}`} style={{ width: size, height: size }} aria-hidden="true">
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a same-origin listing image
-        <img
-          src={logo}
-          alt=""
-          width={size}
-          height={size}
-          loading="lazy"
-          decoding="async"
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            if (img.naturalHeight > 0 && img.naturalWidth / img.naturalHeight > 1.6) setWide(true);
-          }}
-          onError={() => setWide(true)}
-        />
-      ) : (
-        <Icon name={tileIcon(item)} size={Math.round(size * 0.5)} />
-      )}
+    <span className={`${card.icon} ${card[accent]}`} style={{ width: shown.width, height: size }} aria-hidden="true">
+      {shown.img ?? <Icon name={tileIcon(item)} size={Math.round(size * 0.5)} />}
     </span>
   );
 }

@@ -57,6 +57,11 @@ def _is_new(row: dict[str, Any] | None, now: datetime) -> bool:
     return now - datetime.fromisoformat(str(activated)) <= store.NEW_FOR
 
 
+#: The availabilities whose listing images and video the Store shows: the
+#: products ``catalog.public_media_file_id`` serves files for.
+_SHOWN = frozenset({"available", "coming_soon"})
+
+
 def _listing_rows(codes: list[str]) -> dict[str, dict[str, Any]]:
     """The listing content (store title and summary, dates) of these products."""
     wanted = set(codes)
@@ -171,10 +176,11 @@ def _cards(
         price, yearly = store.price_from(product["plans"])
         trial = product["trial"]
         offered = bool(trial["available"] and trial["duration_days"])
-        # Listing images are public only while the product is on sale.
+        # Listing images are public while the Store shows the product: on sale
+        # or announced "Coming soon" (2026-12-02) - the media routes' own rule.
         images = (
             media.get(str(row["id"]), [])
-            if row and product["availability"] == "available"
+            if row and product["availability"] in _SHOWN
             else []
         )
         logo = next((m for m in images if m["kind"] == "logo"), None)
@@ -477,7 +483,8 @@ def _product_page(
         return None
     rows = _listing_rows([p["code"] for p in products])
     row = rows.get(product_code)
-    on_sale = product["availability"] == "available" and row is not None
+    # Its listing content (images, video) shows whenever the Store shows it.
+    on_sale = product["availability"] in _SHOWN and row is not None
     media = catalog.media_rows([row["id"]]).get(str(row["id"]), []) if on_sale else []
 
     def image(m: dict[str, Any]) -> dict[str, Any]:
