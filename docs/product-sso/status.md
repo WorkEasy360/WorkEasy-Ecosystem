@@ -145,6 +145,19 @@ Checked in production after the deploy:
 - `website_builder` reads **Configuration Required**, and the publish checklist names the 404 and how to resolve
   it.
 
+Follow-up release `20261203T174151Z-c9c4760` (17:42 UTC):
+
+- **Why:** the owner's screenshot showed the publish refusal repeating its advice three times.
+- **What changed:** the refusal now gives the status, the fact and the fix once each, and names the Integration
+  tab.
+- **Image:** backend delta of three files, `sha256:3aae00af…`; frontend unchanged.
+- **Backup:** `.../predeploy/workeasy/20261203T174156Z`.
+- **Tests:** product_manager, product_publisher and 10f, 251 passed.
+- **Rollback:** `20261203T162241Z-b5487bd`.
+- **Production now says:** "Status: Configuration Required.
+  https://sites.workeasy360.com/.well-known/workeasy360-sso answered HTTP 404. To resolve: Add the compatibility
+  document to the product (…), deploy it, then choose Run verification."
+
 AI Website Builder, ready but **not yet live**:
 
 - Image `workeasy360/sites/web:e039ebb9d43a` is in ECR.
