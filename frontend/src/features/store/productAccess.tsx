@@ -149,7 +149,7 @@ export interface AccessActionsProps {
   /** Whether to show Buy/Upgrade here at all - the product page has its own buy
    * box, so it shows only the access actions. */
   showBuy?: boolean;
-  /** A Store card: short labels ("Sign In", "Try Free", "Start Free"), each
+  /** A Store card: short labels ("Open", "Free Trial", "Start Free"), each
    * still named for its product, and no secondary links. */
   compact?: boolean;
   /** The product's no-cost plan from the public catalog, for a visitor who is
@@ -175,7 +175,7 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
   const [own, setOwn] = useState<ProductAccess | null>(null);
   const current = access.products[code] ?? own ?? undefined;
   const days = current?.trial_days ?? trialDays;
-  const trialLabel = compact ? "Try Free" : `Start ${days ? `${days}-day ` : ""}Free Trial`;
+  const trialLabel = compact ? "Free Trial" : `Start ${days ? `${days}-day ` : ""}Free Trial`;
   const buyTo = buyHref ?? `${paths.product(productSlug, code)}#plans`;
 
   // "Setting Up": ask again a few times, then the server's answer stands.
@@ -289,8 +289,18 @@ export function AccessActions({ code, title, productSlug, trialPlan, trialDays, 
     switch (action) {
       case "open":
         return (
-          <button type="button" className={shell.primary} onClick={open} disabled={busy !== ""} aria-label={compact ? `Sign in to ${title}` : undefined}>
-            {busy === "open" ? "Signing in…" : compact ? "Sign In" : `Sign in to ${title}`}
+          // A card says "Open" (2026-12-03: "Sign In" on a product the signed-in
+          // customer already owns read as if they were signed out); the
+          // product page names the product and the sign-in it starts.
+          <button
+            type="button"
+            className={`${shell.primary} ${busy === "open" && compact ? shell.busy : ""}`}
+            onClick={open}
+            disabled={busy !== ""}
+            aria-busy={busy === "open"}
+            aria-label={compact ? `Open ${title}` : undefined}
+          >
+            {busy === "open" ? (compact ? "Opening…" : "Signing in…") : compact ? "Open" : `Sign in to ${title}`}
           </button>
         );
       case "start_free":

@@ -2082,7 +2082,9 @@ describe("my apps and product access", () => {
   it("View Details shows the plan, its features, validity and setup, and offers only supported changes", async () => {
     mockApi(productRoutes());
     const { container } = renderOrg(<MyAppsScreen />, ["commercial.subscription.manage", "commercial.subscription.view"]);
-    fireEvent.click(await screen.findByRole("button", { name: "View details: EasyBook" }));
+    // View details is in the card's "⋯" menu (2026-12-03).
+    fireEvent.click(await screen.findByRole("button", { name: "More actions for EasyBook" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View details" }));
     const details = screen.getByRole("dialog", { name: "EasyBook" });
     expect(within(details).getByText("EasyBook Starter")).toBeInTheDocument();
     expect(await within(details).findByText("Invoices")).toBeInTheDocument();
@@ -2115,7 +2117,8 @@ describe("my apps and product access", () => {
     expect(chipCount("Expired")).toContain("1");
     await expectNoViolations(container);
 
-    fireEvent.click(within(card).getByRole("button", { name: "View details: Easy Project" }));
+    fireEvent.click(within(card).getByRole("button", { name: "More actions for Easy Project" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View details" }));
     const details = screen.getByRole("dialog", { name: "Easy Project" });
     expect(within(details).getByText("Easy Project Team")).toBeInTheDocument();
     expect(within(details).getByText(/^Ended /)).toBeInTheDocument();
@@ -2129,7 +2132,8 @@ describe("my apps and product access", () => {
     renderOrg(<MyAppsScreen />, []);
     expect(await screen.findByRole("heading", { name: "Easy Help Desk" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("heading", { name: "EasyBook" })).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "View details: Easy Help Desk" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Easy Help Desk" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View details" }));
     const details = screen.getByRole("dialog", { name: "Easy Help Desk" });
     expect(within(details).getByText("That number has a typing mistake.")).toBeInTheDocument();
     fireEvent.click(within(details).getByRole("button", { name: "Correct and send: Easy Help Desk" }));

@@ -359,6 +359,10 @@
   background: var(--w360-shell-raised);
 }
 
+.accountButton {
+  transition: background-color 0.15s ease;
+}
+
 .avatar {
   display: inline-grid;
   place-items: center;
@@ -375,6 +379,7 @@
 .accountText {
   display: grid;
   min-width: 0;
+  max-width: 220px;
   line-height: 16px;
 }
 
@@ -387,8 +392,11 @@
 }
 
 .accountRole {
+  overflow: hidden;
   font-size: var(--w360-fs-meta);
   color: var(--w360-shell-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .accountChevron {

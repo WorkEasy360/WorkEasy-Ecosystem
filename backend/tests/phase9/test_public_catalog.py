@@ -249,6 +249,15 @@ def test_platform_settings_are_permissioned_versioned_and_public_in_part(staff_l
     public = Client().get("/api/v1/public/site").json()
     # Whether to offer the public partner application (ADR-060) is public by nature.
     assert public.pop("partner_applications_enabled") is True
+    # 2026-12-03: the Store footer's company details, blank until filled in.
+    assert public.pop("company") == {
+        "legal_name": "",
+        "cin": "",
+        "gstin": "",
+        "address": "",
+        "support_phone": "",
+        "social_links": {},
+    }
     assert public == {
         "signup_enabled": False,
         "support_email": "help@example.com",

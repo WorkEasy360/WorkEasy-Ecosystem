@@ -145,6 +145,73 @@ describe("platform settings' new sections", () => {
     await waitFor(() => expect(bodyOf(calls, `PUT ${SETTINGS}`)).toEqual({ ...UNCHANGED, max_screenshots: 40 }));
   });
 
+  it("hides the Store footer's company details for an older server that does not return them", async () => {
+    mockApi({ [`GET ${SETTINGS}`]: [ok(CURRENT)] });
+    asStaff([SETTINGS_VIEW, SETTINGS_MANAGE], <PlatformSettingsScreen />);
+    await screen.findByText("Company name");
+    expect(screen.queryByText("Company details (Store footer)")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit company details" })).toBeNull();
+  });
+
+  it("sets the Store footer's company details (2026-12-03): checked before Save, sent with every save", async () => {
+    const withFooter = {
+      ...CURRENT,
+      company_address: "12, MG Road\nBengaluru 560001",
+      company_cin: "",
+      company_gstin: "",
+      support_phone: "",
+      social_links: { linkedin: "https://www.linkedin.com/company/workeasy360" },
+      social_link_keys: ["linkedin", "x", "facebook", "instagram", "youtube"],
+    };
+    const calls = mockApi({ [`GET ${SETTINGS}`]: [ok(withFooter)], [`PUT ${SETTINGS}`]: [ok({ ...withFooter, version: 8 })] });
+    const { container } = asStaff([SETTINGS_VIEW, SETTINGS_MANAGE], <PlatformSettingsScreen />);
+    expect(await screen.findByText("Company details (Store footer)")).toBeInTheDocument();
+    expect(screen.getByText("Shown in the Store footer when filled in. Leave blank to hide.")).toBeInTheDocument();
+    expect(screen.getByText("CIN").nextElementSibling).toHaveTextContent("Not set");
+    expect(screen.getByText("Social links").nextElementSibling).toHaveTextContent("LinkedIn");
+    await expectNoViolations(container);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit company details" }));
+    expect(screen.getByLabelText("Registered address")).toHaveValue("12, MG Road\nBengaluru 560001");
+    expect(screen.getByLabelText("LinkedIn")).toHaveValue("https://www.linkedin.com/company/workeasy360");
+    const save = () => screen.getByRole("button", { name: "Save" });
+
+    fireEvent.change(screen.getByLabelText("CIN (Corporate Identity Number)"), { target: { value: "U72900KA2020PTC12345" } });
+    expect(screen.getByText(/Enter the 21-character CIN/)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("CIN (Corporate Identity Number)"), { target: { value: " u72900ka2020ptc123456 " } });
+
+    fireEvent.change(screen.getByLabelText("GSTIN"), { target: { value: "29ABCDE1234F1Y5" } });
+    expect(screen.getByText(/Enter the 15-character GSTIN/)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("GSTIN"), { target: { value: "29abcde1234f1z5" } });
+
+    fireEvent.change(screen.getByLabelText("Support phone"), { target: { value: "call us" } });
+    expect(screen.getByText(/Use digits, spaces and/)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Support phone"), { target: { value: " +91 (80)  4000-1234 " } });
+
+    for (const wrong of ["http://x.com/workeasy360", "javascript:alert(1)"]) {
+      fireEvent.change(screen.getByLabelText("X (Twitter)"), { target: { value: wrong } });
+      expect(screen.getByText("Enter an https:// address.")).toBeInTheDocument();
+      expect(save()).toBeDisabled();
+    }
+    fireEvent.change(screen.getByLabelText("X (Twitter)"), { target: { value: " https://x.com/workeasy360 " } });
+    fireEvent.change(screen.getByLabelText("LinkedIn"), { target: { value: "" } });
+    expect(save()).toBeEnabled();
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(bodyOf(calls, `PUT ${SETTINGS}`)).toEqual({
+        ...UNCHANGED,
+        company_address: "12, MG Road\nBengaluru 560001",
+        company_cin: "U72900KA2020PTC123456",
+        company_gstin: "29ABCDE1234F1Z5",
+        support_phone: "+91 (80) 4000-1234",
+        social_links: { x: "https://x.com/workeasy360" },
+      }),
+    );
+  });
+
   it("starts the rate field from what is stored, and clearing it goes back to the default", async () => {
     const calls = mockApi({ [`GET ${SETTINGS}`]: [ok({ ...CURRENT, tax_rate_bp: 1250 })], [`PUT ${SETTINGS}`]: [ok(CURRENT)] });
     asStaff([SETTINGS_VIEW, SETTINGS_MANAGE], <PlatformSettingsScreen />);

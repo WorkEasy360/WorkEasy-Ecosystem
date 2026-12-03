@@ -553,11 +553,15 @@ export function AdminAccount({
   name,
   email,
   role,
+  detail,
   entries,
 }: {
   name: string;
   email: string;
   role: string;
+  /** A longer line for the menu's header only - never the button, which keeps
+   * to the name and role (the User Admin's organization, 2026-12-03). */
+  detail?: string;
   entries: MenuItem[];
 }) {
   const shownName = name || email || "Your account";
@@ -572,6 +576,7 @@ export function AdminAccount({
           <strong>{shownName}</strong>
           {email && email !== shownName && <span>{email}</span>}
           <span>{role}</span>
+          {detail && <span>{detail}</span>}
         </>
       }
       triggerContent={

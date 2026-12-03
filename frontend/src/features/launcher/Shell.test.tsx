@@ -207,7 +207,7 @@ describe("the seven-menu sidebar and top bar (2026-11-11)", () => {
     await screen.findByRole("heading", { name: "Page" });
   }
 
-  const sidebar = () => screen.getByRole("navigation", { name: "User Admin" });
+  const sidebar = () => screen.getByRole("navigation", { name: "My Account" });
 
   beforeEach(() => replace.mockReset());
 
@@ -256,7 +256,13 @@ describe("the seven-menu sidebar and top bar (2026-11-11)", () => {
     expect(within(header).getByRole("button", { name: /^Search products, subscriptions, invoices, tickets…\s*\(Ctrl\+K\)$/ })).toBeInTheDocument();
     expect(within(header).getByRole("button", { name: /^Notifications/ })).toBeInTheDocument();
     expect(within(header).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/o/acme/help");
-    expect(within(header).getByRole("button", { name: /^Account menu for Ada Lovelace Member · Acme/ })).toBeInTheDocument();
+    // The account button keeps to the name and role; a long organization name is
+    // on the switcher (cut, with its full name as a tooltip), not under the name.
+    expect(within(header).getByRole("button", { name: "Account menu for Ada Lovelace Member" })).toBeInTheDocument();
+    expect(within(header).getByText("Acme")).toHaveAttribute("title", "Acme");
+    // Customers read "My Account", not "User Admin".
+    expect(screen.getByRole("navigation", { name: "My Account" })).toHaveTextContent(/^My Account/);
+    expect(screen.queryByText("User Admin")).toBeNull();
   });
 });
 
@@ -304,8 +310,9 @@ describe("the account menu (unified login, ADR-066)", () => {
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.trim());
     expect(items).toEqual(["My Profile", "Switch Organization", "Switch Account", "Account & Security", "Logout"]);
     expect(screen.getByRole("menuitem", { name: "Switch Organization" })).toHaveAttribute("href", "/organizations/select");
-    // The header names the current organization.
-    expect(screen.getByRole("button", { name: /^Account menu for Rahul Sharma Member · Acme/ })).toBeInTheDocument();
+    // The menu's header names the current organization; the button says only the name and role.
+    expect(screen.getByRole("button", { name: "Account menu for Rahul Sharma Member" })).toBeInTheDocument();
+    expect(screen.getByRole("menu")).toHaveTextContent("Acme");
   });
 
   it("switches account through the server, forgets this person's browser state and loads the next page afresh", async () => {

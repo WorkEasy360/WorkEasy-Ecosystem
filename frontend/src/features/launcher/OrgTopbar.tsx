@@ -51,7 +51,10 @@ export function OrgSwitcher({ slug, name }: { slug: string; name: string }) {
   const content = (
     <>
       <Icon name="building" size={18} />
-      <span className={styles.orgName}>{name}</span>
+      {/* A long name is cut with an ellipsis; the tooltip says it whole. */}
+      <span className={styles.orgName} title={name}>
+        {name}
+      </span>
     </>
   );
   if (!others || others.length === 0) {

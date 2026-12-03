@@ -10,19 +10,19 @@ import type { EffectiveSignIn, ProductSignInMode, ProductSignInRow, SignInPrefer
 export const DEFAULT_LABELS: Record<EffectiveSignIn, { label: string; hint: string }> = {
   ask_once: {
     label: "Ask the first time I open each product after signing in",
-    hint: "Choose to continue with this account or use a different one the first time, then the product opens straight away until you sign out.",
+    hint: "The first time you open a product, you pick which account to use. After that it opens directly until you sign out.",
   },
   auto_sso: {
     label: "Automatically sign me in to eligible Workeasy360 products",
-    hint: "Products open straight away with your Workeasy360 account. No second password.",
+    hint: "Products open directly with your Workeasy360 account. No second password.",
   },
   ask: {
     label: "Ask me each time",
-    hint: "Choose between your Workeasy360 account and the product's own sign-in whenever you open a product.",
+    hint: "Every time you open a product, you choose your Workeasy360 account or the product's own sign-in.",
   },
   product_login: {
     label: "Prefer each product's own sign-in",
-    hint: "Go to the product's own sign-in page where it has one. Products that only use Workeasy360 will ask you.",
+    hint: "Products that have their own sign-in page open there. Products that only use Workeasy360 ask you instead.",
   },
 };
 
@@ -71,16 +71,18 @@ export const SSO_STATE_LABELS: Record<SsoState, string> = {
   integration_required: "Integration required",
 };
 
-/** The one line a product card or a settings row says about what happens. */
+/** The one line a product card or a settings row says about what happens
+ * (2026-12-03, the owner's review: plain words). One sentence with no full
+ * stop, because the Sign-in preferences page says it as "Saved: <it>." */
 export function whatHappens(row: Pick<ProductSignInRow, "sso" | "effective" | "constraint">, productName: string): string {
   if (row.sso !== "enabled") return "Separate product sign-in required";
-  if (row.effective === "auto_sso") return "Opens with your Workeasy360 account";
-  if (row.effective === "ask_once") return "Asks which account the first time after you sign in, then opens straight away";
+  if (row.effective === "auto_sso") return "Opens directly with your Workeasy360 account";
+  if (row.effective === "ask_once") return "You pick which account to use the first time, then it opens directly";
   if (row.effective === "product_login") return `Opens ${productName}'s own sign-in page`;
   if (row.constraint === "product_requires_sso") {
-    return `${productName} only uses Workeasy360 sign-in, so Workeasy360 will ask you each time`;
+    return `${productName} only works with Workeasy360 sign-in, so you choose your account each time`;
   }
-  return "Workeasy360 asks how you want to sign in";
+  return "You choose how to sign in each time you open it";
 }
 
 /** An account-trail entry for a preference change: the server records

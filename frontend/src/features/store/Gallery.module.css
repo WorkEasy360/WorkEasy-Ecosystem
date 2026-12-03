@@ -396,19 +396,59 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px;
   min-width: 0;
 }
 
+/* 2026-12-03: the strip scrolls sideways without a native scrollbar - the
+ * arrows beside it, a swipe or the arrow keys move it. Room around each
+ * thumbnail for the chosen one's ring. */
 .mediaThumbs {
   display: flex;
+  flex: 0 1 auto;
   gap: 8px;
+  min-width: 0;
   margin: 0;
-  padding: 2px;
+  padding: 4px;
   list-style: none;
-  max-width: 100%;
+  max-width: calc(100% - 96px);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mediaThumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.stripNav {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px solid var(--store-line, #e5e7eb);
+  border-radius: 999px;
+  background: var(--store-surface, #ffffff);
+  color: var(--store-ink, #101828);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.stripNav:hover {
+  border-color: var(--store-green, #007a3d);
+  background: var(--store-green-soft, #e6f4ec);
+  color: var(--store-green, #007a3d);
+}
+
+.stripNav:focus-visible {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
 }
 
 .mediaThumb {
@@ -425,7 +465,10 @@
   border-radius: 8px;
   cursor: pointer;
   flex: 0 0 auto;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease;
 }
 
 .mediaThumb img {
@@ -444,9 +487,21 @@
   border-color: var(--store-green, #007a3d);
 }
 
-.mediaThumb[aria-pressed="true"] {
+.mediaThumb {
+  opacity: 0.78;
+}
+
+.mediaThumb:hover {
+  opacity: 1;
+}
+
+/* The chosen item: full strength, a green border and a ring outside it. */
+.mediaThumb[aria-current="true"] {
+  opacity: 1;
   border-color: var(--store-green, #007a3d);
-  box-shadow: 0 0 0 2px var(--store-green-soft, #e6f4ec);
+  box-shadow:
+    0 0 0 2px var(--store-surface, #ffffff),
+    0 0 0 4px var(--store-green, #007a3d);
 }
 
 .mediaThumb:focus-visible {
@@ -455,6 +510,7 @@
 }
 
 .mediaNames {
+  flex-basis: 100%;
   margin: 0;
   color: var(--store-muted, #475467);
   font-size: 0.82rem;
@@ -465,5 +521,12 @@
   .mediaThumb {
     width: 96px;
     height: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mediaThumb,
+  .stripNav {
+    transition: none;
   }
 }

@@ -3,11 +3,11 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { adminApi, type CatalogProduct, type CustomerRow, type ProductSource } from "@/lib/api/controlPlane";
-import { adminConsoleApi, type PlatformSettings, type StaffOrderRow, type StaffRoleRow } from "@/lib/api/adminConsole";
+import { adminConsoleApi, type PlatformSettings, type SocialNetwork, type StaffOrderRow, type StaffRoleRow } from "@/lib/api/adminConsole";
 import { can, useAdmin } from "./ControlShell";
 import { LoadGate, autoReason, describeError, pagedTable, useLoad, usePaged } from "./ui";
 import { DialogHead, Modal, dialog, FormPopup } from "./Modal";
-import { TextField } from "./widgets";
+import { TextAreaField, TextField } from "./widgets";
 import {
   Alert,
   Avatar,
@@ -468,8 +468,37 @@ type SettingsDraft = Pick<
   | "notifications_email"
   | "partner_legacy_kyc_policy"
   | "partner_suspended_commission_policy"
-> & { tax_rate: string; max_screenshots: string };
-type SectionKey = "company" | "signup" | "applications" | "partners" | "contact" | "billing" | "store" | "notifications";
+> & {
+  tax_rate: string;
+  max_screenshots: string;
+  company_cin: string;
+  company_gstin: string;
+  support_phone: string;
+  social_links: Record<SocialNetwork, string>;
+};
+type SectionKey = "company" | "signup" | "applications" | "partners" | "contact" | "billing" | "store" | "footer" | "notifications";
+
+/** 2026-12-03: the networks the Store footer may link to, as the card names them. */
+const SOCIAL_NETWORKS: { key: SocialNetwork; label: string }[] = [
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "x", label: "X (Twitter)" },
+  { key: "facebook", label: "Facebook" },
+  { key: "instagram", label: "Instagram" },
+  { key: "youtube", label: "YouTube" },
+];
+/** The shapes the server checks, checked here first so a typo shows before Save. */
+const CIN_SHAPE = /^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/;
+const GSTIN_SHAPE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const PHONE_SHAPE = /^[0-9+()\- ]{1,32}$/;
+const identifier = (text: string) => text.replace(/\s+/g, "").toUpperCase();
+const httpsLink = (text: string) => {
+  if (text.length > 300 || !text.startsWith("https://") || /\s/.test(text)) return false;
+  try {
+    return new URL(text).hostname.includes(".");
+  } catch {
+    return false;
+  }
+};
 
 export function PlatformSettingsScreen() {
   const { permissions } = useAdmin();
@@ -503,6 +532,10 @@ const draftOf = (s: PlatformSettings): SettingsDraft => ({
   partner_suspended_commission_policy: s.partner_suspended_commission_policy ?? "accrue",
   tax_rate: taxRateText(s.tax_rate_bp),
   max_screenshots: s.max_screenshots === undefined ? "" : String(s.max_screenshots),
+  company_cin: s.company_cin ?? "",
+  company_gstin: s.company_gstin ?? "",
+  support_phone: s.support_phone ?? "",
+  social_links: { linkedin: "", x: "", facebook: "", instagram: "", youtube: "", ...s.social_links },
 });
 
 /** The settings in force, one card per section, each edited in place (Save /
@@ -528,15 +561,36 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
   const shots = /^\d+$/.test(shotsText) ? Number(shotsText) : NaN;
   const shotsKnown = settings.max_screenshots !== undefined;
   const shotsInvalid = shotsKnown && !(Number.isInteger(shots) && shots >= shotsLow && shots <= shotsHigh);
+  // 2026-12-03: the Store footer's company details; hidden for an older server.
+  const footerKnown = settings.company_cin !== undefined;
+  const cin = identifier(draft.company_cin);
+  const gstin = identifier(draft.company_gstin);
+  const phone = draft.support_phone.trim().replace(/\s+/g, " ");
+  const links = Object.fromEntries(
+    SOCIAL_NETWORKS.map(({ key }) => [key, draft.social_links[key].trim()] as const).filter(([, url]) => url !== ""),
+  ) as Partial<Record<SocialNetwork, string>>;
+  const footerErrors = {
+    cin: cin && !CIN_SHAPE.test(cin) ? "Enter the 21-character CIN, for example U72900KA2020PTC123456." : undefined,
+    gstin: gstin && !GSTIN_SHAPE.test(gstin) ? "Enter the 15-character GSTIN, for example 29ABCDE1234F1Z5." : undefined,
+    phone: phone && !(PHONE_SHAPE.test(phone) && /\d/.test(phone)) ? "Use digits, spaces and + - ( ), up to 32 characters." : undefined,
+    links: Object.fromEntries(
+      Object.entries(links)
+        .filter(([, url]) => !httpsLink(url))
+        .map(([key]) => [key, "Enter an https:// address."]),
+    ) as Partial<Record<SocialNetwork, string>>,
+  };
+  const footerInvalid =
+    footerKnown && Boolean(footerErrors.cin || footerErrors.gstin || footerErrors.phone || Object.keys(footerErrors.links).length);
+  const invalid = taxInvalid || shotsInvalid || footerInvalid;
 
-  const open = (key: SectionKey) => {
+  const open =(key: SectionKey) => {
     setDraft(draftOf(settings));
     setError(null);
     setEditing(key);
   };
 
   const save = async () => {
-    if (taxInvalid || shotsInvalid) return;
+    if (invalid) return;
     setBusy(true);
     setError(null);
     try {
@@ -555,6 +609,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
         tax_rate_bp: taxRateBp,
         notifications_email: draft.notifications_email.trim(),
         ...(shotsKnown ? { max_screenshots: shots } : {}),
+        ...(footerKnown ? { company_cin: cin, company_gstin: gstin, support_phone: phone, social_links: links } : {}),
         version: settings.version,
       });
       setEditing(null);
@@ -597,7 +652,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
         <Button onClick={() => setEditing(null)} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="primary" loading={busy} disabled={taxInvalid || shotsInvalid} onClick={() => void save()}>
+        <Button variant="primary" loading={busy} disabled={invalid} onClick={() => void save()}>
           Save
         </Button>
       </div>
@@ -612,7 +667,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
             <div className={local.formGrid}>
               <TextField label="Company name" maxLength={200} value={draft.company_name} onChange={(v) => setDraft({ ...draft, company_name: v })} />
               <TextField label="Legal name" maxLength={200} value={draft.company_legal_name} onChange={(v) => setDraft({ ...draft, company_legal_name: v })} />
-              <TextField label="Address" maxLength={500} hint="Saved as one line." value={draft.company_address} onChange={(v) => setDraft({ ...draft, company_address: v })} />
+              <TextAreaField label="Address" maxLength={500} rows={3} value={draft.company_address} onChange={(v) => setDraft({ ...draft, company_address: v })} />
               <TextField label="Tax ID" maxLength={64} value={draft.company_tax_id} onChange={(v) => setDraft({ ...draft, company_tax_id: v })} />
             </div>
             {footer}
@@ -623,7 +678,7 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
             items={[
               { label: "Company name", value: settings.company_name || notSet("company", "a company name") },
               { label: "Legal name", value: settings.company_legal_name || notSet("company", "a legal name") },
-              { label: "Address", value: settings.company_address || notSet("company", "an address") },
+              { label: "Address", value: settings.company_address ? <span className={local.lines}>{settings.company_address}</span> : notSet("company", "an address") },
               { label: "Tax ID", value: settings.company_tax_id || notSet("company", "a tax ID") },
             ]}
           />
@@ -816,6 +871,97 @@ function SettingsSections({ settings, manage, onSaved }: { settings: PlatformSet
             </>
           ) : (
             <DescriptionList items={[{ label: "Screenshots per product", value: String(settings.max_screenshots) }]} />
+          )}
+        </Card>
+      )}
+
+      {footerKnown && (
+        <Card
+          title="Company details (Store footer)"
+          description="Shown in the Store footer when filled in. Leave blank to hide."
+          actions={editButton("footer", "Edit company details")}
+        >
+          {editing === "footer" ? (
+            <>
+              <div className={local.formGrid}>
+                <TextField
+                  label="Registered name"
+                  maxLength={200}
+                  hint="The same legal name as in Company information."
+                  value={draft.company_legal_name}
+                  onChange={(v) => setDraft({ ...draft, company_legal_name: v })}
+                />
+                <TextField
+                  label="CIN (Corporate Identity Number)"
+                  maxLength={25}
+                  autoCapitalize="characters"
+                  value={draft.company_cin}
+                  onChange={(v) => setDraft({ ...draft, company_cin: v })}
+                  error={footerErrors.cin}
+                />
+                <TextField
+                  label="GSTIN"
+                  maxLength={19}
+                  autoCapitalize="characters"
+                  value={draft.company_gstin}
+                  onChange={(v) => setDraft({ ...draft, company_gstin: v })}
+                  error={footerErrors.gstin}
+                />
+                <TextField
+                  label="Support phone"
+                  type="tel"
+                  maxLength={32}
+                  value={draft.support_phone}
+                  onChange={(v) => setDraft({ ...draft, support_phone: v })}
+                  error={footerErrors.phone}
+                />
+                <TextAreaField
+                  label="Registered address"
+                  maxLength={500}
+                  rows={3}
+                  hint="Line breaks are kept."
+                  value={draft.company_address}
+                  onChange={(v) => setDraft({ ...draft, company_address: v })}
+                />
+              </div>
+              <div className={local.formGrid}>
+                {SOCIAL_NETWORKS.map(({ key, label }) => (
+                  <TextField
+                    key={key}
+                    label={label}
+                    type="url"
+                    maxLength={300}
+                    placeholder="https://"
+                    value={draft.social_links[key]}
+                    onChange={(v) => setDraft({ ...draft, social_links: { ...draft.social_links, [key]: v } })}
+                    error={footerErrors.links[key]}
+                  />
+                ))}
+              </div>
+              {footer}
+            </>
+          ) : (
+            <DescriptionList
+              columns={2}
+              items={[
+                { label: "Registered name", value: settings.company_legal_name || notSet("footer", "a registered name") },
+                { label: "CIN", value: settings.company_cin || notSet("footer", "a CIN") },
+                { label: "GSTIN", value: settings.company_gstin || notSet("footer", "a GSTIN") },
+                { label: "Support phone", value: settings.support_phone || notSet("footer", "a support phone") },
+                {
+                  label: "Registered address",
+                  value: settings.company_address ? <span className={local.lines}>{settings.company_address}</span> : notSet("footer", "a registered address"),
+                },
+                {
+                  label: "Social links",
+                  value: SOCIAL_NETWORKS.some(({ key }) => settings.social_links?.[key])
+                    ? SOCIAL_NETWORKS.filter(({ key }) => settings.social_links?.[key])
+                        .map(({ label }) => label)
+                        .join(", ")
+                    : notSet("footer", "social links"),
+                },
+              ]}
+            />
           )}
         </Card>
       )}

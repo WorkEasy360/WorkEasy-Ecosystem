@@ -1,7 +1,8 @@
 """Platform settings and the public site's configuration (Phase 9).
 
 ``public_site`` is what an anonymous visitor's browser may know: whether it can
-sign up, where to write, and the catalog's default currency. It is cached for a
+sign up, where to write, the catalog's default currency and the company details
+the Store footer shows (``company``, 2026-12-03). It is cached for a
 short time because every public page asks for it and it changes a few times a
 year; a change reaches visitors within ``CACHE_SECONDS``.
 
@@ -12,6 +13,7 @@ audited with the values before and after, optimistic version).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from django.conf import settings
@@ -31,7 +33,9 @@ logger = get_logger(__name__)
 VIEW = "platform.staff_settings.view"
 MANAGE = "platform.staff_settings.manage"
 
-CACHE_KEY = "w360:site:settings:v1"
+#: v2 (2026-12-03): the payload gained ``company``; a new key so a cached v1
+#: answer is never served without it.
+CACHE_KEY = "w360:site:settings:v2"
 CACHE_SECONDS = 30
 
 
@@ -67,6 +71,27 @@ def _values(row: Any) -> dict[str, Any]:
     }
 
 
+def company_details(row: Any) -> dict[str, Any]:
+    """What the Store footer shows (2026-12-03): each value blank, ``social_links``
+    ``{}``, until the Super Admin fills it in (no row: all blank). Only the known
+    networks with an https address are ever returned, whatever the row holds."""
+    links = getattr(row, "social_links", None)
+    return {
+        "legal_name": str(getattr(row, "company_legal_name", "") or ""),
+        "cin": str(getattr(row, "company_cin", "") or ""),
+        "gstin": str(getattr(row, "company_gstin", "") or ""),
+        "address": str(getattr(row, "company_address", "") or ""),
+        "support_phone": str(getattr(row, "support_phone", "") or ""),
+        "social_links": {
+            key: links[key]
+            for key in SOCIAL_LINK_KEYS
+            if isinstance(links, dict)
+            and isinstance(links.get(key), str)
+            and links[key].startswith("https://")
+        },
+    }
+
+
 def public_site() -> dict[str, Any]:
     """The public subset. Cached briefly; a cache outage falls back to the
     database rather than failing a public page."""
@@ -76,7 +101,8 @@ def public_site() -> dict[str, Any]:
         cached = None
     if isinstance(cached, dict):
         return cached
-    values = _values(_row())
+    row = _row()
+    values = {**_values(row), "company": company_details(row)}
     try:
         cache.set(CACHE_KEY, values, CACHE_SECONDS)
     except Exception as exc:
@@ -144,6 +170,99 @@ def screenshot_limit() -> int:
     return int(row.max_screenshots) if row is not None else DEFAULT_MAX_SCREENSHOTS
 
 
+#: 2026-12-03: the company details the Store footer shows. All optional; each
+#: is checked for its shape only when filled in.
+SOCIAL_LINK_KEYS = ("linkedin", "x", "facebook", "instagram", "youtube")
+SOCIAL_LINK_MAX = 300
+COMPANY_CIN_MAX = 21
+COMPANY_GSTIN_MAX = 15
+SUPPORT_PHONE_MAX = 32
+#: The Indian Corporate Identity Number: listing status (L/U), industry code,
+#: state, year of incorporation, ownership, registration number.
+_CIN_SHAPE = re.compile(r"[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}")
+#: GSTIN: state code, PAN, entity number, "Z", check character.
+_GSTIN_SHAPE = re.compile(r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
+_PHONE_SHAPE = re.compile(r"[0-9+()\- ]+")
+
+
+def _plain(raw: Any, field: str) -> str:
+    """A text value from a settings body: a string (or empty), never anything else."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise SecurityPolicyValidationError("Enter text or leave it empty.", field=field)
+    return raw
+
+
+def _identifier(raw: Any, field: str, shape: re.Pattern[str], message: str) -> str:
+    """A CIN or GSTIN: spaces dropped, upper case, the official shape or empty."""
+    value = "".join(_plain(raw, field).split()).upper()
+    if value and not shape.fullmatch(value):
+        raise SecurityPolicyValidationError(message, field=field)
+    return value
+
+
+def _support_phone(raw: Any) -> str:
+    value = " ".join(_plain(raw, "support_phone").split())
+    if value and (
+        len(value) > SUPPORT_PHONE_MAX
+        or not _PHONE_SHAPE.fullmatch(value)
+        or not any(ch.isdigit() for ch in value)
+    ):
+        raise SecurityPolicyValidationError(
+            f"Enter a phone number of up to {SUPPORT_PHONE_MAX} digits, spaces "
+            "and + - ( ), or leave it empty.",
+            field="support_phone",
+        )
+    return value
+
+
+def _social_links(raw: Any) -> dict[str, str]:
+    """Only the known networks, each an https address; an empty value drops it."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import URLValidator
+
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise SecurityPolicyValidationError(
+            "Social links must be a set of network: address pairs.",
+            field="social_links",
+        )
+    unknown = sorted(str(key) for key in raw if key not in SOCIAL_LINK_KEYS)
+    if unknown:
+        raise SecurityPolicyValidationError(
+            f"Unknown social network: {', '.join(unknown)[:80]}. "
+            f"Use {', '.join(SOCIAL_LINK_KEYS)}.",
+            field="social_links",
+        )
+    https_only = URLValidator(schemes=["https"])
+    links: dict[str, str] = {}
+    for key in SOCIAL_LINK_KEYS:
+        value = _plain(raw.get(key), "social_links").strip()
+        if not value:
+            continue
+        try:
+            if len(value) > SOCIAL_LINK_MAX or not value.startswith("https://"):
+                raise ValidationError("not https")
+            https_only(value)
+        except ValidationError as exc:
+            raise SecurityPolicyValidationError(
+                f"The {key} link must be an https:// address of up to "
+                f"{SOCIAL_LINK_MAX} characters.",
+                field="social_links",
+            ) from exc
+        links[key] = value
+    return links
+
+
+def _address(raw: Any) -> str:
+    """The address as lines: spaces collapsed within each line, blank lines
+    dropped (2026-12-03; it was folded into one line before)."""
+    lines = (" ".join(line.split()) for line in str(raw or "").splitlines())
+    return "\n".join(line for line in lines if line)[:500]
+
+
 def support_email() -> str:
     return str(public_site()["support_email"] or settings.DEFAULT_FROM_EMAIL)
 
@@ -170,6 +289,13 @@ def settings_view(ctx: TenantContext) -> dict[str, Any]:
         "currencies": [code.value for code in CurrencyCode],
         "max_screenshots": row.max_screenshots if row else DEFAULT_MAX_SCREENSHOTS,
         "max_screenshots_range": list(MAX_SCREENSHOTS_RANGE),
+        # 2026-12-03: the Store footer's company details (legal name and
+        # address are the company fields above).
+        "company_cin": row.company_cin if row else "",
+        "company_gstin": row.company_gstin if row else "",
+        "support_phone": row.support_phone if row else "",
+        "social_links": company_details(row)["social_links"],
+        "social_link_keys": list(SOCIAL_LINK_KEYS),
         "version": row.version if row else 0,
     }
 
@@ -255,6 +381,38 @@ def update_settings(
             if current_row is not None
             else DEFAULT_MAX_SCREENSHOTS
         )
+
+    # 2026-12-03: the Store footer's company details. Absent keeps the stored
+    # value (an older settings page does not send them); present is checked.
+    def _kept(field: str, default: Any) -> Any:
+        return getattr(current_row, field) if current_row is not None else default
+
+    footer = {
+        "company_cin": _identifier(
+            body.get("company_cin"),
+            "company_cin",
+            _CIN_SHAPE,
+            "Enter the 21-character Corporate Identity Number "
+            "(for example U72900KA2020PTC123456), or leave it empty.",
+        )
+        if "company_cin" in body
+        else _kept("company_cin", ""),
+        "company_gstin": _identifier(
+            body.get("company_gstin"),
+            "company_gstin",
+            _GSTIN_SHAPE,
+            "Enter the 15-character GSTIN (for example 29ABCDE1234F1Z5), "
+            "or leave it empty.",
+        )
+        if "company_gstin" in body
+        else _kept("company_gstin", ""),
+        "support_phone": _support_phone(body.get("support_phone"))
+        if "support_phone" in body
+        else _kept("support_phone", ""),
+        "social_links": _social_links(body.get("social_links"))
+        if "social_links" in body
+        else dict(_kept("social_links", None) or {}),
+    }
     legacy = _policy("partner_legacy_kyc_policy", LEGACY_KYC_POLICIES, "allow")
     suspended = _policy(
         "partner_suspended_commission_policy", SUSPENDED_COMMISSION_POLICIES, "accrue"
@@ -271,13 +429,14 @@ def update_settings(
         "company_legal_name": " ".join(str(body.get("company_legal_name") or "").split())[
             :200
         ],
-        "company_address": " ".join(str(body.get("company_address") or "").split())[:500],
+        "company_address": _address(body.get("company_address")),
         "company_tax_id": " ".join(str(body.get("company_tax_id") or "").split())[:64],
         "tax_rate_bp": tax,
         "notifications_email": _email(
             body.get("notifications_email"), "notifications_email"
         ),
         "max_screenshots": screenshots,
+        **footer,
     }
     with transaction.atomic():
         row = PlatformSettings.objects.select_for_update().filter(id=1).first()

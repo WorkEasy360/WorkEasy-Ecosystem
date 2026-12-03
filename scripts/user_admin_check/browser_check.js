@@ -88,7 +88,7 @@ async function clickText(page, label, selector = "button, a") {
 
 /** The sidebar's seven menus: the top-level entries of the User Admin navigation. */
 const menus = (page) =>
-  page.$$eval('nav[aria-label="User Admin"] > div > ul > li > a, nav[aria-label="User Admin"] > div > ul > li > button', (els) =>
+  page.$$eval('nav[aria-label="My Account"] > div > ul > li > a, nav[aria-label="My Account"] > div > ul > li > button', (els) =>
     els.map((e) => e.textContent.trim()),
   );
 
@@ -234,7 +234,7 @@ const PAGES = [
     // The drawer on a phone.
     await o.setViewport({ width: 390, height: 844 });
     await o.click('button[aria-label="Menu"]');
-    await o.waitForSelector('nav[aria-label="User Admin"][data-open]', { timeout: 10000 });
+    await o.waitForSelector('nav[aria-label="My Account"][data-open]', { timeout: 10000 });
     check("O17 the phone menu is a drawer that opens", true, "");
     await shot(o, "drawer-390", false);
     await o.keyboard.press("Escape");
@@ -243,13 +243,13 @@ const PAGES = [
     // The icon rail.
     await clickText(o, "Collapse menu");
     await o.waitForSelector('[data-rail]', { timeout: 10000 });
-    const rail = await o.$eval('nav[aria-label="User Admin"]', (n) => n.getBoundingClientRect().width);
+    const rail = await o.$eval('nav[aria-label="My Account"]', (n) => n.getBoundingClientRect().width);
     check("O18 the menu folds to an icon rail on desktop", rail <= 80, rail);
     await shot(o, "rail-1440", false);
     await clickText(o, "Expand menu");
     // Sub-menus open with their menu.
-    await o.click('nav[aria-label="User Admin"] button[aria-expanded="false"]');
-    const opened = await o.$$eval('nav[aria-label="User Admin"] ul ul a', (as) => as.map((a) => a.textContent.trim()));
+    await o.click('nav[aria-label="My Account"] button[aria-expanded="false"]');
+    const opened = await o.$$eval('nav[aria-label="My Account"] ul ul a', (as) => as.map((a) => a.textContent.trim()));
     check("O19 a menu's sub-menu shows when it is opened", opened.length > 0, opened.join(", "));
 
     // Every page: loads, one h1, no sideways scroll, axe clean.

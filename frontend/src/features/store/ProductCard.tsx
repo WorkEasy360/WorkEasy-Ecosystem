@@ -2,48 +2,36 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { productGlyph } from "@/components/productGlyph";
 import { Icon } from "@/components/sidebar/icons";
 import type { PublicStoreCard } from "@/lib/api/public";
 import { shelfPrice, taxNote } from "@/features/storefront/StoreBrowser";
 import { perLabel, trialAdjective } from "./format";
 import { AccessActions, useProductAccess } from "./productAccess";
+import { useMyAccount } from "./account";
 import { useStorePaths } from "./surface";
 import styles from "./StorePages.module.css";
 import card from "./ProductCard.module.css";
 import shell from "./Store.module.css";
 
 /**
- * One product on the Store's shelf - the compact card of the Store redesign
- * (2026-11-30): icon, name, one optional badge, a two-line description, at most
- * two tags, the starting price with its period and GST, and two buttons side by
- * side - the product's one primary action and View Details. Everything longer
- * (features, plans, setup) is on the product page.
+ * One product on the Store's shelf (Store redesign 2026-11-30; polish
+ * 2026-12-03): the product's icon, name, one optional badge, a two-line
+ * description, its first three key highlights, the starting price with its
+ * period and GST, and two equal buttons - the product's one primary action and
+ * View Details. A product the signed-in organization holds says "Owned" (or "On
+ * trial") and offers Open and Manage instead.
  *
  * Every value is the server's (`GET public/store`); nothing here prices
  * anything. The primary action is the server's access decision once the
- * customer is signed in; for a visitor it is Try Free / Start Free / Buy Now from
- * what the public catalog offers - the checkout signs in and checks again.
+ * customer is signed in; for a visitor it is Free Trial / Start Free / Buy Now
+ * from what the public catalog offers - the checkout signs in and checks again.
  */
 
-/** Which icon a product tile shows: the Product Manager's icon key where it maps
- * to one of ours, else one picked from the category's words. */
-const ICON_FOR: [RegExp, string][] = [
-  [/crm|sales|lead|customer/i, "users"],
-  [/help ?desk|support|ticket/i, "headset"],
-  [/appointment|booking|schedul/i, "calendar"],
-  [/book|account|invoice|financ|bill/i, "receipt"],
-  [/project|task|operat/i, "layers"],
-  [/\blms\b|learn|course|training/i, "book"],
-  [/market|campaign/i, "megaphone"],
-  [/\bhr|people|attendance|payroll/i, "users"],
-  [/\bai\b|bot|gpt|intelligen/i, "sparkles"],
-  [/chat|whatsapp|messag|communicat/i, "chat"],
-];
-
+/** Which icon a product tile shows: the one product icon set the whole
+ * platform draws (2026-12-03, `components/productGlyph`). */
 export function tileIcon(item: { icon?: string; category?: string; name?: string; title?: string }): string {
-  const words = `${item.icon ?? ""} ${item.category ?? ""} ${item.name ?? ""} ${item.title ?? ""}`;
-  for (const [re, icon] of ICON_FOR) if (re.test(words)) return icon;
-  return "box";
+  return productGlyph(item);
 }
 
 /** The card accents (the Super Admin's choice, `catalog.domain.ACCENTS`). */
@@ -136,6 +124,18 @@ export function CardIcon({ item, accent, size = 44 }: { item: Pick<PublicStoreCa
   );
 }
 
+/** The product's icon on its accent tint - the Store's one icon style for cards,
+ * the hero and the menus (2026-12-03: uploaded logos came in every size and
+ * shape, some with their own name inside, and read as tiny and blurry at card
+ * size; the product page's header still shows the uploaded logo). */
+export function GlyphTile({ item, accent, size = 44 }: { item: Pick<PublicStoreCard, "icon" | "category" | "name" | "title">; accent: Accent; size?: number }) {
+  return (
+    <span className={`${card.icon} ${card[accent]}`} style={{ width: size, height: size }} aria-hidden="true">
+      <Icon name={tileIcon(item)} size={Math.round(size * 0.5)} />
+    </span>
+  );
+}
+
 /** "From ₹9,999/year + GST": the server's own "from" price (ADR-080: the
  * cheapest *paid* plan at its real period - never a free trial, never a made-up
  * "/month"), per seat when that plan is priced per seat. A free plan is its own
@@ -191,46 +191,48 @@ export function badgeOf(item: Pick<PublicStoreCard, "badges" | "status">): strin
   return BADGES.find(([key]) => badges.includes(key))?.[1] ?? null;
 }
 
-/** At most two tags: the category, then the Super Admin's own tags. */
-export function tagsOf(item: Pick<PublicStoreCard, "category" | "tags" | "subcategory">): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of [item.category, ...(item.tags ?? []), item.subcategory ?? ""]) {
-    const tag = (raw ?? "").trim();
-    if (!tag || seen.has(tag.toLowerCase())) continue;
-    seen.add(tag.toLowerCase());
-    out.push(tag);
-    if (out.length === 2) break;
-  }
-  return out;
+/** The products a signed-in organization holds: "Owned" (or "On trial") on the
+ * card, Open and Manage instead of a purchase. The server's access answer. */
+function useHeld(code: string): "owned" | "trial" | null {
+  const access = useProductAccess();
+  const current = access.products[code];
+  if (!current) return null;
+  if (current.action !== "open" && current.action !== "setting_up" && current.action !== "retry_setup") return null;
+  return current.holding === "trial" ? "trial" : "owned";
 }
+
+/** How many of the product's key highlights a card lists. */
+const CARD_HIGHLIGHTS = 3;
 
 export function ProductCard({ card: item }: { card: PublicStoreCard & { highlights?: string[] } }) {
   const soon = item.status === "coming_soon";
   const price = startingPrice(item);
   const free = freePlanOf(item);
   const accent = accentOf(item);
-  const badge = badgeOf(item);
+  const held = useHeld(item.code);
+  const badge = held === "owned" ? "Owned" : held === "trial" ? "On trial" : badgeOf(item);
   const paths = useStorePaths();
   const href = paths.product(item.slug, item.code);
-  const tags = tagsOf(item);
-  const trial = !soon && item.trial?.available ? trialAdjective(item.trial.duration_days) : null;
+  const highlights = (item.highlights ?? []).filter((h) => h.trim()).slice(0, CARD_HIGHLIGHTS);
+  const trial = !soon && !held && item.trial?.available ? trialAdjective(item.trial.duration_days) : null;
   return (
-    <li className={`${card.card} ${card[accent]}`}>
+    <li className={`${card.card} ${card[accent]}`} data-held={held ?? undefined}>
       <div className={card.head}>
-        <CardIcon item={item} accent={accent} />
+        <GlyphTile item={item} accent={accent} />
         <h3 className={card.title}>
           <Link href={href} className={card.titleLink}>
             {item.title}
           </Link>
         </h3>
-        {badge && <span className={`${card.badge} ${soon ? card.badgeSoon : ""}`}>{badge}</span>}
+        {badge && <span className={`${card.badge} ${soon ? card.badgeSoon : ""} ${held ? card.badgeHeld : ""}`}>{badge}</span>}
       </div>
       <p className={card.summary}>{item.summary || item.tagline}</p>
-      {tags.length > 0 && (
-        <ul className={card.tags} aria-label={`${item.title} categories`}>
-          {tags.map((t) => (
-            <li key={t}>{t}</li>
+      {highlights.length > 0 && (
+        <ul className={card.highlights} aria-label={`${item.title} highlights`}>
+          {highlights.map((h) => (
+            <li key={h}>
+              <Icon name="checkCircle" size={16} /> <span>{h}</span>
+            </li>
           ))}
         </ul>
       )}
@@ -239,7 +241,7 @@ export function ProductCard({ card: item }: { card: PublicStoreCard & { highligh
           <span className={card.priceNote}>Not on sale yet</span>
         ) : price ? (
           <>
-            <span className={card.priceNote}>From</span> <strong>{price.amount}</strong>
+            <span className={card.priceNote}>Starts from</span> <strong>{price.amount}</strong>
             <span className={card.per}>{price.per}</span> {price.tax && <span className={card.priceNote}>{price.tax}</span>}
           </>
         ) : free ? (
@@ -263,17 +265,42 @@ export function ProductCard({ card: item }: { card: PublicStoreCard & { highligh
             <CardAction item={item} href={href} free={free} />
           )}
         </div>
-        <Link href={href} className={`${shell.secondary} ${card.details}`} aria-label={`View details: ${item.title}`}>
-          View Details
-        </Link>
+        {held ? (
+          <ManageButton title={item.title} />
+        ) : (
+          <Link href={href} className={`${shell.secondary} ${card.details}`} aria-label={`View details: ${item.title}`}>
+            View Details
+          </Link>
+        )}
       </div>
     </li>
   );
 }
 
+/** A held product's second button: its subscription, in User Admin (Billing). */
+function ManageButton({ title }: { title: string }) {
+  const access = useProductAccess();
+  const myAccount = useMyAccount();
+  const billing = access.slug ? `/o/${encodeURIComponent(access.slug)}/billing` : null;
+  if (!billing) return null;
+  return (
+    <a
+      href={myAccount.href(billing)}
+      className={`${shell.secondary} ${card.details}`}
+      aria-label={`Manage: ${title}`}
+      onClick={(event) => {
+        event.preventDefault();
+        void myAccount.open(billing);
+      }}
+    >
+      Manage
+    </a>
+  );
+}
+
 /** The card's primary action: the server's access answer once the customer is
- * signed in (Sign In, Try Free, Start Free, Buy Now, Renew Plan, Setting Up,
- * Retry Setup); for a visitor, Try Free where the product has a trial, Start
+ * signed in (Open, Free Trial, Start Free, Buy Now, Renew Plan, Setting Up,
+ * Retry Setup); for a visitor, Free Trial where the product has a trial, Start
  * Free where it has a free plan, else Buy Now. */
 function CardAction({ item, href, free }: { item: PublicStoreCard; href: string; free: { plan: string; interval: string } | null }) {
   const access = useProductAccess();

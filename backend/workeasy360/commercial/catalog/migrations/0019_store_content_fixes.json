@@ -1,0 +1,143 @@
+{
+  "about": "catalog.0019 (2026-12-03, the owner's Store review): exact-match content replacements for the live catalog. Each entry applies only where the field still holds 'old'.",
+  "products": {
+    "easy_crm": {
+      "name": {
+        "old": "Easy CRM",
+        "new": "WorkEasy CRM"
+      }
+    },
+    "easybook": {
+      "name": {
+        "old": "EasyBook",
+        "new": "WorkEasy Books"
+      },
+      "tagline": {
+        "old": "WorkEasy Booking is an appointment management platform for handling bookings, schedules, and customer reservations.",
+        "new": "WorkEasy Books is an accounting and billing platform for invoices, expenses, inventory and GST."
+      },
+      "store_summary": {
+        "old": "WorkEasy Booking is an appointment management platform for handling bookings, schedules, and customer reservations.",
+        "new": "WorkEasy Books is an accounting and billing platform for invoices, expenses, inventory and GST."
+      }
+    },
+    "easy_project": {
+      "name": {
+        "old": "Easy Project",
+        "new": "WorkEasy Projects"
+      },
+      "tagline": {
+        "old": "WorkEasy Operations is a workforce management platform for managing employees, attendance, schedules, and daily operations.",
+        "new": "WorkEasy Projects is a project management platform for planning projects, tracking tasks and timelines, and collaborating as a team."
+      },
+      "store_summary": {
+        "old": "WorkEasy Operations is a workforce management platform for managing employees, attendance, schedules, and daily operations.",
+        "new": "WorkEasy Projects is a project management platform for planning projects, tracking tasks and timelines, and collaborating as a team."
+      },
+      "highlights": {
+        "old": [
+          "Employee Management",
+          "Attendance Tracking",
+          "Shift Scheduling",
+          "Leave Management"
+        ],
+        "new": [
+          "Project Planning",
+          "Task Management",
+          "Milestones & Timelines",
+          "Team Collaboration"
+        ]
+      }
+    },
+    "easy_helpdesk": {
+      "name": {
+        "old": "Easy Help Desk",
+        "new": "WorkEasy Help Desk"
+      }
+    },
+    "booking": {
+      "name": {
+        "old": "Booking",
+        "new": "WorkEasy Booking"
+      }
+    },
+    "hrms": {
+      "name": {
+        "old": "HRMS",
+        "new": "WorkEasy HRMS"
+      }
+    },
+    "lms": {
+      "name": {
+        "old": "LMS",
+        "new": "WorkEasy Learn"
+      },
+      "category": {
+        "old": "Project Management",
+        "new": "Learning & Training"
+      },
+      "highlights": {
+        "old": [],
+        "new": [
+          "Course Management",
+          "Training Delivery",
+          "Learning Resources",
+          "Progress Tracking"
+        ]
+      }
+    }
+  },
+  "spellings": {
+    "easy_helpdesk": [
+      {
+        "old": "Workeasy Helpdesk",
+        "new": "WorkEasy Help Desk"
+      },
+      {
+        "old": "WorkEasy HelpDesk",
+        "new": "WorkEasy Help Desk"
+      }
+    ],
+    "booking": [
+      {
+        "old": "WorkEasy360 Booking",
+        "new": "WorkEasy Booking"
+      }
+    ],
+    "hrms": [
+      {
+        "old": "WorkEasy360 HRMS",
+        "new": "WorkEasy HRMS"
+      }
+    ]
+  },
+  "categories": [
+    {
+      "old": "Sales / CRM",
+      "new": "Sales & CRM"
+    },
+    {
+      "old": "Finance / Accounting",
+      "new": "Finance & Accounting"
+    },
+    {
+      "old": "Projects / Operations",
+      "new": "Projects & Operations"
+    },
+    {
+      "old": "HR",
+      "new": "HR & People"
+    }
+  ],
+  "retire_category_when_empty": "Project Management",
+  "plans": {
+    "easy_crm_sample_starter": {
+      "old": "Yearly Plan",
+      "new": "Quarterly Plan"
+    },
+    "hrms_yearly": {
+      "old": "Yearly",
+      "new": "Yearly Plan"
+    }
+  }
+}

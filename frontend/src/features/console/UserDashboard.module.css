@@ -130,10 +130,55 @@
 
 /* --- summary cards -------------------------------------------------------------- */
 
+/* Equal columns, never one card alone on a row (2026-12-03, the owner's review:
+   "Renewals Due" sat by itself under four). How many cards there are depends on
+   the member's permissions (UserDashboard.tsx `statCount`, 1-5), so the grid is
+   told the count and picks even rows for it:
+   - 5: five across from 1280px; below, three then two (on a 6-column grid);
+   - 4: four across, two by two below 900px;
+   - 3: three across; 2 and 1: side by side / full width;
+   - phones: two across, and an odd last card takes the whole row. */
 .stats {
+  --stat-cols: var(--stat-count, 1);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  grid-template-columns: repeat(var(--stat-cols), minmax(0, 1fr));
   gap: var(--w360-space-4);
+}
+
+.stats[data-count="2"] {
+  --stat-count: 2;
+}
+
+.stats[data-count="3"] {
+  --stat-count: 3;
+}
+
+.stats[data-count="4"] {
+  --stat-count: 4;
+}
+
+.stats[data-count="5"] {
+  --stat-count: 5;
+}
+
+@media (max-width: 1279px) {
+  .stats[data-count="5"] {
+    --stat-cols: 6;
+  }
+
+  .stats[data-count="5"] > * {
+    grid-column: span 2;
+  }
+
+  .stats[data-count="5"] > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 899px) {
+  .stats[data-count="4"] {
+    --stat-cols: 2;
+  }
 }
 
 /* Each card is a size container: a wide card keeps the icon beside its figures,
@@ -152,10 +197,25 @@
   text-decoration: none;
 }
 
+a.stat {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
 a.stat:hover {
   border-color: var(--w360-border-strong);
+  box-shadow: var(--w360-shadow-md);
   color: var(--w360-text);
   text-decoration: none;
+}
+
+/* A figure still loading: a soft bar the height of the figure. */
+.statSkeleton {
+  display: block;
+  width: 64px;
+  height: 1.6em;
+  margin-block: 2px;
+  border-radius: 6px;
+  background: var(--w360-gray-100);
 }
 
 .statInner {
@@ -414,6 +474,7 @@ a.stat:hover {
 }
 
 .product {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
   display: grid;
   gap: 4px;
   height: 100%;
@@ -426,6 +487,7 @@ a.stat:hover {
 }
 
 .product:hover {
+  box-shadow: var(--w360-shadow-card);
   border-color: var(--w360-admin-action);
   color: var(--w360-text);
   text-decoration: none;
@@ -470,6 +532,11 @@ a.stat:hover {
 }
 
 .productLine {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   color: var(--w360-text-secondary);
   font-size: var(--w360-fs-meta);
   line-height: 1.4;
@@ -900,9 +967,18 @@ a.stat:hover {
 }
 
 @media (max-width: 640px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .stats,
+  .stats[data-count] {
+    --stat-cols: 2;
     gap: var(--w360-space-3);
+  }
+
+  .stats[data-count] > :nth-child(n) {
+    grid-column: auto;
+  }
+
+  .stats > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .stat {
@@ -947,7 +1023,34 @@ a.stat:hover {
 
 @media (max-width: 380px) {
   .stats,
+  .stats[data-count],
   .quick {
+    --stat-cols: 1;
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Hover feedback in 150ms, and none for someone who asked for less motion. */
+.wallet,
+.quickAction,
+.renewButton,
+.primaryLink,
+.topUp,
+.storeButton,
+.viewAll {
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.stat,
+  .product,
+  .wallet,
+  .quickAction,
+  .renewButton,
+  .primaryLink,
+  .topUp,
+  .storeButton,
+  .viewAll {
+    transition: none;
   }
 }

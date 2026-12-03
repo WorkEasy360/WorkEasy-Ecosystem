@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { AppCard } from "./AppCard";
 import { mockApi } from "@/features/controlplane/testSupport";
 import type { AppDirectoryEntry } from "@/lib/api/types";
@@ -159,10 +159,13 @@ describe("AppCard - Phase 11 facts and status", () => {
     expect(document.querySelector("svg")).toBeInTheDocument();
   });
 
-  it("falls back to a monogram when no icon key is set - never an image", () => {
-    render(<AppCard orgSlug="acme" app={app({ display_name: "Easy CRM", icon: "" })} />);
-    expect(screen.getByText("EC")).toBeInTheDocument();
-    expect(document.querySelector("svg")).toBeNull();
+  it("draws the Store's icon for a product with no icon key - never a blank tile, a monogram or an image", () => {
+    // HRMS, Booking and Learn have no icon key (the owner's review, 2026-12-03).
+    render(<AppCard orgSlug="acme" app={app({ display_name: "WorkEasy HRMS", category: "HR & People", icon: "" })} />);
+    const tile = document.querySelector("[data-glyph]");
+    expect(tile).toHaveAttribute("data-glyph", "users");
+    expect(tile?.querySelector("svg")).not.toBeNull();
+    expect(tile).toHaveTextContent("");
     expect(document.querySelector("img")).toBeNull();
   });
 
@@ -210,8 +213,103 @@ describe("AppCard - Phase 11 facts and status", () => {
   });
 
   it("never renders an unknown icon key as a URL or markup", () => {
-    render(<AppCard orgSlug="acme" app={app({ icon: "javascript:alert(1)" })} />);
-    expect(document.querySelector("svg")).toBeNull();
+    render(<AppCard orgSlug="acme" app={app({ display_name: "Zeta", icon: "javascript:alert(1)" })} />);
+    // The key matches nothing, so the tile is the plain box - drawn by this app.
+    expect(document.querySelector("[data-glyph]")).toHaveAttribute("data-glyph", "box");
     expect(document.body.innerHTML).not.toContain("javascript:");
+  });
+
+  it("says a Markdown description as plain text - its first paragraph, no marks (the HRMS card, 2026-12-03)", () => {
+    render(
+      <AppCard
+        orgSlug="acme"
+        app={app({
+          display_name: "WorkEasy HRMS",
+          description: [
+            "## Smart HR for growing teams",
+            "",
+            "Run **payroll**, attendance and [leave](https://example.com) in one place.",
+            "",
+            "**Key Features**",
+            "- Payroll",
+            "- Attendance",
+          ].join("\n"),
+        })}
+      />,
+    );
+    expect(screen.getByText("Run payroll, attendance and leave in one place.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/##|\*\*|Key Features|https:/);
+  });
+});
+
+describe("AppCard - actions (2026-12-03: one main, one secondary, the rest behind ⋯)", () => {
+  const signIn = {
+    sso: "enabled" as const,
+    mode: "sso_optional" as const,
+    product_login_available: true,
+    override: "inherit" as const,
+    preference: "auto_sso" as const,
+    effective: "auto_sso" as const,
+    constraint: "" as const,
+  };
+
+  it("shows Open, Manage and a ⋯ menu holding View details and Sign-in preference", () => {
+    const onDetails = vi.fn();
+    render(
+      <AppCard
+        orgSlug="acme"
+        app={app({ entitlement_status: "active", sign_in: signIn })}
+        manageHref="/o/acme/settings/billing"
+        onDetails={onDetails}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Sign in to CRM" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Manage subscription: CRM" })).toHaveAttribute("href", "/o/acme/settings/billing");
+    // Nothing else is on the card until the menu opens.
+    expect(screen.queryByRole("button", { name: /View details/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Sign-in preference/ })).not.toBeInTheDocument();
+
+    const more = screen.getByRole("button", { name: "More actions for CRM" });
+    expect(more).toHaveAttribute("aria-haspopup", "menu");
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const menu = screen.getByRole("menu", { name: "More actions for CRM" });
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["View details", "Sign-in preference"]);
+    expect(within(menu).getByRole("menuitem", { name: "Sign-in preference" })).toHaveAttribute(
+      "href",
+      "/o/acme/settings/sign-in-preferences",
+    );
+    // Opened on its first item; arrow keys move.
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(items[1]).toHaveFocus();
+
+    // Escape closes it and gives focus back to the ⋯ button.
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+
+    // View details does what the button did.
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "View details" }));
+    expect(onDetails).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("closes the ⋯ menu on a click outside it", () => {
+    render(<AppCard orgSlug="acme" app={app({ sign_in: signIn })} onDetails={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "More actions for CRM" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("offers View details in the menu on a card it cannot open, beside its own main action", () => {
+    render(<AppCard orgSlug="acme" app={app({ state: "no_entitlement", can_launch: false })} onDetails={vi.fn()} />);
+    expect(screen.getByRole("link", { name: "Explore products" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for CRM" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["View details"]);
   });
 });

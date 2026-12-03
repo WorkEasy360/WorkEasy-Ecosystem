@@ -15,6 +15,16 @@ export interface SiteSettings {
   support_email: string;
   sales_email: string;
   catalog_currency: string;
+  /** 2026-12-03: the company details the Store footer shows; each blank (and
+   * `social_links` empty) until the Super Admin fills it in. Absent from an older server. */
+  company?: {
+    legal_name: string;
+    cin: string;
+    gstin: string;
+    address: string;
+    support_phone: string;
+    social_links: Partial<Record<"linkedin" | "x" | "facebook" | "instagram" | "youtube", string>>;
+  };
 }
 
 export interface PublicPrice {
@@ -254,6 +264,14 @@ export interface PublicStoreProductPage {
     yearly_deal: PublicStoreCard["yearly_deal"];
     /** ADR-058: the refund promise the Super Admin set, in days; absent/null = none. */
     refund_days?: number | null;
+    /** 2026-11-04 marketplace: what the product connects to (the Store's
+     * merchandising, also sent on the product page). Absent from an older server. */
+    integrations?: string[];
+    /** 2026-12-03 (the Store polish brief): customer quotes and the average
+     * rating, when the server has any. Absent today - the page then shows no
+     * testimonials at all, never invented ones. */
+    testimonials?: { quote: string; name: string; role?: string; company?: string }[];
+    rating?: { average: number; count: number } | null;
   };
   /** ADR-058: GST added on top of the prices (INR), or null. Absent from an older server. */
   tax?: PublicTax | null;

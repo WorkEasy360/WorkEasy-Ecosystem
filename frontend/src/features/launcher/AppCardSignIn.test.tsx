@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AppCard } from "./AppCard";
 import type { AppDirectoryEntry, AppSignIn } from "@/lib/api/types";
 import { expectNoViolations } from "@/features/controlplane/testSupport";
@@ -44,17 +44,24 @@ describe("a product card's sign-in (ADR-044)", () => {
   it("names the product on its Open button and says what opening it does", async () => {
     const { container } = render(<AppCard orgSlug="acme" app={app(enabled("auto_sso"))} />);
     expect(screen.getByRole("button", { name: "Sign in to Easy CRM" })).toBeInTheDocument();
-    expect(screen.getByText("Opens with your Workeasy360 account")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sign-in preference for Easy CRM" })).toHaveAttribute(
+    expect(screen.getByText("Opens directly with your Workeasy360 account")).toBeInTheDocument();
+    await expectNoViolations(container);
+    // Where to change it is in the card's "⋯" menu (2026-12-03).
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Easy CRM" }));
+    expect(screen.getByRole("menuitem", { name: "Sign-in preference" })).toHaveAttribute(
       "href",
       "/o/acme/settings/sign-in-preferences",
     );
-    await expectNoViolations(container);
+  });
+
+  it("says ask-once in plain words", () => {
+    render(<AppCard orgSlug="acme" app={app(enabled("ask_once"))} />);
+    expect(screen.getByText("You pick which account to use the first time, then it opens directly")).toBeInTheDocument();
   });
 
   it("follows the server's effective answer for ask and product sign-in", () => {
     const { unmount } = render(<AppCard orgSlug="acme" app={app(enabled("ask"))} />);
-    expect(screen.getByText("Workeasy360 asks how you want to sign in")).toBeInTheDocument();
+    expect(screen.getByText("You choose how to sign in each time you open it")).toBeInTheDocument();
     unmount();
     render(<AppCard orgSlug="acme" app={app(enabled("product_login"))} />);
     expect(screen.getByText("Opens Easy CRM's own sign-in page")).toBeInTheDocument();
@@ -77,11 +84,12 @@ describe("a product card's sign-in (ADR-044)", () => {
     );
     expect(screen.getByText("Separate product sign-in required")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Sign-in preference/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /More actions/ })).not.toBeInTheDocument();
   });
 
   it("says nothing about sign-in on a card that cannot be opened", () => {
     render(<AppCard orgSlug="acme" app={app(enabled("auto_sso"), { state: "no_entitlement", can_launch: false })} />);
-    expect(screen.queryByText("Opens with your Workeasy360 account")).not.toBeInTheDocument();
+    expect(screen.queryByText("Opens directly with your Workeasy360 account")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
   });
 });

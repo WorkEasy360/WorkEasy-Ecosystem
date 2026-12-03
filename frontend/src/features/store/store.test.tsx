@@ -265,8 +265,134 @@ describe("the Store's frame", () => {
   });
 });
 
+describe("the Store's frame, 2026-12-03 polish", () => {
+  it("Products is a two-column panel of tiles: All products on top, the categories, Browse all - arrow keys move, Esc closes", async () => {
+    const many = {
+      ...CATALOG,
+      facets: {
+        ...CATALOG.facets,
+        categories: ["Sales & CRM", "Finance & Accounting", "Projects & Operations", "HR & People"].map((c) => ({ value: c, label: c, count: 1 })),
+      },
+    };
+    mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok(many)] });
+    render(
+      <StoreShell>
+        <p>page</p>
+      </StoreShell>,
+    );
+    const nav = screen.getByRole("navigation", { name: "Store" });
+    const products = within(nav).getByRole("button", { name: "Products" });
+    // The catalog has loaded once the footer lists its product.
+    await within(screen.getByRole("contentinfo")).findByRole("link", { name: "WorkEasy CRM" });
+    fireEvent.click(products);
+    const panel = document.getElementById(products.getAttribute("aria-controls") as string) as HTMLElement;
+    expect(within(panel).getByRole("link", { name: /All products/ })).toHaveAttribute("href", "/store/products");
+    expect(within(panel).getByRole("link", { name: "Browse all products" })).toHaveAttribute("href", "/store/products");
+    // The four categories, and Coming soon (the catalog has a product coming).
+    const tiles = within(panel).getAllByRole("listitem");
+    expect(tiles).toHaveLength(5);
+    expect(tiles[4]).toHaveTextContent("Coming soon");
+    expect(panel.className).toMatch(/menuGrid/);
+    // Arrow keys walk the tiles.
+    const first = within(panel).getByRole("link", { name: /All products/ });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(within(panel).getByRole("link", { name: /Sales & CRM/ }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(products).toHaveAttribute("aria-expanded", "false");
+    // A short menu stays one column.
+    fireEvent.click(within(nav).getByRole("button", { name: "Help" }));
+    const help = document.getElementById(within(nav).getByRole("button", { name: "Help" }).getAttribute("aria-controls") as string) as HTMLElement;
+    expect(help.className).not.toMatch(/menuGrid/);
+  });
+
+  it("the header search keeps its whole placeholder, and Ctrl K jumps to it", async () => {
+    mockApi(shellRoutes(false));
+    render(
+      <StoreShell>
+        <p>page</p>
+      </StoreShell>,
+    );
+    const header = screen.getByRole("banner");
+    const box = within(header).getByRole("searchbox", { name: "Search products and features" });
+    expect(box).toHaveAttribute("placeholder", "Search products, features…");
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("the footer lists every product on sale; company details appear only once set", async () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({ ...CRM, code: `p${i}`, slug: `p-${i}`, title: `Product ${i}`, badges: [] }));
+    mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok({ ...CATALOG, products: many })] });
+    const { unmount } = render(
+      <StoreShell>
+        <p>page</p>
+      </StoreShell>,
+    );
+    const footer = screen.getByRole("contentinfo");
+    const list = within(footer).getByRole("navigation", { name: "Products" });
+    expect(await within(list).findByRole("link", { name: "Product 6" })).toHaveAttribute("href", "/store/product/p-6");
+    expect(within(footer).queryByText(/GSTIN/)).toBeNull();
+    expect(within(footer).queryByRole("list", { name: /social media/ })).toBeNull();
+    unmount();
+
+    const company = {
+      legal_name: "WorkEasy360 Technologies Pvt. Ltd.",
+      cin: "U72900DL2020PTC123456",
+      gstin: "07AAACW1234F1Z5",
+      address: ["Plot 1, Sector 2", "New Delhi"].join(String.fromCharCode(10)),
+      support_phone: "+91 98765 43210",
+      social_links: { linkedin: "https://www.linkedin.com/company/workeasy360", x: "javascript:alert(1)" },
+    };
+    mockApi({
+      ...shellRoutes(false),
+      "GET /api/v1/public/site": [ok({ ...SITE, company })],
+      "GET /api/v1/public/store/payment-option": [ok({ available: true, provider: "razorpay", label: "Razorpay", methods: ["UPI", "Cards"] })],
+    });
+    render(
+      <StoreShell>
+        <p>page</p>
+      </StoreShell>,
+    );
+    const footer2 = screen.getByRole("contentinfo");
+    expect(await within(footer2).findByText(/GSTIN: 07AAACW1234F1Z5/)).toHaveTextContent("WorkEasy360 Technologies Pvt. Ltd. · CIN: U72900DL2020PTC123456 · GSTIN: 07AAACW1234F1Z5");
+    expect(within(footer2).getByRole("link", { name: "+91 98765 43210" })).toHaveAttribute("href", "tel:+919876543210");
+    const socials = within(footer2).getByRole("list", { name: "WorkEasy360 on social media" });
+    expect(within(socials).getAllByRole("link")).toHaveLength(1); // the javascript: link is never drawn
+    expect(await within(footer2).findByRole("list", { name: "Payment methods accepted" })).toHaveTextContent("UPICards");
+  });
+});
+
+describe("a card for a product the organization owns", () => {
+  it("says Owned, opens it, and manages it - never Sign In or Buy", async () => {
+    mockApi({
+      ...shellRoutes(true),
+      "GET /api/v1/orgs/acme": [OWNER],
+      "GET /api/v1/orgs/acme/product-access": [
+        ok({
+          products: {
+            easy_crm: { action: "open", reason: null, holding: "subscription", launch_state: "active", upgrade_available: false, trial_ends_at: null, trial_days_left: null },
+          },
+        }),
+      ],
+    });
+    render(
+      <StoreShell>
+        <StoreHomeScreen />
+      </StoreShell>,
+    );
+    const open = await screen.findByRole("button", { name: "Open WorkEasy CRM" });
+    expect(open).toHaveTextContent("Open");
+    const crm = open.closest("li[data-held]") as HTMLElement;
+    expect(crm).toHaveAttribute("data-held", "owned");
+    expect(within(crm).getByText("Owned")).toBeInTheDocument();
+    expect(within(crm).getByRole("link", { name: "Manage: WorkEasy CRM" })).toBeInTheDocument();
+    expect(within(crm).queryByRole("link", { name: /Free Trial|Buy Now/ })).toBeNull();
+    expect(within(crm).queryByText("Sign In")).toBeNull();
+  });
+});
+
 describe("the marketplace", () => {
-  it("compact cards: price with its period and GST, two buttons side by side - and never sells Coming Soon", async () => {
+  it("cards: three highlights, the price with its period and GST, two buttons side by side - and never sells Coming Soon", async () => {
     mockApi(shellRoutes(false));
     const { container } = render(
       <StoreShell>
@@ -275,19 +401,20 @@ describe("the marketplace", () => {
     );
     // A visitor: a product with a trial offers it on the card (the checkout signs
     // them in or creates the account, then starts it).
-    const trialLink = await screen.findByRole("link", { name: "Try Free: WorkEasy CRM" });
-    expect(trialLink).toHaveTextContent("Try Free");
+    const trialLink = await screen.findByRole("link", { name: "Free Trial: WorkEasy CRM" });
+    expect(trialLink).toHaveTextContent("Free Trial");
     expect(trialLink.getAttribute("href")).toMatch(/^\/store\/checkout\?trial=easy_crm&trial_plan=/);
     const crm = trialLink.closest("li") as HTMLElement;
     expect(within(crm).getByText("/user/year")).toBeInTheDocument();
     expect(within(crm).getByText("+ GST")).toBeInTheDocument();
     expect(within(crm).getByText("Popular")).toBeInTheDocument(); // the Super Admin's flag
-    // At most two tags, and no long feature list on the card.
-    expect(within(crm).getAllByRole("listitem").length).toBeLessThanOrEqual(2);
-    expect(within(crm).queryByText("Lead Management")).toBeNull();
+    expect(within(crm).getByText("Starts from")).toBeInTheDocument();
+    // The first three key highlights, never the whole list.
+    const highlights = within(crm).getByRole("list", { name: "WorkEasy CRM highlights" });
+    expect(within(highlights).getAllByRole("listitem").map((li) => li.textContent?.trim())).toEqual(["Lead Management", "Sales Pipeline", "Follow-ups & Tasks"]);
     expect(within(crm).getByRole("link", { name: "View details: WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm");
     // Coming Soon: details only, nothing to buy.
-    expect(screen.queryByRole("link", { name: /Buy Now: WorkEasy HR|Try Free: WorkEasy HR|Start Free: WorkEasy HR/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Buy Now: WorkEasy HR|Free Trial: WorkEasy HR|Start Free: WorkEasy HR/ })).toBeNull();
     expect(screen.getByRole("link", { name: "View details: WorkEasy HR" })).toBeInTheDocument();
     // A category filters without leaving the page; an empty category is not offered.
     const categories = screen.getByRole("navigation", { name: "Product categories" });
@@ -299,14 +426,21 @@ describe("the marketplace", () => {
     // A benefit is named only when the catalog bears it out; four steps and the guide.
     expect(screen.getByText("Start Free")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "How It Works" })).toBeInTheDocument();
-    expect(screen.getAllByText(/^Step \d$/)).toHaveLength(4);
+    expect(within(screen.getByRole("region", { name: "How It Works" })).getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByRole("link", { name: "View Detailed Guide" })).toHaveAttribute("href", "/store/help#purchase");
     // The hero's two buttons and the two promotional cards.
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("All Your Business Apps in One Platform");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("One Marketplace for All Your Business Software Needs");
+    // The hero names, and links, only the products on sale.
+    expect(screen.getByText(/Discover and run CRM - all in one place/)).toBeInTheDocument();
+    const chips = screen.getByRole("list", { name: "Products on the Store" });
+    expect(within(chips).getByRole("link", { name: "WorkEasy CRM" })).toHaveAttribute("href", "/store/product/easy-crm");
+    expect(within(chips).queryByRole("link", { name: "WorkEasy HR" })).toBeNull();
     expect(screen.getByRole("link", { name: "Explore Products" })).toHaveAttribute("href", "#products");
     expect(screen.getByRole("link", { name: "How It Works" })).toHaveAttribute("href", "#how-it-works");
     expect(screen.getByRole("link", { name: "Recharge Now" })).toHaveAttribute("href", "/store/recharge");
     expect(screen.getByRole("link", { name: "Join Partner Program" })).toHaveAttribute("href", "/store/partners");
+    expect(screen.getByRole("link", { name: "View FAQs" })).toHaveAttribute("href", "/store/help");
+    expect(screen.getByRole("heading", { name: "Why Choose WorkEasy360" })).toBeInTheDocument();
     await expectNoViolations(container);
   });
 
@@ -323,7 +457,7 @@ describe("the marketplace", () => {
     expect(screen.getByRole("link", { name: "Buy Now: Paid Thing" })).toHaveAttribute("href", "/store/product/easy-paid#plans");
   });
 
-  it("shows six products first, says how many there are, and links to all of them", async () => {
+  it("shows every product (2026-12-03: never six of seven), says how many, and links to all of them", async () => {
     const many = Array.from({ length: 8 }, (_, i) => ({ ...CRM, code: `p${i}`, slug: `p-${i}`, title: `Product ${i}`, badges: [] }));
     mockApi({ ...shellRoutes(false), "GET /api/v1/public/store": [ok({ ...CATALOG, products: many })] });
     render(
@@ -331,8 +465,8 @@ describe("the marketplace", () => {
         <StoreHomeScreen />
       </StoreShell>,
     );
-    expect(await screen.findByText("Showing 6 of 8 products")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /^View details: / })).toHaveLength(6);
+    expect(await screen.findByText("8 products")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^View details: / })).toHaveLength(8);
     expect(screen.getByRole("link", { name: "View All Products" })).toHaveAttribute("href", "/store/products");
   });
 

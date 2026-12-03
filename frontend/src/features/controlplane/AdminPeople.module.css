@@ -107,6 +107,12 @@
   gap: var(--w360-space-2);
 }
 
+/* A stored multi-line value (an address) shown with its line breaks. */
+.lines {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .chain {
   display: grid;
   gap: var(--w360-space-2);

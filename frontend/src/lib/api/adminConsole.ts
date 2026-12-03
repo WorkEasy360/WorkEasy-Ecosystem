@@ -296,8 +296,18 @@ export interface PlatformSettings {
   /** 2026-12-02: how many screenshots one product may have, and the allowed range. */
   max_screenshots: number;
   max_screenshots_range: [number, number];
+  /** 2026-12-03: the Store footer's company details (beside the legal name and
+   * address above). Absent from an older server. */
+  company_cin?: string;
+  company_gstin?: string;
+  support_phone?: string;
+  social_links?: Partial<Record<SocialNetwork, string>>;
+  social_link_keys?: SocialNetwork[];
   version: number;
 }
+
+/** The networks the Store footer may link to (https addresses only). */
+export type SocialNetwork = "linkedin" | "x" | "facebook" | "instagram" | "youtube";
 
 export interface StaffRoleRow {
   key: string;
@@ -591,6 +601,10 @@ export const adminConsoleApi = {
     tax_rate_bp: number | null;
     notifications_email: string;
     max_screenshots?: number;
+    company_cin?: string;
+    company_gstin?: string;
+    support_phone?: string;
+    social_links?: Partial<Record<SocialNetwork, string>>;
     version: number;
   }) => apiFetch<PlatformSettings>("/api/v1/admin/settings", { method: "PUT", body: json(body) }),
   roles: () => apiFetch<{ results: StaffRoleRow[] }>("/api/v1/admin/security/roles"),

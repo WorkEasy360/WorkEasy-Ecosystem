@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/sidebar/icons";
 import type { PublicStoreProductPage, PublicTax } from "@/lib/api/public";
@@ -10,11 +10,12 @@ import { MarkdownLite } from "@/features/console/MarkdownLite";
 import { comparisonCell } from "@/features/storefront/PlanComparison";
 import { shelfPrice, taxNote } from "@/features/storefront/StoreBrowser";
 import { useStoreAccount } from "./account";
-import { PERIOD_LABEL, PERIOD_MONTHS, PERIOD_TERM, perLabel, periodLabel, termLabel, trialAdjective, trialLength } from "./format";
+import { PERIOD_LABEL, PERIOD_MONTHS, PERIOD_TERM, dayLabel, perLabel, periodLabel, termLabel, trialAdjective, trialLength } from "./format";
 import { MediaGallery } from "./Gallery";
 import { Lightbox } from "./Lightbox";
 import { ProductCard, ProductTile, tileIcon } from "./ProductCard";
 import { AccessActions, useProductAccess } from "./productAccess";
+import type { ProductAccess } from "@/lib/api/productAccess";
 import { storePaths } from "./links";
 import { useStoreSurface } from "./surface";
 import styles from "./ProductPage.module.css";
@@ -35,6 +36,13 @@ import shell from "./Store.module.css";
  *   period it is sold for, and the free trial - its validity and seats, the
  *   price, discount, GST and the total today, and the one action that fits:
  *   Start free trial, Continue to checkout, Upgrade, Change plan.
+ *
+ * 2026-12-03 (the Store polish brief): a product the organization holds says
+ * "Current plan" at the top of the panel, tags and preselects that plan, and
+ * offers Upgrade / Change plan only for another one; Compare plans has a sticky
+ * header, ticks and crosses, "Pay as you use" and a period switch; Overview adds
+ * Integrations, and a testimonials block appears only when the server sends any;
+ * on a phone a buy bar keeps the chosen price and action at the bottom.
  *
  * Every plan, price, allowance and link is the server's. The panel's total is an
  * estimate from those prices; the checkout asks the server for the real quote
@@ -167,38 +175,113 @@ function scrollBehavior(): ScrollBehavior {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
+/** The phone layout's width - where the sticky buy bar appears (2026-12-03). */
+const NARROW = "(max-width: 768px)";
+
+function subscribeNarrow(notify: () => void): () => void {
+  const query = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(NARROW) : null;
+  query?.addEventListener?.("change", notify);
+  return () => query?.removeEventListener?.("change", notify);
+}
+
+/** Whether the window is phone-width now. Never on the server (and so never in
+ * the first paint): the bar appears once the page is running in a browser. */
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    subscribeNarrow,
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.(NARROW).matches),
+    () => false,
+  );
+}
+
+/** A price row's amount per month - how two options are compared ("costs more"). */
+function monthly(row: { amount_minor: number; interval: string }): number {
+  return row.amount_minor / (PERIOD_MONTHS[row.interval] ?? 1);
+}
+
 /** A link - or, in a preview, the same-looking button that does nothing. */
-function Action({ preview, href, primary = false, children, label }: { preview: boolean; href: string; primary?: boolean; children: ReactNode; label?: string }) {
-  const className = `${primary ? shell.primary : shell.secondary} ${styles.wide}`;
+function Action({ preview, href, primary = false, children, label, className = styles.wide }: { preview: boolean; href: string; primary?: boolean; children: ReactNode; label?: string; className?: string }) {
+  const classes = `${primary ? shell.primary : shell.secondary} ${className}`;
   if (preview) {
     return (
-      <button type="button" className={className} disabled aria-disabled="true">
+      <button type="button" className={classes} disabled aria-disabled="true">
         {children}
       </button>
     );
   }
   return (
-    <Link href={href} className={className} aria-label={label}>
+    <Link href={href} className={classes} aria-label={label}>
       {children}
     </Link>
   );
 }
 
-function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; preview: boolean; selected: string | null; setSelected: (key: string) => void }) {
+/**
+ * What the signed-in organization holds of this product (2026-12-03, the Store
+ * polish brief: "owned product state"), from the server's product access - or,
+ * in the User Admin Store, the page's own `held_plan_code`. A trial is not a
+ * plan held here: its own lines (Trial Active, days left) come from the access
+ * actions above the plans. Only dates the server sent are shown.
+ */
+interface Held {
+  planCode: string;
+  interval: string | null;
+  name: string | null;
+  /** "renews 2 Jan 2027" / "ends 2 Jan 2027", or nothing. */
+  when: string | null;
+}
+
+function heldOf(data: Data, current: ProductAccess | undefined): Held | null {
+  const p = data.product;
+  if (current) {
+    if (current.holding !== "subscription" || !current.current_plan_code) return null;
+    const renews = dayLabel(current.renews_at);
+    const ends = dayLabel(current.ends_at);
+    return {
+      planCode: current.current_plan_code,
+      interval: current.current_interval ?? null,
+      name: current.current_plan_name ?? data.plans.find((x) => x.plan_code === current.current_plan_code)?.name ?? null,
+      when: renews ? `renews ${renews}` : ends ? `ends ${ends}` : null,
+    };
+  }
+  if (p.status !== "owned" || !p.held_plan_code) return null;
+  const renews = dayLabel(p.renews_at);
+  return {
+    planCode: p.held_plan_code,
+    interval: null,
+    name: data.plans.find((x) => x.plan_code === p.held_plan_code)?.name ?? null,
+    when: renews ? `renews ${renews}` : null,
+  };
+}
+
+/** The held plan's option: its plan in its period; with the period unknown,
+ * only a plan sold in one period can be told apart. */
+function heldKey(options: PlanOption[], held: Held | null): string | null {
+  if (!held) return null;
+  const mine = options.filter((o) => o.kind === "plan" && o.plan?.plan_code === held.planCode);
+  const match = held.interval ? mine.find((o) => o.row?.interval === held.interval) : mine.length === 1 ? mine[0] : undefined;
+  return match?.key ?? null;
+}
+
+/**
+ * The purchase panel's state, worked out once for the panel and the phone's
+ * buy bar: the options, the chosen one, its estimate, and the one action that
+ * fits it. The hrefs are the checkout's own (`surface.paths`) - identifiers only.
+ */
+function usePurchase(data: Data, preview: boolean, selected: string | null, qty: number) {
   const p = data.product;
   const surface = useStoreSurface();
-  const account = useStoreAccount();
   const access = useProductAccess();
-  const current = access.products[p.code];
-  const soon = p.status === "coming_soon";
-  const ids = { options: useId(), qty: useId() };
-  const [qty, setQty] = useState(1);
-  const [methods, setMethods] = useState<string[] | null>(null);
+  // The Super Admin's preview shows the page as a visitor sees it.
+  const current = preview ? undefined : access.products[p.code];
   // A signed-in customer whose organization holds the product, or has had its
   // trial: no trial option (the server would refuse it).
   const trialOpen = !current || current.action === "start_trial";
   const options = planOptions(data).filter((o) => o.kind !== "trial" || trialOpen);
-  const option = options.find((o) => o.key === selected) ?? defaultOption(options);
+  const held = preview ? null : heldOf(data, current);
+  const currentKey = heldKey(options, held);
+  // A held product opens on the plan it holds; otherwise the usual default.
+  const option = options.find((o) => o.key === selected) ?? options.find((o) => o.key === currentKey) ?? defaultOption(options);
   const row = option?.row ?? null;
   const perSeat = row?.model === "per_seat";
   const seats = perSeat ? qty : 1;
@@ -207,7 +290,42 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
   const setup = row?.setup_fee_minor ?? 0;
   const tax = row ? taxOn(data.tax, row.currency, amount + setup) : 0;
   const currency = row?.currency ?? data.currency ?? "INR";
-  const held = current?.action === "open" || current?.action === "setting_up" || current?.action === "retry_setup";
+
+  // The one action for the chosen option. The trial goes to the trial checkout
+  // (it signs in or creates the account, then starts at once); a plan to the
+  // checkout with identifiers only. A held product says what buying does now:
+  // Upgrade when the choice costs more a month than what is held (a trial or a
+  // free plan costs nothing), else Change plan - the same checkout either way.
+  let label = "Continue to checkout";
+  let href = "";
+  if (option?.kind === "trial" && option.plan) {
+    label = "Start free trial";
+    href = surface.paths.trial(p.code, option.plan.plan_code);
+  } else if (option?.plan && row) {
+    href = surface.paths.checkout({ plan: option.plan.plan_version_id, interval: row.interval, quantity: seats });
+    const heldOption = options.find((o) => o.key === currentKey);
+    const heldMonthly = current?.holding === "trial" || current?.free_plan ? 0 : heldOption?.row ? monthly(heldOption.row) : null;
+    const costsMore = heldMonthly === null || monthly(row) > heldMonthly;
+    if (current?.upgrade_available && costsMore) label = "Upgrade";
+    else if (current?.upgrade_available || current?.change_plan_available) label = "Change plan";
+    else if (option.free) label = "Get started free";
+  }
+  const isCurrent = Boolean(option && option.key === currentKey);
+  const waiting = Boolean(current?.scheduled);
+  return { current, held, currentKey, options, option, row, perSeat, seats, amount, list, setup, tax, currency, label, href, isCurrent, waiting };
+}
+
+type Purchase = ReturnType<typeof usePurchase>;
+
+function PurchasePanel({ data, preview, buy, setSelected, setQty }: { data: Data; preview: boolean; buy: Purchase; setSelected: (key: string) => void; setQty: (update: (n: number) => number) => void }) {
+  const p = data.product;
+  const surface = useStoreSurface();
+  const account = useStoreAccount();
+  const soon = p.status === "coming_soon";
+  const ids = { options: useId(), qty: useId() };
+  const [methods, setMethods] = useState<string[] | null>(null);
+  const { current, held, currentKey, options, option, row, perSeat, seats, amount, list, setup, tax, currency, label, href, isCurrent, waiting } = buy;
+  const holds = current?.action === "open" || current?.action === "setting_up" || current?.action === "retry_setup";
 
   useEffect(() => {
     let live = true;
@@ -231,27 +349,18 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
     );
   }
 
-  // The one action for the chosen option. The trial goes to the trial checkout
-  // (it signs in or creates the account, then starts at once); a plan to the
-  // checkout with identifiers only. A held product says what buying does now.
-  let label = "Continue to checkout";
-  let href = "";
-  if (option?.kind === "trial" && option.plan) {
-    label = "Start free trial";
-    href = surface.paths.trial(p.code, option.plan.plan_code);
-  } else if (option?.plan && row) {
-    href = surface.paths.checkout({ plan: option.plan.plan_version_id, interval: row.interval, quantity: seats });
-    if (current?.upgrade_available) label = "Upgrade - continue to checkout";
-    else if (current?.change_plan_available) label = "Change plan - continue to checkout";
-    else if (option.free) label = "Get started free";
-  }
-  const currentPlan = current?.current_plan_code ?? p.held_plan_code ?? null;
-  const isCurrent = Boolean(option?.plan && currentPlan === option.plan.plan_code && current?.current_interval === row?.interval && !current?.scheduled);
-  const waiting = Boolean(current?.scheduled);
-
   return (
     <aside className={`${shell.card} ${styles.panel}`} aria-label={`Buy ${p.title}`}>
-      {!preview && account.status === "signed_in" && (held || current?.action === "renew" || current?.action === "ask_owner") && (
+      {held?.name && (
+        <p className={styles.currentPlan}>
+          <Icon name="checkCircle" size={18} />
+          <span>
+            Current plan: <strong>{held.name}</strong>
+            {held.when ? ` · ${held.when}` : ""}
+          </span>
+        </p>
+      )}
+      {!preview && account.status === "signed_in" && (holds || current?.action === "renew" || current?.action === "ask_owner") && (
         <div className={styles.panelAccess}>
           <AccessActions code={p.code} title={p.title} productSlug={p.slug} showBuy={false} />
         </div>
@@ -264,12 +373,13 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
             {options.map((o) => {
               const id = `${ids.options}-${o.key}`;
               return (
-                <label key={o.key} htmlFor={id} className={styles.option} data-selected={o.key === option?.key || undefined}>
+                <label key={o.key} htmlFor={id} className={styles.option} data-selected={o.key === option?.key || undefined} data-current={o.key === currentKey || undefined}>
                   <input id={id} type="radio" name={ids.options} checked={o.key === option?.key} onChange={() => setSelected(o.key)} />
                   <span className={styles.optionText}>
                     <strong>
                       {o.title}
-                      {o.plan?.recommended && o.kind === "plan" && <span className={styles.popular}>Popular</span>}
+                      {o.key === currentKey && <span className={styles.currentTag}>Current</span>}
+                      {o.plan?.recommended && o.kind === "plan" && <span className={styles.popular}>Most popular</span>}
                     </strong>
                     <span>{o.sub}</span>
                   </span>
@@ -283,11 +393,13 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
         <p className={styles.hint}>No plan is on sale online yet. Contact us for a quote.</p>
       )}
 
-      {option?.plan && row && perSeat && (
+      {/* The plan held is not bought again (the checkout refuses the same plan
+          and period), so it has no seats to choose and no total today. */}
+      {option?.plan && row && perSeat && !isCurrent && (
         <div className={styles.qtyRow}>
           <label htmlFor={ids.qty}>Users / seats</label>
           <div className={styles.stepper}>
-            <button type="button" aria-label="Fewer seats" disabled={qty <= 1} onClick={() => setQty((n) => Math.max(1, n - 1))}>
+            <button type="button" aria-label="Fewer seats" disabled={seats <= 1} onClick={() => setQty((n) => Math.max(1, n - 1))}>
               −
             </button>
             <input
@@ -296,17 +408,20 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
               inputMode="numeric"
               min={1}
               max={option.plan.max_seats ?? 999}
-              value={qty}
-              onChange={(e) => setQty(Math.max(1, Math.min(option.plan?.max_seats ?? 999, Math.trunc(Number(e.target.value) || 1))))}
+              value={seats}
+              onChange={(e) => {
+                const n = Math.max(1, Math.min(option.plan?.max_seats ?? 999, Math.trunc(Number(e.target.value) || 1)));
+                setQty(() => n);
+              }}
             />
-            <button type="button" aria-label="More seats" disabled={qty >= (option.plan.max_seats ?? 999)} onClick={() => setQty((n) => n + 1)}>
+            <button type="button" aria-label="More seats" disabled={seats >= (option.plan.max_seats ?? 999)} onClick={() => setQty((n) => n + 1)}>
               +
             </button>
           </div>
         </div>
       )}
 
-      {option && (
+      {option && !isCurrent && (
         <dl className={styles.summary}>
           <div>
             <dt>
@@ -345,10 +460,10 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
           <Action preview={preview} primary href={href} label={`${label}: ${p.title}`}>
             {label} <Icon name="arrowRight" size={16} />
           </Action>
-        ) : isCurrent ? (
-          <p className={styles.hint}>This is your current plan. Choose another plan or period to change it.</p>
         ) : waiting ? (
           <p className={styles.hint}>A new plan is already paid for and starts when your current one ends.</p>
+        ) : isCurrent ? (
+          <p className={styles.hint}>This is your current plan. Choose another plan or period to change it.</p>
         ) : !option ? (
           <Action preview={preview} href={`${storePaths.help}#contact`}>
             Contact sales
@@ -379,14 +494,70 @@ function PurchasePanel({ data, preview, selected, setSelected }: { data: Data; p
   );
 }
 
-/** A feature card's icon key (the catalog's own set) as one of ours; none set is a tick. */
-const FEATURE_ICON: Record<string, string> = { customers: "users", board: "layers", cog: "settings", generic: "check" };
-function featureIcon(key: string): string {
-  return FEATURE_ICON[key] ?? (key || "check");
+/** The phone's buy bar (2026-12-03): the chosen option's price and the panel's
+ * own action, kept at the bottom of the screen while the page scrolls. It sits
+ * last in the page and sticks, so at the very end it rests in its own place and
+ * never covers the footer. Not on wider screens (the panel itself is in view),
+ * not in a preview, and not when there is nothing to buy. */
+function BuyBar({ data, buy }: { data: Data; buy: Purchase }) {
+  const { option, row, amount, currency, label, href, isCurrent, waiting } = buy;
+  if (!option || !href || isCurrent || waiting) return null;
+  const price = option.kind === "trial" || option.free || !row ? "Free" : `${shelfPrice(amount, currency)}/${perLabel(row.interval)}`;
+  const text = label === "Continue to checkout" ? "Buy now" : label;
+  return (
+    <div className={styles.buyBar}>
+      <p className={styles.buyBarPrice}>
+        <span>{option.title}</span>
+        <strong>{price}</strong>
+      </p>
+      <Link href={href} className={`${shell.primary} ${styles.buyBarAction}`} aria-label={`${text}: ${data.product.title}`}>
+        {text}
+      </Link>
+    </div>
+  );
+}
+
+/** A feature card's icon key (the catalog's own set) as one of ours. */
+const FEATURE_ICON: Record<string, string> = { customers: "users", board: "layers", cog: "settings" };
+
+/** A card without an icon key (or with the "generic" one) - and a key
+ * highlight - gets one from its own words; nothing fits, a tick in a circle.
+ * Words, never product codes, so a new product's cards need no code change. */
+const WORD_ICON: [RegExp, string][] = [
+  [/\blead|contact|customer|client|crm\b/i, "users"],
+  [/pipeline|deal|sales|revenue|forecast/i, "chart"],
+  [/report|analytic|dashboard|insight|metric|kpi/i, "gauge"],
+  [/calendar|schedul|booking|appointment|meeting/i, "calendar"],
+  [/follow|reminder|notif|alert/i, "bell"],
+  [/task|to-?do|checklist/i, "checkCircle"],
+  [/whatsapp|chat|messag|sms|conversation/i, "chat"],
+  [/e-?mail|inbox|newsletter/i, "mail"],
+  [/automat|workflow|trigger|rule/i, "bolt"],
+  [/\bai\b|smart|assistant|predict/i, "sparkles"],
+  [/invoice|billing|payment|gst|tax|account|expense/i, "receipt"],
+  [/secur|permission|role|privacy|access|compliance/i, "shield"],
+  [/integrat|api|webhook|connect|sync/i, "puzzle"],
+  [/mobile|app\b|android|ios|phone/i, "smartphone"],
+  [/ticket|support|help ?desk|sla/i, "headset"],
+  [/team|user|staff|employee|people|hr\b/i, "users"],
+  [/project|board|kanban|sprint/i, "columns"],
+  [/time|attendance|track/i, "clock"],
+  [/import|upload|file|document/i, "upload"],
+  [/export|download|backup/i, "download"],
+  [/campaign|marketing|promot/i, "megaphone"],
+  [/wallet|credit|payout/i, "wallet"],
+  [/language|global|multi-?currency|region/i, "globe"],
+  [/setting|custom|configur/i, "settings"],
+];
+
+function featureIcon(key: string, title: string): string {
+  if (key && key !== "generic") return FEATURE_ICON[key] ?? key;
+  return WORD_ICON.find(([re]) => re.test(title))?.[1] ?? "checkCircle";
 }
 
 /** "What you get": the Super Admin's feature cards; a product that has none yet
- * shows its key highlights as titles. */
+ * shows its key highlights as titles. Each card has an icon (its own key, else
+ * one from its words). */
 function WhatYouGet({ data }: { data: Data }) {
   const p = data.product;
   const cards = (p.feature_cards ?? []).length > 0 ? (p.feature_cards ?? []) : (p.highlights ?? []).map((h) => ({ title: h, description: "", icon: "" }));
@@ -400,7 +571,7 @@ function WhatYouGet({ data }: { data: Data }) {
         {cards.map((c) => (
           <li key={c.title} className={styles.featureCard}>
             <span className={styles.featureIcon}>
-              <Icon name={featureIcon(c.icon)} size={16} />
+              <Icon name={featureIcon(c.icon, c.title)} size={18} />
             </span>
             <strong>{c.title}</strong>
             {c.description && <span>{c.description}</span>}
@@ -411,11 +582,13 @@ function WhatYouGet({ data }: { data: Data }) {
   );
 }
 
-/** The column a plan shows in Compare plans: its first sellable price. */
-function headlinePrice(plan: Plan, currency: string | null) {
-  return plan.prices
+/** The column a plan shows in Compare plans: its price in the chosen period,
+ * else its first sellable price (shown with its own period, never relabelled). */
+function headlinePrice(plan: Plan, currency: string | null, period: string | null = null) {
+  const rows = plan.prices
     .filter((r) => r.amount_minor !== null && SELLABLE.has(r.interval) && (!currency || r.currency === currency))
-    .sort((a, b) => (PERIOD_MONTHS[a.interval] ?? 99) - (PERIOD_MONTHS[b.interval] ?? 99))[0];
+    .sort((a, b) => (PERIOD_MONTHS[a.interval] ?? 99) - (PERIOD_MONTHS[b.interval] ?? 99));
+  return rows.find((r) => r.interval === period) ?? rows[0];
 }
 
 /** One column of Compare plans: a plan, or the product's free trial. */
@@ -423,6 +596,10 @@ interface CompareColumn {
   key: string;
   name: string;
   hot: boolean;
+  /** The plan the signed-in organization holds. */
+  current: boolean;
+  /** What the column costs: a free trial, a ₹0 plan, or a paid one. */
+  cost: "trial" | "free" | "paid";
   price: ReactNode;
   validity: string;
   seats: string;
@@ -431,14 +608,46 @@ interface CompareColumn {
   setup: string;
 }
 
+/** A yes/no feature (the catalog's boolean kind, or every value it has a yes or no). */
+function isBooleanRow(row: Data["comparison"][number]): boolean {
+  if (row.kind === "boolean" || row.kind === "bool" || row.kind === "flag") return true;
+  const values = Object.values(row.values).filter((v) => v !== null && v !== undefined);
+  return values.length > 0 && values.every((v) => typeof v === "boolean");
+}
+
+/** A tick or a cross, with the words a screen reader says. */
+function Mark({ on }: { on: boolean }) {
+  return (
+    <span className={on ? styles.markYes : styles.markNo}>
+      <Icon name={on ? "check" : "x"} size={18} />
+      <span className="w360-visually-hidden">{on ? "Included" : "Not included"}</span>
+    </span>
+  );
+}
+
 /** Compare plans: one column per published plan - one, three or ten - plus the
  * free trial when the product offers one (its own length and seats, the trial
  * plan's features), and only the rows that say something about this product. A
- * value the Super Admin did not set is "—", never an invented number. */
-function ComparePlans({ data }: { data: Data }) {
+ * value the Super Admin did not set is "—", never an invented number; a yes/no
+ * feature is a tick or a cross. Included usage: a paid plan without an
+ * allowance is "Pay as you use" (the Consumption Wallet, at the rates below),
+ * and a free trial's or ₹0 plan's allowance says so - a free column never looks
+ * better than a paid one. Plans sold in several periods: a period switch picks
+ * the price the headers show (the shortest period first). */
+function ComparePlans({ data, held }: { data: Data; held: Held | null }) {
   const p = data.product;
   const plans = data.plans.filter((x) => x.kind === "standard");
+  const periods = [
+    ...new Set(
+      plans
+        .filter((x) => x.billing_type !== "free_trial")
+        .flatMap((x) => x.prices.filter((r) => r.amount_minor !== null && SELLABLE.has(r.interval) && (!data.currency || r.currency === data.currency)).map((r) => r.interval)),
+    ),
+  ].sort((a, b) => (PERIOD_MONTHS[a] ?? 99) - (PERIOD_MONTHS[b] ?? 99));
+  const [chosen, setPeriod] = useState<string | null>(null);
+  const group = useId();
   if (plans.length === 0 || p.status === "coming_soon") return null;
+  const period = periods.length > 1 ? (chosen && periods.includes(chosen) ? chosen : periods[0]) : null;
   const trialPlan = p.trial.available ? plans.find((x) => p.trial.plan_codes.includes(x.plan_code)) : undefined;
   const columns: CompareColumn[] = [];
   if (trialPlan) {
@@ -447,6 +656,8 @@ function ComparePlans({ data }: { data: Data }) {
       key: "trial",
       name: "Free trial",
       hot: false,
+      current: false,
+      cost: "trial",
       price: "Free",
       validity: trialLength(p.trial.duration_days) ?? "—",
       seats: String(seats),
@@ -455,13 +666,15 @@ function ComparePlans({ data }: { data: Data }) {
     });
   }
   for (const plan of plans) {
-    const price = headlinePrice(plan, data.currency);
+    const price = headlinePrice(plan, data.currency, period);
     const paid = Boolean(price && (price.amount_minor ?? 0) > 0);
     const renews = paid && plan.renewal_rule !== "none" && plan.renewal_rule !== "manual";
     columns.push({
       key: plan.plan_version_id,
       name: plan.name,
       hot: Boolean(plan.recommended),
+      current: Boolean(held && held.planCode === plan.plan_code),
+      cost: plan.billing_type === "free_trial" ? "trial" : paid ? "paid" : "free",
       price:
         plan.billing_type === "free_trial" ? (
           "Free trial"
@@ -491,11 +704,26 @@ function ComparePlans({ data }: { data: Data }) {
   const meters = [...new Set(plans.flatMap((x) => Object.entries(x.included_usage ?? {}).filter(([, n]) => typeof n === "number" && n > 0).map(([m]) => m)))];
   const anySetup = columns.some((c) => c.setup !== "—");
   const features = data.comparison.filter((row) => row.key !== "seats" && plans.some((x) => row.values[x.plan_version_id] !== undefined && row.values[x.plan_version_id] !== null));
+  const columnClass = (c: CompareColumn) => [c.hot ? styles.compareHot : "", c.current ? styles.compareCurrent : ""].filter(Boolean).join(" ") || undefined;
   const cell = (c: CompareColumn, content: ReactNode) => (
-    <td key={c.key} className={c.hot ? styles.compareHot : undefined}>
+    <td key={c.key} className={columnClass(c)}>
       {content}
     </td>
   );
+  const allowance = (c: CompareColumn, meter: string): ReactNode => {
+    const n = c.plan.included_usage?.[meter];
+    if (typeof n === "number" && n > 0) {
+      return c.cost === "paid" ? (
+        n.toLocaleString("en-IN")
+      ) : (
+        <>
+          {n.toLocaleString("en-IN")}
+          <span className={styles.freeNote}>{c.cost === "trial" ? "during the trial" : "free plan"}</span>
+        </>
+      );
+    }
+    return c.cost === "paid" ? <span className={styles.payAsYouUse}>Pay as you use</span> : "—";
+  };
   return (
     <section className={styles.section} aria-labelledby="compare-title" id="plans">
       <h2 id="compare-title" className={styles.sectionTitle}>
@@ -504,6 +732,18 @@ function ComparePlans({ data }: { data: Data }) {
       <p className={styles.lead}>
         Prices in {data.currency ?? "the Store's currency"}.{data.tax ? ` ${data.tax.description} added at checkout.` : ""}
       </p>
+      {period && (
+        <div className={styles.periods} role="group" aria-labelledby={`${group}-label`}>
+          <span id={`${group}-label`} className="w360-visually-hidden">
+            Billing period shown
+          </span>
+          {periods.map((x) => (
+            <button key={x} type="button" className={styles.period} aria-pressed={x === period} onClick={() => setPeriod(x)}>
+              {periodLabel(x)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={styles.compareScroll} role="region" aria-label="Plan comparison table, scrolls sideways" tabIndex={0}>
         <table className={styles.compare} style={{ minWidth: `${Math.max(1, columns.length) * 150 + 180}px` }}>
           <thead>
@@ -512,10 +752,11 @@ function ComparePlans({ data }: { data: Data }) {
                 Plan
               </th>
               {columns.map((c) => (
-                <th key={c.key} scope="col" className={c.hot ? styles.compareHot : undefined}>
+                <th key={c.key} scope="col" className={columnClass(c)}>
                   <span className={styles.compareName}>
                     {c.name}
-                    {c.hot && <span className={styles.popular}>Popular</span>}
+                    {c.current && <span className={styles.currentTag}>Current</span>}
+                    {c.hot && <span className={styles.popular}>Most popular</span>}
                   </span>
                   <span className={styles.comparePrice}>{c.price}</span>
                 </th>
@@ -534,21 +775,22 @@ function ComparePlans({ data }: { data: Data }) {
             {meters.map((meter) => (
               <tr key={meter}>
                 <th scope="row">{METER_LABEL[meter] ?? meter} / month</th>
-                {columns.map((c) => {
-                  const n = c.plan.included_usage?.[meter];
-                  return cell(c, typeof n === "number" && n > 0 ? n.toLocaleString("en-IN") : "—");
-                })}
+                {columns.map((c) => cell(c, allowance(c, meter)))}
               </tr>
             ))}
-            {features.map((row) => (
-              <tr key={row.key}>
-                <th scope="row">{row.label}</th>
-                {columns.map((c) => {
-                  const value = row.values[c.plan.plan_version_id];
-                  return cell(c, value === undefined || value === null || value === false ? "—" : value === true ? "Included" : comparisonCell(row as never, value));
-                })}
-              </tr>
-            ))}
+            {features.map((row) => {
+              const yesNo = isBooleanRow(row);
+              return (
+                <tr key={row.key}>
+                  <th scope="row">{row.label}</th>
+                  {columns.map((c) => {
+                    const value = row.values[c.plan.plan_version_id];
+                    if (yesNo) return cell(c, <Mark on={value === true} />);
+                    return cell(c, value === undefined || value === null || value === false ? "—" : value === true ? <Mark on /> : comparisonCell(row as never, value));
+                  })}
+                </tr>
+              );
+            })}
             {anySetup && (
               <tr>
                 <th scope="row">One-time set-up fee</th>
@@ -558,9 +800,17 @@ function ComparePlans({ data }: { data: Data }) {
           </tbody>
         </table>
       </div>
+      {meters.length > 0 && columns.some((c) => c.cost === "paid") && (
+        <p className={styles.hint}>Pay as you use: usage beyond a plan&apos;s allowance is charged from your Consumption Wallet, at the rates in force when used.</p>
+      )}
       {plans.some((x) => x.description?.trim()) && (
         <details className={styles.planNotes}>
-          <summary>What each plan includes</summary>
+          <summary>
+            <span>What each plan includes</span>
+            <span className={styles.chevron} aria-hidden="true">
+              <Icon name="chevronDown" size={18} />
+            </span>
+          </summary>
           <div className={styles.planNotesBody}>
             {plans
               .filter((x) => x.description?.trim())
@@ -596,7 +846,12 @@ function UsageRates({ data, preview }: { data: Data; preview: boolean }) {
   if (rates.length === 0) return null;
   return (
     <details className={styles.planNotes}>
-      <summary>Usage beyond what plans include</summary>
+      <summary>
+        <span>Usage beyond what plans include</span>
+        <span className={styles.chevron} aria-hidden="true">
+          <Icon name="chevronDown" size={18} />
+        </span>
+      </summary>
       <div className={styles.planNotesBody}>
         <p className={styles.hint}>Charged from your Consumption Wallet (AI tokens from AI Credits), at the rates in force when used.</p>
         <table className={styles.rates}>
@@ -655,10 +910,17 @@ function Faqs({ data }: { data: Data }) {
       <h2 id="faq-title" className={styles.sectionTitle}>
         Questions before you buy
       </h2>
+      {/* Each question is the whole row: a <summary> (a button to assistive
+          technology) at least 48px tall, with a chevron that turns when open. */}
       <div className={styles.faqs}>
         {items.map((f, i) => (
           <details key={f.question} className={styles.faq} open={i === 0}>
-            <summary>{f.question}</summary>
+            <summary>
+              <span>{f.question}</span>
+              <span className={styles.chevron} aria-hidden="true">
+                <Icon name="chevronDown" size={18} />
+              </span>
+            </summary>
             <div className={styles.faqAnswer}>
               <MarkdownLite text={f.answer} headingLevel={4} />
             </div>
@@ -700,13 +962,71 @@ function Availability({ data }: { data: Data }) {
             <Icon name={APP_LABEL[platform].icon} size={20} />
             <span>
               <strong>{APP_LABEL[platform].label}</strong>
-              <a href={url} rel="noopener noreferrer" target="_blank">
-                Get the official app <Icon name="external" size={14} />
+              <a href={url} rel="noopener noreferrer" target="_blank" className={`${shell.secondary} ${styles.linkButton}`}>
+                <Icon name="download" size={16} /> Get the official app
+                <span className="w360-visually-hidden"> for {APP_LABEL[platform].label} (opens in a new tab)</span>
+                <Icon name="external" size={14} />
               </a>
             </span>
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** What the product connects to, as the Super Admin listed it - nothing when none. */
+function Integrations({ items }: { items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className={styles.tickGroup}>
+      <h3>Integrations</h3>
+      <ul className={styles.integrations} aria-label="Integrations">
+        {items.map((name) => (
+          <li key={name}>
+            <Icon name="puzzle" size={15} /> {name}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Customers' words and the average rating - only what the server sent. No
+ * testimonials and no ratings: no section at all (never a placeholder quote). */
+function Testimonials({ data }: { data: Data }) {
+  const p = data.product;
+  const quotes = (p.testimonials ?? []).filter((t) => t.quote?.trim() && t.name?.trim());
+  const rating = p.rating && p.rating.count > 0 && p.rating.average > 0 ? p.rating : null;
+  if (quotes.length === 0 && !rating) return null;
+  return (
+    <section className={styles.section} aria-labelledby="reviews-title" id="reviews">
+      <h2 id="reviews-title" className={styles.sectionTitle}>
+        What customers say
+      </h2>
+      {rating && (
+        <p className={styles.rating}>
+          <strong>{rating.average.toFixed(1)}</strong>
+          <span>
+            out of 5 · {rating.count.toLocaleString("en-IN")} rating{rating.count === 1 ? "" : "s"}
+          </span>
+        </p>
+      )}
+      {quotes.length > 0 && (
+        <ul className={styles.testimonials}>
+          {quotes.map((t) => (
+            <li key={`${t.name}-${t.quote.slice(0, 24)}`}>
+              <figure>
+                <blockquote>{t.quote}</blockquote>
+                <figcaption>
+                  <strong>{t.name}</strong>
+                  {(t.role || t.company) && <span>{[t.role, t.company].filter(Boolean).join(", ")}</span>}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -736,13 +1056,18 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
   const p = data.product;
   const soon = p.status === "coming_soon";
   const [selected, setSelected] = useState<string | null>(null);
+  const [qty, setQty] = useState(1);
   const [viewing, setViewing] = useState<number | null>(null);
+  const buy = usePurchase(data, preview, selected, qty);
+  const narrow = useNarrow();
+  const bar = narrow && !preview && !soon && Boolean(buy.href) && !buy.isCurrent && !buy.waiting;
   const screenshots = useMemo(() => {
     const shots = p.screenshots ?? [];
     // No screenshot and no video: the banner is the one picture there is.
     return shots.length === 0 && !p.video && p.banner ? [p.banner] : shots;
   }, [p.screenshots, p.video, p.banner]);
   const about = p.description?.trim() ? p.description : "";
+  const integrations = (p.integrations ?? []).filter((x) => typeof x === "string" && x.trim());
   const web = p.access?.web === true;
   const facts = [
     web ? "Works in any browser" : null,
@@ -774,7 +1099,7 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
   );
 
   return (
-    <div className={styles.page} data-preview={preview || undefined}>
+    <div className={styles.page} data-preview={preview || undefined} data-bar={bar || undefined}>
       {crumbs}
       <div className={styles.layout}>
         <header className={styles.head}>
@@ -802,7 +1127,7 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
         </header>
 
         <div className={styles.side} id="buy">
-          <PurchasePanel data={data} preview={preview} selected={selected} setSelected={setSelected} />
+          <PurchasePanel data={data} preview={preview} buy={buy} setSelected={setSelected} setQty={setQty} />
         </div>
 
         <div className={styles.main}>
@@ -814,7 +1139,7 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
             </p>
           )}
           <WhatYouGet data={data} />
-          {(about || (p.benefits ?? []).length > 0 || (p.use_cases ?? []).length > 0) && (
+          {(about || (p.benefits ?? []).length > 0 || (p.use_cases ?? []).length > 0 || integrations.length > 0) && (
             <section className={styles.section} aria-labelledby="overview-title" id="overview">
               <h2 id="overview-title" className={styles.sectionTitle}>
                 Overview
@@ -841,9 +1166,11 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
                     </ul>
                   </div>
                 ))}
+              <Integrations items={integrations} />
             </section>
           )}
-          <ComparePlans data={data} />
+          <Testimonials data={data} />
+          <ComparePlans data={data} held={buy.held} />
           <UsageRates data={data} preview={preview} />
           <Faqs data={data} />
           <Availability data={data} />
@@ -861,18 +1188,24 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
                   ))}
                 </ul>
               )}
-              <p className={styles.docLinks}>
-                {p.documentation_url && (
-                  <a href={p.documentation_url} rel="noopener noreferrer" target="_blank">
-                    <Icon name="book" size={16} /> Documentation
-                  </a>
-                )}
-                {p.support_url && (
-                  <a href={p.support_url} rel="noopener noreferrer" target="_blank">
-                    <Icon name="headset" size={16} /> Product support
-                  </a>
-                )}
-              </p>
+              {(p.documentation_url || p.support_url) && (
+                <p className={styles.docLinks}>
+                  {p.documentation_url && (
+                    <a href={p.documentation_url} rel="noopener noreferrer" target="_blank" className={`${shell.secondary} ${styles.linkButton}`}>
+                      <Icon name="book" size={16} /> Documentation
+                      <span className="w360-visually-hidden"> (opens in a new tab)</span>
+                      <Icon name="external" size={14} />
+                    </a>
+                  )}
+                  {p.support_url && (
+                    <a href={p.support_url} rel="noopener noreferrer" target="_blank" className={`${shell.secondary} ${styles.linkButton}`}>
+                      <Icon name="headset" size={16} /> Product support
+                      <span className="w360-visually-hidden"> (opens in a new tab)</span>
+                      <Icon name="external" size={14} />
+                    </a>
+                  )}
+                </p>
+              )}
             </section>
           )}
         </div>
@@ -910,6 +1243,7 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
           </ul>
         </section>
       )}
+      {bar && <BuyBar data={data} buy={buy} />}
       {viewing !== null && screenshots.length > 0 && <Lightbox title={p.title} images={screenshots} start={viewing} onClose={() => setViewing(null)} />}
     </div>
   );

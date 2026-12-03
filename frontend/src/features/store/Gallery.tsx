@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { PublicStoreImage, PublicStoreVideo } from "@/lib/api/public";
 import { ProductMark } from "@/features/controlplane/productmanager/ProductMark";
 import { useSwipe } from "./useSwipe";
@@ -237,6 +237,11 @@ function toneClass(code: string): string {
  *
  * The video never plays by itself: its player loads only when the visitor
  * presses Play (`DemoVideo`). Thumbnails load lazily.
+ *
+ * 2026-12-03 (the Store polish brief): the thumbnail strip scrolls without a
+ * native scrollbar; Previous / Next arrows beside it walk every item (the
+ * video too) and bring the chosen thumbnail into view; the chosen thumbnail is
+ * `aria-current` with a ring.
  */
 export function MediaGallery({
   title,
@@ -268,6 +273,23 @@ export function MediaGallery({
   const swipe = useSwipe((step) => {
     if (count > 1 && current?.kind === "image") go(step);
   });
+  const strip = useRef<HTMLUListElement>(null);
+  const moved = useRef(false);
+
+  // The chosen thumbnail scrolls into the strip's view - the strip only, never
+  // the page, and not on the first paint.
+  useEffect(() => {
+    if (!moved.current) {
+      moved.current = true;
+      return;
+    }
+    const list = strip.current;
+    const thumb = list?.children[at] as HTMLElement | undefined;
+    if (!list || !thumb) return;
+    const left = thumb.offsetLeft - (list.clientWidth - thumb.offsetWidth) / 2;
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    list.scrollTo?.({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
+  }, [at]);
 
   if (!current) {
     return (
@@ -340,13 +362,16 @@ export function MediaGallery({
           <p className="w360-visually-hidden" aria-live="polite">
             {current.kind === "video" ? "Showing the video" : `Showing screenshot ${current.index + 1} of ${images.length}`}
           </p>
-          <ul className={styles.mediaThumbs} aria-label="Video and screenshots">
+          <button type="button" className={styles.stripNav} aria-label="Show previous" onClick={() => go(-1)}>
+            <Chevron dir="left" size={18} />
+          </button>
+          <ul ref={strip} className={styles.mediaThumbs} aria-label="Video and screenshots">
             {items.map((item, i) => (
               <li key={item.kind === "video" ? "video" : `${images[item.index].url}-${item.index}`}>
                 <button
                   type="button"
                   className={`${styles.mediaThumb} ${item.kind === "video" ? styles.mediaThumbVideo : ""}`}
-                  aria-pressed={i === at}
+                  aria-current={i === at ? "true" : undefined}
                   aria-label={item.kind === "video" ? `Show the video: ${video?.title || title}` : `Show ${caption(images[item.index], item.index)}`}
                   onClick={() => setShown(i)}
                 >
@@ -366,6 +391,9 @@ export function MediaGallery({
               </li>
             ))}
           </ul>
+          <button type="button" className={styles.stripNav} aria-label="Show next" onClick={() => go(1)}>
+            <Chevron dir="right" size={18} />
+          </button>
           {names.length > 0 && <p className={styles.mediaNames}>{names.join(" · ")}</p>}
         </div>
       )}

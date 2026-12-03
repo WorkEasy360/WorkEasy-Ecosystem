@@ -1,8 +1,11 @@
 import Link from "next/link";
 import type { AppDirectoryEntry } from "@/lib/api/types";
-import { ProductIcon, productIconKnown } from "@/components/ProductIcon";
+import { productGlyph } from "@/components/productGlyph";
+import { Icon } from "@/components/sidebar/icons";
+import { Menu, type MenuItem } from "@/features/controlplane/kit";
 import { whatHappens } from "@/features/signin/signInCopy";
 import { LaunchButton } from "./LaunchButton";
+import { plainSummary } from "./plainSummary";
 import styles from "./AppCard.module.css";
 
 /**
@@ -70,26 +73,15 @@ function statusBadge(entitlementStatus: string | null): { label: string; tone: s
   }
 }
 
-/** Task 23: no external image URL - the product's own icon key (an inline
- * SVG this app draws) where one is set, else a deterministic monogram from
- * data the platform already controls (the product's name). */
+/** Task 23: no external image URL - an inline SVG this app draws. 2026-12-03
+ * (the owner's review): the icon comes from `productGlyph`, the Store's one
+ * icon system, so every product has a fitting icon here too - HRMS, Booking
+ * and Learn have no icon key and used to show a bare monogram tile. */
 function ProductGlyph({ app }: { app: AppDirectoryEntry }) {
-  if (productIconKnown(app.icon)) {
-    return (
-      <span className={styles.icon} aria-hidden="true">
-        <ProductIcon icon={app.icon} size={22} />
-      </span>
-    );
-  }
-  const letters = app.display_name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
+  const glyph = productGlyph({ name: app.display_name, category: app.category, icon: app.icon });
   return (
-    <span className={styles.icon} aria-hidden="true">
-      {letters || "?"}
+    <span className={styles.icon} aria-hidden="true" data-glyph={glyph}>
+      <Icon name={glyph} size={22} />
     </span>
   );
 }
@@ -142,6 +134,16 @@ export function AppCard({
   const status = statusBadge(app.entitlement_status);
   const assignsSeats = app.state === "no_seat" && Boolean(seatsHref);
   const hint = assignsSeats ? SELF_ASSIGN_HINT : (copy.hint ?? status?.hint);
+  const summary = plainSummary(app.description);
+  const more: MenuItem[] = [
+    { label: "View details", icon: "eye", onSelect: onDetails, when: Boolean(onDetails) },
+    {
+      label: "Sign-in preference",
+      icon: "key",
+      href: `/o/${orgSlug}/settings/sign-in-preferences`,
+      when: app.state === "active" && app.sign_in?.sso === "enabled",
+    },
+  ];
 
   return (
     <article className={`w360-card ${styles.card}`} aria-labelledby={`app-${app.product_code}`}>
@@ -161,7 +163,11 @@ export function AppCard({
           )}
         </div>
       </div>
-      <p className={styles.description}>{app.description}</p>
+      {summary && (
+        // The catalog's description is Markdown written for the product's own
+        // page; a card says its first paragraph as plain text, three lines at most.
+        <p className={styles.description}>{summary}</p>
+      )}
       {(app.plan || app.seats || app.trial || app.renews_at || app.cancel_at) && (
         <dl className={styles.facts}>
           {app.plan && (
@@ -230,29 +236,28 @@ export function AppCard({
           </Link>
         )}
         {manageHref && app.state !== "no_entitlement" && app.state !== "product_unavailable" && (
-          <Link className="w360-btn w360-btn-secondary" href={manageHref}>
-            Manage subscription
-          </Link>
-        )}
-        {onDetails && (
-          <button
-            type="button"
-            className="w360-btn w360-btn-secondary"
-            aria-haspopup="dialog"
-            aria-label={`View details: ${app.display_name}`}
-            onClick={onDetails}
-          >
-            View details
-          </button>
-        )}
-        {app.state === "active" && app.sign_in?.sso === "enabled" && (
           <Link
-            className={styles.preferenceLink}
-            href={`/o/${orgSlug}/settings/sign-in-preferences`}
-            aria-label={`Sign-in preference for ${app.display_name}`}
+            className="w360-btn w360-btn-secondary"
+            href={manageHref}
+            aria-label={`Manage subscription: ${app.display_name}`}
           >
-            Sign-in preference
+            Manage
           </Link>
+        )}
+        {/* Everything else a card offers sits behind one "⋯" (the kit's menu
+            button: arrow keys, Escape and an outside click close it, focus goes
+            back to it), so a card has one main action and one secondary. */}
+        {more.some((item) => item.when !== false) && (
+          <span className={styles.more}>
+            <Menu
+              label={`More actions for ${app.display_name}`}
+              items={more}
+              icon="more"
+              showLabel={false}
+              align="end"
+              triggerClassName={`w360-btn w360-btn-secondary ${styles.moreButton}`}
+            />
+          </span>
         )}
       </div>
     </article>

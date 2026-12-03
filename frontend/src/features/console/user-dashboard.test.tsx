@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import type { ConsoleAccess } from "@/lib/api/console";
+import { Icon } from "@/components/sidebar/icons";
 import { OrgAccessContext } from "./OrgAccess";
 import { UserDashboard, auditText, kpiMoney, percentChange, periodBounds, spendIn } from "./UserDashboard";
 
@@ -195,6 +196,38 @@ describe("the User Admin dashboard", () => {
     expect(requested).not.toContain("/api/v1/orgs/acme/wallets");
     expect(requested).not.toContain("/api/v1/orgs/acme/orders");
     expect(requested).not.toContain("/api/v1/orgs/acme/subscriptions");
+  });
+});
+
+describe("the dashboard's layout (2026-12-03, the owner's review)", () => {
+  // The summary grid is told how many cards it holds, so its CSS lays them out
+  // in even rows (5: one row, or three and two; 4: four, or two by two; 3: three).
+  const statGrid = async () => (await screen.findByRole("link", { name: /Active Products/ })).parentElement!;
+
+  it.each([
+    ["an owner or admin", ADMIN, 5],
+    ["a member who sees subscriptions only", ["commercial.subscription.view"], 3],
+    ["a member who sees the team and billing", ["platform.member.view", "platform.billing.view"], 3],
+    ["a member who sees subscriptions and the team", ["commercial.subscription.view", "platform.member.view"], 4],
+    ["a plain member", [], 1],
+  ])("counts the cards %s sees", async (_who, permissions, count) => {
+    open(permissions as string[]);
+    const grid = await statGrid();
+    expect(grid).toHaveAttribute("data-count", String(count));
+    expect(grid.children).toHaveLength(count);
+  });
+
+  it("draws every product with the Store's icon set, a product with no icon key included", async () => {
+    const original = ROUTES["/api/v1/orgs/acme/apps"];
+    ROUTES["/api/v1/orgs/acme/apps"] = { apps: [APP("hrms", "WorkEasy HRMS", { icon: "", category: "HR & People" })] };
+    try {
+      open(ADMIN);
+      const card = await screen.findByRole("link", { name: /WorkEasy HRMS/ });
+      const expected = render(<Icon name="users" size={24} />).container.querySelector("svg")!;
+      expect(card.querySelector("svg")?.innerHTML).toBe(expected.innerHTML);
+    } finally {
+      ROUTES["/api/v1/orgs/acme/apps"] = original;
+    }
   });
 });
 

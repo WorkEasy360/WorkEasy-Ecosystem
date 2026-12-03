@@ -9,7 +9,9 @@ Everything here is **public-facing configuration**, never a secret:
 - ``support_email`` / ``sales_email`` - the addresses the public site, the
   Support page and account emails show;
 - ``public_catalog_currency`` - which currency the public catalog prices in by
-  default (a visitor can switch among the currencies that have prices).
+  default (a visitor can switch among the currencies that have prices);
+- the company details the Store footer shows (legal name, CIN, GSTIN, address,
+  support phone, social links; 2026-12-03).
 
 Read by the public site endpoint, written only by
 ``platform.administration.site.update_settings`` (``platform.staff_settings.manage``,
@@ -38,6 +40,7 @@ class PlatformSettings(models.Model):
     company_legal_name = models.CharField(
         max_length=200, blank=True, default="", db_default=""
     )
+    #: Line breaks are kept (2026-12-03: the Store footer shows it as lines).
     company_address = models.CharField(
         max_length=500, blank=True, default="", db_default=""
     )
@@ -66,6 +69,17 @@ class PlatformSettings(models.Model):
     #: (the Product Manager and the upload check read it). 24 was fixed in
     #: code before (ADR-080); the Super Admin now chooses, 1 to 100.
     max_screenshots = models.PositiveSmallIntegerField(default=24, db_default=24)
+    #: 2026-12-03: the company details the Store footer shows when filled in,
+    #: beside ``company_legal_name`` / ``company_address`` above. Plain text,
+    #: blank by default (blank hides the line). Shapes are checked by
+    #: ``site.update_settings``: the 21-character Indian CIN, the 15-character
+    #: GSTIN, a phone of digits, spaces and ``+-()``.
+    company_cin = models.CharField(max_length=21, blank=True, default="", db_default="")
+    company_gstin = models.CharField(max_length=15, blank=True, default="", db_default="")
+    support_phone = models.CharField(max_length=32, blank=True, default="", db_default="")
+    #: ``{"linkedin" | "x" | "facebook" | "instagram" | "youtube": "https://..."}``
+    #: - only those keys, only https addresses (``site.SOCIAL_LINK_KEYS``).
+    social_links = models.JSONField(default=dict, db_default={}, blank=True)
     version = models.PositiveIntegerField(default=1)
     updated_by_id = models.UUIDField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

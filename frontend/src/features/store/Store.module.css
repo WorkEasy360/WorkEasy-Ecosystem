@@ -161,6 +161,112 @@
   min-width: 300px;
 }
 
+/* 2026-12-03: a header menu is a panel of button-like tiles - two columns once
+   it has four entries or more (the Products mega menu), one otherwise. */
+.menuPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.menuGrid {
+  width: 560px;
+}
+
+.menuTiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menuGrid .menuTiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.menuTile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--store-ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.menuTile:hover {
+  background: var(--store-green-soft);
+}
+
+.menuTile:focus-visible {
+  outline: none;
+  background: var(--store-green-soft);
+  border-color: var(--store-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--store-green) 30%, transparent);
+}
+
+.menuLead {
+  border-color: var(--store-line);
+  background: var(--store-canvas);
+}
+
+.tileIcon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--store-green-soft);
+  color: var(--store-green);
+}
+
+.menuTile:hover .tileIcon,
+.menuTile:focus-visible .tileIcon {
+  background: #fff;
+}
+
+.menuFooter {
+  display: flex;
+  padding-top: 8px;
+  border-top: 1px solid var(--store-line);
+}
+
+.ghostButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--store-green);
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+.ghostButton:hover,
+.ghostButton:focus-visible {
+  background: var(--store-green-soft);
+  outline: none;
+}
+
 .menuItem {
   display: flex;
   align-items: flex-start;
@@ -261,9 +367,9 @@
 }
 
 .searchSlot {
-  flex: 1;
-  min-width: 160px;
-  max-width: 320px;
+  flex: 1 1 280px;
+  min-width: 230px;
+  max-width: 400px;
   margin-left: auto;
 }
 
@@ -284,12 +390,28 @@
 .searchInput {
   width: 100%;
   min-height: 44px;
-  padding: 0 14px 0 42px;
+  padding: 0 64px 0 42px;
+  text-overflow: ellipsis;
   border: 1px solid var(--store-line);
   border-radius: 10px;
   background: var(--w360-bg-soft);
   color: var(--store-ink);
   font: inherit;
+}
+
+.searchKbd {
+  position: absolute;
+  right: 10px;
+  padding: 2px 6px;
+  border: 1px solid var(--store-line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--store-surface);
+  color: var(--store-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .searchInput:focus {
@@ -421,12 +543,26 @@
   display: none;
 }
 
-@media (max-width: 1100px) {
-  .searchSlot {
-    max-width: 220px;
-  }
+/* The search keeps its whole placeholder: the "My Account" button (its pages are
+   also in the account menu) gives way first, then the shortcut hint. */
+@media (max-width: 1279px) {
   .myAccount {
     display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .searchKbd {
+    display: none;
+  }
+  .searchInput {
+    padding-right: 14px;
+  }
+  .headerInner {
+    gap: 12px;
+  }
+  .navButton {
+    padding: 0 8px;
   }
 }
 
@@ -515,6 +651,12 @@
   gap: 32px;
 }
 
+.footerLogo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .footerBrand p {
   margin: 14px 0 0;
   color: var(--w360-hero-muted);
@@ -571,13 +713,119 @@
   color: var(--w360-hero-muted);
 }
 
-.footerLegal {
-  margin: 0;
-  padding: 18px 24px 24px;
+.socials {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.socials a {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  color: var(--w360-hero-text);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.socials a:hover,
+.socials a:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.5);
+  text-decoration: none;
+}
+
+.footerBottom {
   border-top: 1px solid rgba(255, 255, 255, 0.14);
-  text-align: center;
+}
+
+.footerBottomInner {
+  max-width: var(--store-width);
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.footerLegal {
   color: var(--w360-hero-muted);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.footerLegal p {
+  margin: 0;
+}
+
+.footerAddress {
+  white-space: pre-line;
+}
+
+.payments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.payments li {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--w360-hero-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.backToTop {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--store-green);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(0, 59, 50, 0.3);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.backToTop:hover {
+  background: var(--store-green-hover);
+  transform: translateY(-2px);
+}
+
+.backToTop:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--store-green);
+}
+
+@media (max-width: 768px) {
+  /* Above the product page's sticky buy bar. */
+  .backToTop {
+    bottom: 88px;
+    right: 16px;
+  }
 }
 
 @media (max-width: 960px) {
@@ -647,7 +895,8 @@
 }
 
 .primary,
-.secondary {
+.secondary,
+.ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -660,6 +909,80 @@
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled),
+.ghost:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.ghost:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--store-green) 45%, transparent);
+  outline-offset: 2px;
+}
+
+/* 2026-12-03: the third button of the Store's one button set - an action
+   that needs a button's target but not its weight (a menu's "Browse all",
+   an overflow "more" trigger). */
+.ghost {
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--store-green);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--store-green-soft);
+}
+
+.ghost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* A button that is waiting for its answer: keeps its size, shows a spinner. */
+.busy {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-color: var(--store-green-text) transparent var(--store-green-text) transparent;
+  border-radius: 50%;
+  animation: storeSpin 0.8s linear infinite;
+}
+
+@keyframes storeSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary,
+  .ghost {
+    transition: none;
+  }
+  .busy::after {
+    animation-duration: 2.4s;
+  }
 }
 
 .primary {

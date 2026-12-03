@@ -242,6 +242,42 @@
   font-weight: 700;
 }
 
+/* 2026-12-03: the plan the organization holds - a tag in the options and in
+ * Compare plans, and the line at the top of the panel. */
+.currentTag {
+  padding: 0 8px;
+  border: 1.5px solid var(--store-green);
+  border-radius: 999px;
+  background: var(--store-surface);
+  color: var(--store-green);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.currentPlan {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--store-green-soft);
+  color: var(--store-ink);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.currentPlan svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--store-green);
+}
+
+.option[data-current]:not([data-selected]) {
+  border-style: dashed;
+}
+
 .qtyRow {
   display: flex;
   align-items: center;
@@ -466,7 +502,10 @@
  * its own frame when they do not fit, never across the page. */
 .compareScroll {
   max-width: 100%;
-  overflow-x: auto;
+  /* Its own scroll region both ways, so the plan names stay in view
+   * (position: sticky below) while a long table scrolls. */
+  max-height: min(72vh, 720px);
+  overflow: auto;
   border: 1px solid var(--store-line);
   border-radius: 14px;
   background: var(--store-surface);
@@ -512,6 +551,110 @@
   background: var(--store-green-soft);
 }
 
+/* The plan names and prices stay at the top of the table's scroll region. */
+.compare thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--store-surface);
+  border-bottom: 0;
+  /* A collapsed border does not travel with a sticky cell; a shadow does. */
+  box-shadow: inset 0 -1px 0 var(--store-line);
+}
+
+.compare thead th.compareHot {
+  background: var(--store-green-soft);
+}
+
+/* The held plan's column: outlined, so it reads apart from "Most popular". */
+.compare .compareCurrent {
+  box-shadow:
+    inset 2px 0 0 var(--store-green),
+    inset -2px 0 0 var(--store-green);
+}
+
+.compare thead th.compareCurrent {
+  box-shadow:
+    inset 2px 0 0 var(--store-green),
+    inset -2px 0 0 var(--store-green),
+    inset 0 2px 0 var(--store-green),
+    inset 0 -1px 0 var(--store-line);
+}
+
+.markYes,
+.markNo {
+  display: inline-flex;
+  align-items: center;
+}
+
+.markYes {
+  color: var(--store-green);
+}
+
+.markNo {
+  color: var(--store-muted);
+}
+
+/* A free trial's or free plan's allowance says so; a paid plan without one is
+ * charged as used. */
+.freeNote {
+  display: block;
+  margin-top: 2px;
+  color: var(--store-muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.payAsYouUse {
+  color: var(--store-ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* The period switch over Compare plans: one segmented control. */
+.periods {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--store-line);
+  border-radius: 12px;
+  background: var(--store-canvas);
+}
+
+.period {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--store-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.period:hover {
+  color: var(--store-ink);
+}
+
+.period[aria-pressed="true"] {
+  background: var(--store-surface);
+  color: var(--store-green);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+}
+
+.period:focus-visible {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
 .compareName {
   display: flex;
   flex-wrap: wrap;
@@ -542,10 +685,63 @@
   background: var(--store-surface);
 }
 
-.planNotes > summary {
-  padding: 12px 14px;
+/* 2026-12-03: every <summary> on the page (plan notes, usage rates, the
+ * questions) is a full-width row: 48px at least, a hover tint, a focus ring
+ * and a chevron that turns when it opens. Still a <summary> - a button to
+ * assistive technology. */
+.planNotes > summary,
+.faq > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 12px;
   cursor: pointer;
   font-weight: 700;
+  color: var(--store-ink);
+  list-style: none;
+  transition: background-color 160ms ease;
+}
+
+.planNotes > summary::-webkit-details-marker,
+.faq > summary::-webkit-details-marker {
+  display: none;
+}
+
+.planNotes > summary:hover,
+.faq > summary:hover {
+  background: var(--store-canvas);
+}
+
+.planNotes > summary:focus-visible,
+.faq > summary:focus-visible {
+  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.planNotes[open] > summary,
+.faq[open] > summary {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--store-green-soft);
+  color: var(--store-green);
+  transition: transform 180ms ease;
+}
+
+details[open] > summary .chevron {
+  transform: rotate(180deg);
 }
 
 .planNotesBody {
@@ -586,40 +782,8 @@
   background: var(--store-surface);
 }
 
-.faq > summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 16px;
-  cursor: pointer;
-  font-weight: 700;
-  list-style: none;
-}
-
-.faq > summary::-webkit-details-marker {
-  display: none;
-}
-
-.faq > summary::after {
-  content: "+";
-  color: var(--store-green);
-  font-size: 1.2rem;
-  font-weight: 700;
-}
-
-.faq[open] > summary::after {
-  content: "\2212";
-}
-
-.faq > summary:focus-visible {
-  outline: 2px solid var(--w360-focus-ring, #1d4ed8);
-  outline-offset: 2px;
-  border-radius: 12px;
-}
-
 .faqAnswer {
-  padding: 0 16px 14px;
+  padding: 4px 16px 16px;
   color: var(--store-muted);
   line-height: 1.55;
 }
@@ -654,24 +818,171 @@
   color: var(--store-ink);
 }
 
-.appList svg {
+.appList li > svg {
   color: var(--store-green);
   flex: 0 0 auto;
+}
+
+.appList .linkButton {
+  align-self: flex-start;
+  margin-top: 8px;
 }
 
 .docLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 8px;
   margin: 0;
 }
 
-.docLinks a {
+/* 2026-12-03: Documentation, Product support and the official app links are
+ * the Store's outline buttons, a little smaller than the panel's. */
+.linkButton {
+  min-height: 40px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+/* Overview: what the product connects to. */
+.integrations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integrations li {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--store-green);
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--store-line);
+  border-radius: 999px;
+  background: var(--store-surface);
+  color: var(--store-ink);
+  font-size: 0.86rem;
   font-weight: 600;
+}
+
+.integrations svg {
+  color: var(--store-green);
+}
+
+/* What customers say - only when the server sent quotes or ratings. */
+.rating {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--store-muted);
+  font-size: 0.9rem;
+}
+
+.rating strong {
+  color: var(--store-ink);
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.testimonials {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.testimonials figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  height: 100%;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--store-line);
+  border-radius: 14px;
+  background: var(--store-surface);
+}
+
+.testimonials blockquote {
+  margin: 0;
+  color: var(--store-ink);
+  line-height: 1.55;
+}
+
+.testimonials figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+  color: var(--store-muted);
+}
+
+.testimonials figcaption strong {
+  color: var(--store-ink);
+}
+
+/* The phone's buy bar: last in the page and sticky, so it stays at the bottom
+ * of the screen while the page scrolls and rests in its own place at the end -
+ * never over the footer. Drawn only at phone width (the page checks too). */
+.buyBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--store-line);
+  border-radius: 16px 16px 0 0;
+  background: var(--store-surface);
+  box-shadow: 0 -8px 24px rgba(16, 24, 40, 0.1);
+}
+
+.buyBarPrice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.buyBarPrice span {
+  overflow: hidden;
+  color: var(--store-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buyBarPrice strong {
+  color: var(--store-ink);
+  font-size: 1.05rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.buyBarAction {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  .buyBar {
+    display: flex;
+  }
+
+  /* The bar takes its own room at the end; a little more keeps the last
+   * section clear of its shadow. */
+  .page[data-bar] {
+    padding-bottom: 16px;
+  }
 }
 
 .related {
@@ -701,7 +1012,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .option {
+  .option,
+  .period,
+  .chevron,
+  .planNotes > summary,
+  .faq > summary {
     transition: none;
   }
 }

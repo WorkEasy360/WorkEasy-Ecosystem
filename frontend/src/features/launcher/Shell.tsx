@@ -208,7 +208,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <OrgAccessContext.Provider value={{ slug: orgSlug, access, reload, memberName: who?.name || undefined }}>
       <SidebarShell
-        area="User Admin"
+        // What a customer reads (2026-12-03, the owner's review: "User Admin" said
+        // nothing to them): the menu is their account. `area` is only the
+        // navigation landmark's name - nothing keys on it - so it reads the same.
+        area="My Account"
         variant="admin"
         accordion
         railKey="w360.org.rail"
@@ -217,7 +220,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         brandLogoUrl={brand?.logo_url}
         navTitle={
           <>
-            <Icon name="users" size={16} /> User Admin
+            <Icon name="users" size={16} /> My Account
           </>
         }
         context={
@@ -238,10 +241,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </>
         }
         account={
+          // The button says the name and role only; the organization (a long
+          // name, already on the switcher beside it) is in the menu's header.
           <AdminAccount
             name={who?.name ?? ""}
             email={who?.email ?? ""}
-            role={`${memberRoleLabel(access)} · ${access.organization.display_name}`}
+            role={memberRoleLabel(access)}
+            detail={access.organization.display_name}
             entries={entries}
           />
         }

@@ -459,9 +459,13 @@ describe("sign-in copy", () => {
     expect(whatHappens({ sso: "integration_required", effective: "product_login", constraint: "sso_unavailable" }, "X")).toBe(
       "Separate product sign-in required",
     );
-    expect(whatHappens({ sso: "enabled", effective: "auto_sso", constraint: "" }, "Easy CRM")).toBe("Opens with your Workeasy360 account");
+    expect(whatHappens({ sso: "enabled", effective: "auto_sso", constraint: "" }, "Easy CRM")).toBe("Opens directly with your Workeasy360 account");
+    expect(whatHappens({ sso: "enabled", effective: "ask_once", constraint: "" }, "Easy CRM")).toBe(
+      "You pick which account to use the first time, then it opens directly",
+    );
+    expect(whatHappens({ sso: "enabled", effective: "ask", constraint: "" }, "Easy CRM")).toBe("You choose how to sign in each time you open it");
     expect(whatHappens({ sso: "enabled", effective: "product_login", constraint: "" }, "Easy CRM")).toBe("Opens Easy CRM's own sign-in page");
-    expect(whatHappens({ sso: "enabled", effective: "ask", constraint: "product_requires_sso" }, "EasyBook")).toMatch(/only uses Workeasy360/);
+    expect(whatHappens({ sso: "enabled", effective: "ask", constraint: "product_requires_sso" }, "EasyBook")).toMatch(/only works with Workeasy360 sign-in/);
   });
 
   it("describes a preference change in the account trail", () => {

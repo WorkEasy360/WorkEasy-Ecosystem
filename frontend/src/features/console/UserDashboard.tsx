@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ProductIcon } from "@/components/ProductIcon";
+import { productGlyph } from "@/components/productGlyph";
 import { Icon } from "@/components/sidebar/icons";
 import { apiFetch } from "@/lib/api/client";
 import { accountApi, consoleApi, type Order, type OrgSubscription } from "@/lib/api/console";
@@ -120,6 +120,22 @@ function StatusPill({ status }: { status: string }) {
 }
 
 // --- pieces ---------------------------------------------------------------------------------
+
+/** A product's icon: the Store's one icon set (components/productGlyph), picked
+ * from its name, category and icon key - so a product with no icon key (HRMS,
+ * Booking, Learn) still has one, never an empty tile (2026-12-03). */
+function ProductGlyph({ app, name, size }: { app?: AppDirectoryEntry; name?: string; size: number }) {
+  return <Icon name={productGlyph({ name: app?.display_name ?? name, category: app?.category, icon: app?.icon })} size={size} />;
+}
+
+/** A summary card's figure while it loads: a bar, not "…". */
+function StatLoading() {
+  return (
+    <span className={styles.statSkeleton}>
+      <span className="w360-visually-hidden">Loading</span>
+    </span>
+  );
+}
 
 function Stat({
   icon,
@@ -306,6 +322,9 @@ export function UserDashboard() {
   const periodWords = PERIODS.find((p) => p.value === period)!;
   const productName = (code: string) => names.get(code)?.display_name ?? code;
   const pending = alerts.status === "ready" ? alerts.data.filter((a) => a.tone !== "info").slice(0, 4) : [];
+  // How many summary cards this member sees (each beyond Active Products needs a
+  // permission): the grid lays out 1-5 cards in even rows, never one left alone.
+  const statCount = 1 + Number(canMembers) + Number(canPlans) * 2 + Number(canBilling);
 
   return (
     <div className={styles.page}>
@@ -339,19 +358,19 @@ export function UserDashboard() {
 
       {pending.length > 0 && <PendingActions base={base} items={pending} />}
 
-      <div className={styles.stats}>
+      <div className={styles.stats} data-count={statCount}>
         <Stat
           icon="box"
           tone="green"
           label="Active Products"
           href={`${base}/apps`}
-          value={directory.status === "ready" ? formatNumber(active) : "—"}
+          value={directory.status === "ready" ? formatNumber(active) : directory.status === "loading" ? <StatLoading /> : "—"}
           note={
             directory.status === "ready"
               ? [trials ? `${trials} in trial` : null, setupOpen ? `${setupOpen} awaiting setup` : null, expired ? `${expired} expired` : null]
                   .filter(Boolean)
                   .join(" · ") || `${held.length} subscribed`
-              : "Loading…"
+              : undefined
           }
         />
         {canMembers && (
@@ -360,7 +379,13 @@ export function UserDashboard() {
             tone="blue"
             label="Team Members"
             href={can("platform.member.view") ? `${base}/settings/members` : undefined}
-            value={summary.status === "ready" && summary.data?.members ? formatNumber(summary.data.members.active_members) : "—"}
+            value={
+              summary.status === "ready" && summary.data?.members
+                ? formatNumber(summary.data.members.active_members)
+                : summary.status === "loading"
+                  ? <StatLoading />
+                  : "—"
+            }
             note={
               summary.status === "ready" && summary.data?.members
                 ? summary.data.members.pending_invitations
@@ -376,7 +401,7 @@ export function UserDashboard() {
             tone="purple"
             label="Total Subscriptions"
             href={`${base}/settings/billing`}
-            value={subscriptions.status === "ready" ? formatNumber(lines.length) : "—"}
+            value={subscriptions.status === "ready" ? formatNumber(lines.length) : subscriptions.status === "loading" ? <StatLoading /> : "—"}
             note={
               subscriptions.status === "ready"
                 ? `${lines.filter((l) => l.sub.status === "trialing").length} in trial`
@@ -390,7 +415,7 @@ export function UserDashboard() {
             tone="orange"
             label="Total Spend"
             href={`${base}/orders`}
-            value={spendNow !== null && currency ? kpiMoney(spendNow, currency) : orders.status === "loading" ? "…" : "—"}
+            value={spendNow !== null && currency ? kpiMoney(spendNow, currency) : orders.status === "loading" ? <StatLoading /> : "—"}
             note={
               delta !== null ? (
                 <span className={styles.delta} data-up={delta >= 0 || undefined}>
@@ -409,7 +434,7 @@ export function UserDashboard() {
             tone="red"
             label="Renewals Due"
             href={`${base}/settings/billing`}
-            value={subscriptions.status === "ready" ? formatNumber(renewals.length) : "—"}
+            value={subscriptions.status === "ready" ? formatNumber(renewals.length) : subscriptions.status === "loading" ? <StatLoading /> : "—"}
             note={
               renewals[0]
                 ? `Next in ${daysUntil(renewals[0].ends, now)} day${daysUntil(renewals[0].ends, now) === 1 ? "" : "s"}`
@@ -444,7 +469,7 @@ export function UserDashboard() {
                       <Link href={`${base}/apps?product=${encodeURIComponent(app.product_code)}`} className={styles.product}>
                         <span className={styles.productTop}>
                           <span className={styles.productIcon} aria-hidden="true">
-                            <ProductIcon icon={app.icon} size={24} />
+                            <ProductGlyph app={app} size={24} />
                           </span>
                           <StatusPill status={app.trial || app.entitlement_status === "trial" ? "trialing" : app.entitlement_status ?? "active"} />
                         </span>
@@ -501,7 +526,7 @@ export function UserDashboard() {
                             <th scope="row">
                               <span className={styles.cellProduct}>
                                 <span className={styles.miniIcon} aria-hidden="true">
-                                  <ProductIcon icon={names.get(l.item.product_code)?.icon} size={14} />
+                                  <ProductGlyph app={names.get(l.item.product_code)} name={productName(l.item.product_code)} size={14} />
                                 </span>
                                 {productName(l.item.product_code)}
                               </span>
@@ -538,7 +563,7 @@ export function UserDashboard() {
                       return (
                         <li key={l.item.id} className={styles.renewal}>
                           <span className={styles.miniIcon} aria-hidden="true">
-                            <ProductIcon icon={names.get(l.item.product_code)?.icon} size={16} />
+                            <ProductGlyph app={names.get(l.item.product_code)} name={productName(l.item.product_code)} size={16} />
                           </span>
                           <span className={styles.renewalText}>
                             <strong>
