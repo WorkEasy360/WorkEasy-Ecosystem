@@ -50,4 +50,19 @@ Checkout, payment, order placement, trials, SSO/launch and routes. The product p
 
 ## Verification
 
-See the commit message for the numbers of the release run.
+Release run on `7866b20`:
+
+- Frontend: vitest 2132/2132; `tsc` and eslint clean.
+- Backend (isolated test DB, the selection touched by this change): 1329 passed. The first run had 1 failure, the catalog architecture rule (the migration named product codes). The replacements moved to `0019_store_content_fixes.json`, and the rerun of the affected selection passed 95/95. The 7 thread-based concurrency tests error in a shared run (their connections block teardown); each passed on its own (7/7).
+- `makemigrations --check` clean; detect-secrets shows only the existing audited hash.
+
+## Deployment
+
+2026-12-03 15:28 UTC, release `20261203T152759Z-7866b20` on the shared host (SSM `WE360-Deploy-workeasy`, 36 s, delta images verified file-for-file against full builds).
+
+- Pre-deploy backup: `s3://we360-prod-backups-993191529937/predeploy/workeasy/20261203T152807Z`.
+- Applied `administration.0006_company_details` and `catalog.0019_store_content_fixes`.
+- Live check: the public catalog shows the seven WorkEasy names, the Books and Projects descriptions fixed, categories Sales & CRM / Finance & Accounting / Projects & Operations / HR & People / Learning & Training (no "Project Management"), CRM "Quarterly Plan", HRMS "Yearly Plan". store.workeasy360.com serves the new home.
+- Rollback: `WE360-Rollback-workeasy` to `20261202T194656Z-920ca18`. Both migrations can stay (one additive, one data-only).
+
+Owner steps: fill Settings → Company details (all empty in prod, so the footer shows none yet); payment badges appear once the gateway is live; decide whether trial plans should keep more seats than paid plans.
