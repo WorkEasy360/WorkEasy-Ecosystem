@@ -284,7 +284,9 @@ def test_a_product_without_the_connector_is_pending_integration_with_the_exact_r
     assert detail.startswith(
         "Pending integration: https://orchard.workeasy360.com/.well-known/workeasy360-sso"
     )
-    assert "workeasy360-sso 0.4.0" in detail and "*well_known()" in detail
+    assert detail.endswith("answered HTTP 404.")  # the fact; the fix says what to do
+    fix = result["connection"]["problems"][0]["fix"]
+    assert "workeasy360-sso 0.4.0" in fix and "*well_known()" in fix
     assert _integration().status == "draft"
     assert _keys() == {}
     assert result["next_check_at"]  # retried with back-off

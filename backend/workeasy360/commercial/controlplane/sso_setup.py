@@ -795,19 +795,13 @@ def _run(ctx: Any, record: Any) -> _Outcome:
     fetched, body, detail = fetch_document(f"{document_url}?challenge={challenge}")
     if fetched != "ok":
         status = FAILED if fetched in ("refused", "too_large") else PENDING
-        advice = (
-            " The product does not serve its compatibility document yet: Django products"
-            " install workeasy360-sso 0.4.0 or later and add *well_known() to the root"
-            " URLconf; any other stack adds the Integration kit's Compatibility document"
-            " file (docs/product-sso/connect-a-product.md)."
-            if fetched in ("missing", "unreachable")
-            else ""
-        )
+        # The fact only: how to resolve it is the connection's fix
+        # (sign_in_setup.FIXES["document"]), shown beside it.
         checks.add(
             "document",
             "Compatibility document",
             status,
-            f"Pending integration: {document_url} {detail}.{advice}",
+            f"Pending integration: {document_url} {detail}.",
         )
         state = "failed" if status == FAILED else "pending_configuration"
         return outcome("active" if live else state)

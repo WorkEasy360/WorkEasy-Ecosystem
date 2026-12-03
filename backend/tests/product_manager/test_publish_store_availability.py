@@ -97,7 +97,7 @@ def test_a_product_whose_sign_in_is_not_connected_is_refused_with_the_reason(
         for c in staff.get(f"{API}/{created['id']}").json()["product"]["readiness"]
     }
     item = checklist["WorkEasy360 sign-in connected"]
-    assert item["ok"] is False and "Sign-in setup" in item["detail"]
+    assert item["ok"] is False and "Integration tab" in item["detail"]
     assert _card(client) is None
 
 

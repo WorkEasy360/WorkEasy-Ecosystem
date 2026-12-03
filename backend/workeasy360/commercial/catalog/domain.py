@@ -1257,9 +1257,8 @@ def publish_checklist(
     }
     details = dict(PUBLISH_DETAILS)
     if not met["sign_in_verified"] and sign_in_detail.strip():
-        details["sign_in_verified"] = (
-            sign_in_detail.strip() + " " + PUBLISH_DETAILS["sign_in_verified"]
-        )
+        # The product's own reason replaces the general rule: said once.
+        details["sign_in_verified"] = sign_in_detail.strip()
     return [
         {
             "key": key,

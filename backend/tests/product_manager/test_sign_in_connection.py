@@ -83,7 +83,7 @@ def test_a_product_with_no_url_is_not_connected_and_says_what_to_add(admin, prod
     refused = post(staff, f"{API}/{created['id']}/publish")
     assert refused.status_code == 400
     message = str(refused.json())
-    assert "WorkEasy360 sign-in status: Not Connected." in message
+    assert "Status: Not Connected." in message
     assert "To resolve:" in message
 
 
@@ -129,9 +129,14 @@ def test_a_product_without_its_document_is_refused_with_the_exact_reason_and_fix
     body = refused.json()
     assert body["missing"] == ["WorkEasy360 sign-in connected"]
     text = str(body)
-    assert "WorkEasy360 sign-in status: Configuration Required." in text
-    assert "Compatibility document:" in text and "answered HTTP 404" in text
+    assert "Status: Configuration Required." in text
+    assert "answered HTTP 404." in text
     assert "To resolve:" in text
+    # Each thing is said once (2026-12-03 screenshot: the advice appeared three
+    # times): no advice in the reason, no general rule after the product's own.
+    assert text.count("*well_known()") == 1
+    assert "Customers open every product" not in text
+    assert "Pending integration" not in text
     # The checklist the Product Manager shows says the same.
     item = next(
         c

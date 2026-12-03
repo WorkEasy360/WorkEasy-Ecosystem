@@ -9,6 +9,7 @@ outbound call). This module owns the table, as ``domains`` owns
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -228,13 +229,10 @@ FIXES: dict[str, str] = {
         "the checks then act for you."
     ),
     "document": (
-        "The product must serve its compatibility document at "
-        "<application origin>/.well-known/workeasy360-sso. Django products: "
-        "install workeasy360-sso 0.4.0 or later and add *well_known() to the root "
-        "URLconf. Node/Next.js, Spring or any other stack: add the Compatibility "
-        "document file from the Integration kit on this tab (contract: "
-        "docs/product-sso/connect-a-product.md). Deploy the product, then choose "
-        "Run verification."
+        "Add the compatibility document to the product (Integration kit on this "
+        "tab: Django uses workeasy360-sso 0.4.0+ with *well_known(); Node/Next.js, "
+        "Spring and other stacks get a ready file), deploy it, then choose Run "
+        "verification."
     ),
     "identity": (
         "Configure the product with the Product code, Client ID and Authentication "
@@ -379,16 +377,31 @@ def connection(product_code: str) -> dict[str, Any]:
 
 
 def connection_summary(product_code: str) -> str:
-    """One sentence for a refusal: the status, the first problem's exact reason
-    and how to resolve it. Empty when the product is connected."""
+    """Short text for a refusal: the status, the first problem's reason (its
+    first sentence only - the Integration tab shows the rest) and how to resolve
+    it, each said once. Empty when the product is connected."""
     found = connection(product_code)
     if found["connected"]:
         return ""
-    text = f"WorkEasy360 sign-in status: {found['label']}."
-    if found["problems"]:
-        first = found["problems"][0]
-        reason = first["detail"].strip()
-        text += f" {first['label']}: {reason}" + ("" if reason.endswith(".") else ".")
-        if first["fix"]:
-            text += f" To resolve: {first['fix']}"
+    text = f"Status: {found['label']}."
+    first = found["problems"][0] if found["problems"] else None
+    if first:
+        reason = _first_sentence(first["detail"])
+        if reason:
+            text += f" {reason}"
+    if first and first["fix"]:
+        # Read outside the tab (the publish refusal): name the tab.
+        fix = first["fix"].replace("on this tab", "on the Integration tab")
+        text += f" To resolve: {fix}"
+    else:
+        text += " Details: the product's Integration tab."
     return text
+
+
+def _first_sentence(detail: str) -> str:
+    """``Pending integration: <url> answered HTTP 404. Install ...`` -> ``<url>
+    answered HTTP 404.``: the fact without advice (checks stored before
+    2026-12-03 carried their own advice, which the fix now gives)."""
+    text = detail.strip().removeprefix("Pending integration:").strip()
+    head = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0] if text else ""
+    return head if not head or head.endswith((".", "!", "?")) else head + "."
