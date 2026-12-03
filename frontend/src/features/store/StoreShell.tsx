@@ -114,8 +114,9 @@ interface MenuDef {
   label: string;
   prefix: string;
   items: MenuItem[];
-  /** A full-width tile above the items ("All products · 7 products"). */
-  lead?: MenuItem;
+  /** Single-line tiles without hints, in a narrower panel (Products: the owner
+   * asked for a smaller panel, 2026-12-03). */
+  compact?: boolean;
   /** A button under the items ("Browse all products"). */
   footer?: MenuItem;
 }
@@ -140,17 +141,17 @@ function moveFocus(container: HTMLElement | null, key: string): boolean {
   return true;
 }
 
-function MenuEntry({ item, className, onDone }: { item: MenuItem; className: string; onDone: () => void }) {
+function MenuEntry({ item, className, onDone, compact = false }: { item: MenuItem; className: string; onDone: () => void; compact?: boolean }) {
   const body = (
     <>
       {(item.glyph || item.icon) && (
         <span className={styles.tileIcon} aria-hidden="true">
-          {item.glyph ?? <Icon name={item.icon as string} size={20} />}
+          {item.glyph ?? <Icon name={item.icon as string} size={compact ? 18 : 20} />}
         </span>
       )}
       <span className={styles.menuText}>
         <span>{item.label}</span>
-        {item.hint && <span className={styles.menuHint}>{item.hint}</span>}
+        {item.hint && !compact && <span className={styles.menuHint}>{item.hint}</span>}
       </span>
     </>
   );
@@ -167,8 +168,8 @@ function MenuEntry({ item, className, onDone }: { item: MenuItem; className: str
 
 /** One header menu (2026-12-03, the owner's brief): a panel of button-like tiles -
  * the whole tile is the target, an icon in a tinted square, a title and a hint -
- * in two columns once it has four entries or more, with an optional full-width
- * lead tile and a "Browse all" button. Closes on Esc and an outside click; arrow
+ * in two columns once it has four entries or more, with an optional "Browse all"
+ * button; a compact menu has single-line tiles in a narrower panel. Closes on Esc and an outside click; arrow
  * keys move between tiles. */
 function NavMenu({ menu, active }: { menu: MenuDef; active: boolean }) {
   const [open, setOpen] = useState(false);
@@ -211,16 +212,15 @@ function NavMenu({ menu, active }: { menu: MenuDef; active: boolean }) {
         <div
           id={id}
           ref={panel}
-          className={`${styles.menu} ${styles.menuPanel} ${grid ? styles.menuGrid : ""}`}
+          className={`${styles.menu} ${styles.menuPanel} ${grid ? styles.menuGrid : ""} ${menu.compact ? styles.menuCompact : ""}`}
           onKeyDown={(e) => {
             if (moveFocus(panel.current, e.key)) e.preventDefault();
           }}
         >
-          {menu.lead && <MenuEntry item={menu.lead} className={`${styles.menuTile} ${styles.menuLead}`} onDone={close} />}
           <ul className={styles.menuTiles}>
             {menu.items.map((item) => (
               <li key={item.href + item.label}>
-                <MenuEntry item={item} className={styles.menuTile} onDone={close} />
+                <MenuEntry item={item} className={styles.menuTile} onDone={close} compact={menu.compact} />
               </li>
             ))}
           </ul>
@@ -247,14 +247,14 @@ export function useMenus(page: PublicStorePage | null): MenuDef[] {
       key: "products",
       label: "Products",
       prefix: "/store/product",
-      lead: { href: storePaths.products, label: "All products", hint: page ? `${page.total} product${page.total === 1 ? "" : "s"}` : undefined, icon: "apps" },
+      compact: true,
       footer: { href: storePaths.products, label: "Browse all products" },
       items: [
         ...categories.map((c) => ({
           href: `${storePaths.products}?category=${encodeURIComponent(c.value)}`,
           label: c.label,
           hint: `${c.count} product${c.count === 1 ? "" : "s"}`,
-          glyph: <StoreIcon name={categoryIcon(c.label)} size={20} />,
+          glyph: <StoreIcon name={categoryIcon(c.label)} size={18} />,
         })),
         ...(soon ? [{ href: `${storePaths.products}?status=coming_soon`, label: "Coming soon", hint: `${soon.count}`, icon: "clock" }] : []),
       ],
@@ -549,7 +549,7 @@ function MobileMenu({ menus, onClose }: { menus: ReturnType<typeof useMenus>; on
           <details key={m.key} className={styles.mobileGroup}>
             <summary>{m.label}</summary>
             <ul>
-              {[...(m.lead ? [m.lead] : []), ...m.items].map((item) => (
+              {[...m.items, ...(m.footer ? [m.footer] : [])].map((item) => (
                 <li key={item.href + item.label}>
                   {item.external ? (
                     <a href={item.href} onClick={onClose}>

@@ -221,9 +221,39 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--store-green) 30%, transparent);
 }
 
-.menuLead {
-  border-color: var(--store-line);
-  background: var(--store-canvas);
+/* Products: single-line tiles in a narrower panel, so it covers about half
+   the screen (owner, 2026-12-03). */
+.menuGrid.menuCompact {
+  width: 480px;
+  gap: 6px;
+  padding: 10px;
+}
+
+.menuCompact .menuTiles {
+  gap: 2px;
+}
+
+.menuCompact .menuTile {
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 0.875rem;
+}
+
+.menuCompact .tileIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.menuCompact .menuFooter {
+  padding-top: 6px;
+}
+
+.menuCompact .ghostButton {
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 0.875rem;
 }
 
 .tileIcon {

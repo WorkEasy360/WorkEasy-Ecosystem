@@ -266,7 +266,7 @@ describe("the Store's frame", () => {
 });
 
 describe("the Store's frame, 2026-12-03 polish", () => {
-  it("Products is a two-column panel of tiles: All products on top, the categories, Browse all - arrow keys move, Esc closes", async () => {
+  it("Products is a compact two-column panel: the categories (no All products tile, no counts), Browse all - arrow keys move, Esc closes", async () => {
     const many = {
       ...CATALOG,
       facets: {
@@ -286,18 +286,20 @@ describe("the Store's frame, 2026-12-03 polish", () => {
     await within(screen.getByRole("contentinfo")).findByRole("link", { name: "WorkEasy CRM" });
     fireEvent.click(products);
     const panel = document.getElementById(products.getAttribute("aria-controls") as string) as HTMLElement;
-    expect(within(panel).getByRole("link", { name: /All products/ })).toHaveAttribute("href", "/store/products");
+    expect(within(panel).queryByRole("link", { name: /^All products/ })).toBeNull();
+    expect(within(panel).queryByText("1 product")).toBeNull();
     expect(within(panel).getByRole("link", { name: "Browse all products" })).toHaveAttribute("href", "/store/products");
     // The four categories, and Coming soon (the catalog has a product coming).
     const tiles = within(panel).getAllByRole("listitem");
     expect(tiles).toHaveLength(5);
     expect(tiles[4]).toHaveTextContent("Coming soon");
     expect(panel.className).toMatch(/menuGrid/);
+    expect(panel.className).toMatch(/menuCompact/);
     // Arrow keys walk the tiles.
-    const first = within(panel).getByRole("link", { name: /All products/ });
+    const first = within(panel).getByRole("link", { name: /Sales & CRM/ });
     first.focus();
     fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(within(panel).getByRole("link", { name: /Sales & CRM/ }));
+    expect(document.activeElement).toBe(within(panel).getByRole("link", { name: /Finance & Accounting/ }));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(products).toHaveAttribute("aria-expanded", "false");
     // A short menu stays one column.
