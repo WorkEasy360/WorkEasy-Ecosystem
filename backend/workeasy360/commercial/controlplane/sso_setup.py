@@ -796,8 +796,10 @@ def _run(ctx: Any, record: Any) -> _Outcome:
     if fetched != "ok":
         status = FAILED if fetched in ("refused", "too_large") else PENDING
         advice = (
-            " Install workeasy360-sso 0.4.0 or later and add *well_known() to the root URLconf, "
-            "or serve the document (connector docs/compatibility.md)."
+            " The product does not serve its compatibility document yet: Django products"
+            " install workeasy360-sso 0.4.0 or later and add *well_known() to the root"
+            " URLconf; any other stack adds the Integration kit's Compatibility document"
+            " file (docs/product-sso/connect-a-product.md)."
             if fetched in ("missing", "unreachable")
             else ""
         )
@@ -995,11 +997,20 @@ def sweep(*, limit: int = 50) -> dict[str, int]:
 def setup_json(product_code: str) -> dict[str, Any]:
     """The setup as Super Admin's Integration tab shows it. Stored facts only:
     the result of the last check, never a label the browser computed."""
+    from workeasy360.commercial.catalog import selectors as catalog_selectors
+    from workeasy360.commercial.controlplane.integration_kit import recommended_issuer
     from workeasy360.platform.ecosystem import domains, sign_in_setup
 
     stored = sign_in_setup.view(product_code)
     integration = domains.integration_by_code(product_code)
     application_url = stored["application_url"] if stored else ""
+    if not application_url:
+        facts = catalog_selectors.application_facts(product_code) or {}
+        application_url = str(facts.get("application_url") or "").strip()
+    manifest = (integration.manifest or {}) if integration else {}
+    callbacks = [str(u) for u in manifest.get("redirect_uris") or []]
+    connector_name = stored["connector_name"] if stored else ""
+    connector_version = stored["connector_version"] if stored else ""
 
     def iso(value: Any) -> str | None:
         return value.isoformat() if value else None
@@ -1028,6 +1039,29 @@ def setup_json(product_code: str) -> dict[str, Any]:
         "last_checked_at": iso(stored["last_checked_at"]) if stored else None,
         "next_check_at": iso(stored["next_check_at"]) if stored else None,
         "activated_at": iso(stored["activated_at"]) if stored else None,
+        # 2026-12-03: one connection status, the publish gate's own, with each
+        # problem's exact reason and how to resolve it.
+        "connection": sign_in_setup.connection(product_code),
+        "product_url": application_url,
+        "auth_server": recommended_issuer(),
+        "callback_urls": [
+            {
+                "url": url,
+                # The draft's stand-in until the product's document names its own.
+                "placeholder": url.endswith(PLACEHOLDER_CALLBACK_PATH)
+                and not (stored and stored["connector_name"]),
+            }
+            for url in callbacks
+        ],
+        "connector_status": (
+            "outdated"
+            if connector_name == CONNECTOR_NAME
+            and _version_tuple(connector_version) < MIN_CONNECTOR_VERSION
+            else "detected"
+            if connector_name or connector_version
+            else "not_detected"
+        ),
+        "last_verified_at": iso(stored["last_checked_at"]) if stored else None,
     }
 
 

@@ -523,6 +523,32 @@ export interface SignInSetup {
   last_checked_at: string | null;
   next_check_at: string | null;
   activated_at: string | null;
+  /** The one connection status (2026-12-03), computed by the server from the
+   * same facts as the publish gate: `connected` is exactly "may be published".
+   * Absent from an older server. */
+  connection?: SignInConnection;
+  product_url?: string;
+  auth_server?: string;
+  callback_urls?: { url: string; placeholder: boolean }[];
+  connector_status?: "detected" | "not_detected" | "outdated";
+  last_verified_at?: string | null;
+}
+
+export type SignInConnectionStatus =
+  | "not_connected"
+  | "configuration_required"
+  | "verification_in_progress"
+  | "connected"
+  | "verification_failed";
+
+export interface SignInConnection {
+  status: SignInConnectionStatus;
+  label: string;
+  connected: boolean;
+  suspended: boolean;
+  local_only: boolean;
+  /** Each check that did not pass: its exact reason and how to resolve it. */
+  problems: { key: string; label: string; status: string; detail: string; fix: string }[];
 }
 
 /** A product credential by its public reference (ADR-044) - a secret is

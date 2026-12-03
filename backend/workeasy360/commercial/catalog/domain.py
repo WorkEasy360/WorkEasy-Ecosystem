@@ -1234,11 +1234,14 @@ def publish_checklist(
     sign_in_verified: bool | None = None,
     has_active_plan: bool = False,
     channel_open: bool = False,
+    sign_in_detail: str = "",
 ) -> list[dict[str, Any]]:
     """Each publish requirement and whether it is met. Pure: the caller reads the
     product, its logo, its plans, and its integration's launch URL and whether that
     integration lists return destinations (``None``: no integration, so nothing to
-    approve)."""
+    approve). ``sign_in_detail`` - this product's own sign-in status, its first
+    problem and how to resolve it - leads the sign-in requirement's detail when
+    that requirement is not met (2026-12-03: the exact reason, not only the rule)."""
     met = {
         "name": bool(name.strip()),
         "slug": bool(slug.strip()),
@@ -1252,12 +1255,17 @@ def publish_checklist(
         "channels": channel_open,
         "status": status in (ProductStatus.DRAFT, ProductStatus.AVAILABLE),
     }
+    details = dict(PUBLISH_DETAILS)
+    if not met["sign_in_verified"] and sign_in_detail.strip():
+        details["sign_in_verified"] = (
+            sign_in_detail.strip() + " " + PUBLISH_DETAILS["sign_in_verified"]
+        )
     return [
         {
             "key": key,
             "label": label,
             "ok": met[key],
-            **({"detail": PUBLISH_DETAILS[key]} if key in PUBLISH_DETAILS else {}),
+            **({"detail": details[key]} if key in details else {}),
         }
         for key, label in PUBLISH_REQUIREMENTS
     ]

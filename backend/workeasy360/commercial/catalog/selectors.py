@@ -539,6 +539,7 @@ def publish_readiness(
     registry's ungated, narrow ``launch_target``."""
     from workeasy360.commercial.catalog.models import Plan, ProductMedia
     from workeasy360.platform.ecosystem import selectors as ecosystem_selectors
+    from workeasy360.platform.ecosystem import sign_in_setup as ecosystem_sign_in_setup
 
     fields = (
         "name",
@@ -565,7 +566,10 @@ def publish_readiness(
         status=product.status_enum,
         has_app_link=any(str(url).strip() for url in links.values()),
         return_destinations=ecosystem_selectors.has_return_destinations(product.code),
-        sign_in_verified=_sign_in_publishable(product.code),
+        sign_in_verified=(sign_in_ok := _sign_in_publishable(product.code)),
+        sign_in_detail=""
+        if sign_in_ok
+        else ecosystem_sign_in_setup.connection_summary(product.code),
         has_active_plan=Plan.objects.filter(
             product_id=product.id,
             addon_for__isnull=True,

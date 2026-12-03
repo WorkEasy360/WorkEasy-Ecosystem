@@ -197,3 +197,198 @@ def awaiting_activation(product_code: str) -> bool:
         created_integration=True,
         integration__status="draft",
     ).exists()
+
+
+# --- one connection status for every screen and the publish gate ----------------
+
+#: The five states Super Admin sees (2026-12-03 brief), derived on the server
+#: from the stored setup and the integration's own status - never computed by a
+#: browser. ``connected`` is exactly the Store's sell gate
+#: (``catalog.sign_in_ready_codes``: the integration is ``active`` or
+#: ``suspended``), so a product shown Connected always publishes and one that
+#: is not never does.
+CONNECTION_LABELS: dict[str, str] = {
+    "not_connected": "Not Connected",
+    "configuration_required": "Configuration Required",
+    "verification_in_progress": "Verification in Progress",
+    "connected": "Connected",
+    "verification_failed": "Verification Failed",
+}
+
+#: How to resolve each check that did not pass, by the check's key
+#: (``commercial.controlplane.sso_setup``). Product-independent: every product
+#: connects through the same compatibility document.
+FIXES: dict[str, str] = {
+    "application_url": (
+        "Add the product's https:// address as its Application URL on the "
+        "Integration tab. WorkEasy360 prepares the product's sign-in client from it."
+    ),
+    "actor": (
+        "Choose Run verification as a staff member who may manage integrations; "
+        "the checks then act for you."
+    ),
+    "document": (
+        "The product must serve its compatibility document at "
+        "<application origin>/.well-known/workeasy360-sso. Django products: "
+        "install workeasy360-sso 0.4.0 or later and add *well_known() to the root "
+        "URLconf. Node/Next.js, Spring or any other stack: add the Compatibility "
+        "document file from the Integration kit on this tab (contract: "
+        "docs/product-sso/connect-a-product.md). Deploy the product, then choose "
+        "Run verification."
+    ),
+    "identity": (
+        "Configure the product with the Product code, Client ID and Authentication "
+        "server shown on this tab (WORKEASY360_PRODUCT_CODE, WORKEASY360_CLIENT_ID, "
+        "WORKEASY360_ISSUER) and private_key_jwt client authentication, restart it, "
+        "then choose Run verification."
+    ),
+    "addresses": (
+        "Every launch, callback and sign-out address the product lists must be an "
+        "https:// address on the Application URL's host. Correct "
+        "WORKEASY360_REDIRECT_URI / WORKEASY360_POST_LOGOUT_REDIRECT_URI in the "
+        "product (or the Application URL here), then choose Run verification."
+    ),
+    "keys": (
+        "Publish the public half of the product's RS256 or ES256 signing key with "
+        "its kid (WORKEASY360_KEY_ID). Never publish a private key: if one was "
+        "published, generate a new key pair now and publish only its public half."
+    ),
+    "proof": (
+        "The product must sign the challenge with the private key whose public "
+        "half it publishes (same kid; audience <authentication server>/sso-setup; "
+        "valid for at most 300 seconds). Check WORKEASY360_KEY_ID, the private key "
+        "file and the server clock, then choose Run verification."
+    ),
+    "domain": (
+        "Publish the DNS TXT record shown, wait for it to be visible, then choose "
+        "Run verification. A platform operator can attest a domain WorkEasy360 "
+        "itself hosts instead."
+    ),
+    "registration": (
+        "The registry refused the product's addresses for the reason shown - "
+        "usually a hostname whose ownership is not proven yet. Prove the domain, "
+        "then choose Run verification."
+    ),
+    "credentials": (
+        "The product's public key could not be registered for the reason shown. "
+        "Correct the published key, then choose Run verification."
+    ),
+    "activation": (
+        "Staff suspended or retired this sign-in: resume it under Launch, sign-in "
+        "and credentials. Automatic checks never resume it."
+    ),
+}
+
+#: A check that has not run yet is not a problem to resolve.
+_NOT_A_PROBLEM = {"client"}
+
+
+def connection(product_code: str) -> dict[str, Any]:
+    """The product's WorkEasy360 sign-in connection, as every screen shows it:
+    ``{status, label, connected, suspended, problems}``. ``problems`` lists each
+    check that did not pass with its exact reason (``detail``) and how to
+    resolve it (``fix``), first problem first."""
+    integration = (
+        ProductIntegration.objects.filter(product_code=str(product_code))
+        .values("status", "manifest")
+        .first()
+    )
+    setup = (
+        ProductSignInSetup.objects.filter(product_code=str(product_code))
+        .values("state", "checks", "application_url", "last_checked_at")
+        .first()
+    )
+    status_of_integration = integration["status"] if integration else ""
+    local_only = bool(
+        integration
+        and (integration["manifest"] or {}).get("sign_in_mode") == "local_only"
+    )
+    checks = list(setup["checks"] or []) if setup else []
+    problems = [
+        {
+            "key": str(c.get("key", "")),
+            "label": str(c.get("label", "")),
+            "status": str(c.get("status", "")),
+            "detail": str(c.get("detail", "")),
+            "fix": FIXES.get(str(c.get("key", "")), ""),
+        }
+        for c in checks
+        if c.get("status") != "passed" and c.get("key") not in _NOT_A_PROBLEM
+    ]
+
+    if status_of_integration in ("active", "suspended"):
+        status = "connected"
+        if status_of_integration == "suspended":
+            problems = [
+                *[p for p in problems if p["key"] != "activation"],
+                {
+                    "key": "activation",
+                    "label": "Sign-in active",
+                    "status": "pending",
+                    "detail": "Suspended by staff: customers cannot open the product.",
+                    "fix": FIXES["activation"],
+                },
+            ]
+        # Otherwise a later check that did not pass never switches a live product
+        # off (ADR-074): it is listed as a warning, not counted against it.
+    elif integration is None and (setup is None or not setup["application_url"]):
+        status = "not_connected"
+        if not problems:
+            problems = [
+                {
+                    "key": "application_url",
+                    "label": "Application URL",
+                    "status": "pending",
+                    "detail": "No sign-in client is prepared for this product yet.",
+                    "fix": FIXES["application_url"],
+                }
+            ]
+    elif setup is None:
+        # Registered by hand (before ADR-074, or through the registry form) and
+        # not activated: automatic checks start at the first Run verification.
+        status = "configuration_required"
+        problems = [
+            {
+                "key": "activation",
+                "label": "Sign-in active",
+                "status": "pending",
+                "detail": (
+                    "The sign-in client is registered ("
+                    + (status_of_integration or "draft")
+                    + ") but has not been verified."
+                ),
+                "fix": "Choose Connect WorkEasy360 Sign-in to run every check now.",
+            }
+        ]
+    elif setup["last_checked_at"] is None:
+        status = "verification_in_progress"
+    elif setup["state"] == "failed":
+        status = "verification_failed"
+    elif setup["state"] == "verification_required":
+        status = "verification_in_progress"
+    else:
+        status = "configuration_required"
+    return {
+        "status": status,
+        "label": CONNECTION_LABELS[status],
+        "connected": status == "connected",
+        "suspended": status_of_integration == "suspended",
+        "local_only": local_only,
+        "problems": problems,
+    }
+
+
+def connection_summary(product_code: str) -> str:
+    """One sentence for a refusal: the status, the first problem's exact reason
+    and how to resolve it. Empty when the product is connected."""
+    found = connection(product_code)
+    if found["connected"]:
+        return ""
+    text = f"WorkEasy360 sign-in status: {found['label']}."
+    if found["problems"]:
+        first = found["problems"][0]
+        reason = first["detail"].strip()
+        text += f" {first['label']}: {reason}" + ("" if reason.endswith(".") else ".")
+        if first["fix"]:
+            text += f" To resolve: {first['fix']}"
+    return text

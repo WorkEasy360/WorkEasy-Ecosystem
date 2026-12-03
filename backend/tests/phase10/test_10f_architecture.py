@@ -517,4 +517,9 @@ def test_phase_10_leaves_the_legacy_catalog_alone():
         # rewritten (tests/portal_store/test_store_redesign_cards.py).
         "0017_store_card_accent_and_teams.py",
         "0018_product_page_content.py",
+        # 2026-12-03 Store review: presentation values only (names, taglines,
+        # one plan name, one category), each guarded by the exact value it
+        # replaces and keyed by product code - nothing that grants, prices or
+        # bills reads them; a database without those products is not touched.
+        "0019_store_content_fixes.py",
     ]

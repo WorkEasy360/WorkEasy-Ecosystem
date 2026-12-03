@@ -298,17 +298,35 @@ export function IntegrationTab({
     reload();
     sso.refresh();
   };
+  // "Reconfigure integration": the launch, sign-in and credential settings,
+  // opened and brought into view.
+  const settingsId = `integration-settings-${p.code}`;
+  const reconfigure = () => {
+    const section = document.getElementById(settingsId);
+    section?.querySelector("details")?.setAttribute("open", "");
+    section?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
   return (
     <div className={styles.page}>
+      {canSeeIntegrations && (
+        <SignInSetupCard code={p.code} manage={manageIntegration} onChecked={ssoReload} onReconfigure={p.integration ? reconfigure : undefined} />
+      )}
       <section className={styles.card} aria-labelledby="integration-summary">
         <h2 id="integration-summary" className={styles.cardTitle}>
           Integration
         </h2>
         <dl className={styles.facts}>
           <div>
-            <dt>Integration status</dt>
+            <dt>WorkEasy360 sign-in</dt>
             <dd>
-              <span className={INTEGRATION_BADGE[state]}>{INTEGRATION_LABEL[state]}</span>
+              {/* The server's answer - the publish gate's own - when it gives one. */}
+              {p.sign_in_ready === undefined ? (
+                <span className={INTEGRATION_BADGE[state]}>{INTEGRATION_LABEL[state]}</span>
+              ) : p.sign_in_ready ? (
+                <span className="w360-badge w360-badge-success">Connected</span>
+              ) : (
+                <span className="w360-badge w360-badge-warning">Not connected</span>
+              )}
             </dd>
           </div>
           <div>
@@ -353,9 +371,8 @@ export function IntegrationTab({
       <AppLinksPanel product={p} manage={manageCatalog} busy={busy} reload={reload} />
       {canSeeIntegrations ? (
         <>
-          <SignInSetupCard code={p.code} manage={manageIntegration} onChecked={ssoReload} />
           {p.integration && <SsoReadinessCard load={sso.readiness} onRefresh={sso.refresh} />}
-          <section className={styles.card} aria-label="Launch, sign-in and credentials">
+          <section id={settingsId} className={styles.card} aria-label="Launch, sign-in and credentials">
             <IntegrationPanel
               code={p.code}
               name={p.name}
