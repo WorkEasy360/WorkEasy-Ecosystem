@@ -238,7 +238,7 @@
   border-radius: 999px;
   background: var(--store-green);
   color: #fff;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -250,7 +250,7 @@
   border-radius: 999px;
   background: var(--store-surface);
   color: var(--store-green);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -601,7 +601,7 @@
   display: block;
   margin-top: 2px;
   color: var(--store-muted);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 

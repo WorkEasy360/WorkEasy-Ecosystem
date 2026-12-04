@@ -467,7 +467,7 @@ function Bell({ permissions }: { permissions: string[] }) {
   };
 
   return (
-    <div className={styles.popoverWrap} ref={wrap}>
+    <div className={`${styles.popoverWrap} ${styles.bellWrap}`} ref={wrap}>
       <button
         ref={button}
         type="button"

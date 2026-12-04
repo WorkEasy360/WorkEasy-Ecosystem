@@ -250,6 +250,9 @@
 
 .form {
   display: grid;
+  /* One column exactly as wide as the card. Without it Firefox sizes the column
+     to an input's intrinsic width, which pushed a 320px phone 49px sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -338,6 +341,9 @@
 }
 
 .forgot {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--w360-brand);
   font-size: 14px;
   font-weight: 600;

@@ -70,7 +70,7 @@
 
 .product strong {
   color: var(--w360-hero-text);
-  font-size: clamp(11px, 0.95vw, 14px);
+  font-size: clamp(12px, 0.95vw, 14px);
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -78,7 +78,7 @@
 
 .product > span:last-child {
   color: var(--w360-hero-muted);
-  font-size: clamp(11px, 0.85vw, 13px);
+  font-size: clamp(12px, 0.85vw, 13px);
 }
 
 .productIcon {
@@ -318,6 +318,9 @@
 }
 
 .below a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--w360-brand);
   font-weight: 600;
 }

@@ -325,6 +325,7 @@
 .viewAll {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: 4px;
   color: var(--w360-admin-action);
   font-weight: 700;

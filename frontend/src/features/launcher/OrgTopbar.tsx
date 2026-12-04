@@ -392,7 +392,7 @@ export function OrgBell({ slug }: { slug: string }) {
   };
 
   return (
-    <div className={topbar.popoverWrap} ref={wrap}>
+    <div className={`${topbar.popoverWrap} ${topbar.bellWrap}`} ref={wrap}>
       <button
         ref={button}
         type="button"

@@ -632,7 +632,7 @@
 
 .badge {
   padding: 2px 9px 3px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -705,7 +705,7 @@
 .titleRow > span:first-child {
   width: 26px;
   height: 26px;
-  font-size: 11px;
+  font-size: 0.75rem;
   border-radius: 7px;
 }
 
@@ -729,7 +729,9 @@
 }
 
 .category {
-  padding: 2px 10px;
+  /* 24px tall at least (WCAG 2.5.8). */
+  min-height: 24px;
+  padding: 3px 10px;
   font: inherit;
   font-size: 12px;
   font-weight: 700;

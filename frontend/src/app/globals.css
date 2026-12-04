@@ -164,16 +164,34 @@
   --w360-gray-700: #374451;
   --w360-gray-900: #161d24;
   --w360-fs-meta: 12px;
-  --w360-fs-body: 14px;
+  /* Fluid type (2026-12-03, docs/responsive/design-system.md): each size runs on
+     a straight line between a phone and a desktop value, then stops. The body
+     size holds at 14px up to 1600px and grows to 16px on 2K/4K screens; the
+     titles and figures are 4-6px smaller on a phone than on a laptop. Never
+     below the phone value: text is never shrunk to fit. */
+  --w360-fs-body: clamp(14px, 10.67px + 0.208vw, 16px);
   --w360-fs-section: 16px;
-  --w360-fs-subhead: 20px;
-  --w360-fs-title: 24px;
-  --w360-fs-kpi: 28px;
+  --w360-fs-subhead: clamp(17px, 16.08px + 0.287vw, 22px);
+  --w360-fs-title: clamp(20px, 18.78px + 0.382vw, 28px);
+  --w360-fs-kpi: clamp(22px, 20.16px + 0.574vw, 32px);
   --w360-radius-control: 6px;
   --w360-radius-card: 12px;
   --w360-radius-pill: 999px;
   --w360-control-h: 36px;
   --w360-control-h-sm: 32px;
+  /* Responsive layout tokens (2026-12-03). The page's side padding and the gap
+     between sections grow with the screen; content-driven breakpoints are
+     listed in docs/responsive/design-system.md (CSS variables cannot be used
+     in a media query, so the widths are written there and in each module). */
+  --w360-gutter: clamp(12px, 4px + 2.4vw, 32px);
+  --w360-section-gap: clamp(16px, 10px + 1.2vw, 32px);
+  /* A marketing or reading column, and the widest a page of data grows to
+     before it is centred on a 2K/4K screen. */
+  --w360-container-max: clamp(1120px, 62vw, 1440px);
+  --w360-page-max: 1760px;
+  /* The smallest a card or a form field gets before the grid drops a column. */
+  --w360-card-min: 260px;
+  --w360-field-min: 240px;
   --w360-shadow-card: 0 1px 2px rgba(22, 29, 36, 0.06), 0 1px 3px rgba(22, 29, 36, 0.04);
   --w360-shadow-popover: 0 12px 32px rgba(22, 29, 36, 0.16), 0 2px 6px rgba(22, 29, 36, 0.08);
   /* Plus Jakarta Sans, as on the website (loaded in app/layout.tsx); the system
@@ -308,6 +326,12 @@ body {
   margin: 0;
 }
 
+/* Phones keep the size the page asks for when turned sideways. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   background: var(--w360-bg);
   color: var(--w360-text-secondary);
@@ -315,6 +339,9 @@ body {
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* A long word (an e-mail address, a URL, an id) breaks instead of pushing
+     the page sideways on a phone. */
+  overflow-wrap: break-word;
 }
 
 /* Headings bold deep navy, body dark grey (as on workeasy360.com). `:where`
@@ -404,9 +431,9 @@ button:disabled {
 }
 
 .w360-container {
-  max-width: 1120px;
+  max-width: var(--w360-container-max);
   margin: 0 auto;
-  padding: 0 var(--w360-space-5);
+  padding: 0 var(--w360-gutter);
 }
 
 .w360-card {
@@ -714,4 +741,98 @@ fieldset:disabled .w360-input {
   line-height: 18px;
   text-transform: none;
   letter-spacing: 0;
+}
+
+/* --- The responsive layer (2026-12-03, the owner's "fit to every screen" brief;
+   docs/responsive/design-system.md). Shared rules every page inherits, then
+   layout primitives a page or a component composes instead of writing its own
+   media queries. `:where` keeps the base rules at zero specificity, so a
+   module's own rule still wins. */
+
+/* Media never wider than its column. */
+:where(img, video, canvas, iframe, embed, object) {
+  max-width: 100%;
+}
+
+:where(img, video) {
+  height: auto;
+}
+
+:where(input, select, textarea) {
+  max-width: 100%;
+}
+
+:where(pre) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Touch screens: controls of the console design system grow to 44px (40px for
+   the small ones), the size a finger needs. */
+@media (pointer: coarse) {
+  :root {
+    --w360-control-h: 44px;
+    --w360-control-h-sm: 40px;
+  }
+}
+
+/* Phones: form fields at 16px at least, or the browser zooms the page in when
+   one is focused (and the person has to zoom back out). Zoom itself is never
+   switched off. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Cards that fill the row: as many columns as fit at --w360-grid-min each
+   (default --w360-card-min), one on a phone. Set --w360-grid-min on the element
+   to change the threshold; --w360-grid-max-cols caps the columns on very wide
+   screens. */
+.w360-auto-grid {
+  --w360-grid-cell: max(
+    min(100%, var(--w360-grid-min, var(--w360-card-min))),
+    calc((100% - (var(--w360-grid-max-cols, 12) - 1) * var(--w360-grid-gap, var(--w360-space-4))) / var(--w360-grid-max-cols, 12))
+  );
+  display: grid;
+  gap: var(--w360-grid-gap, var(--w360-space-4));
+  grid-template-columns: repeat(auto-fill, minmax(var(--w360-grid-cell), 1fr));
+}
+
+/* A form whose fields sit side by side while they have room and stack on a
+   phone. A field that needs the whole row takes .w360-span-all. */
+.w360-form-grid {
+  display: grid;
+  gap: var(--w360-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--w360-field-min)), 1fr));
+}
+
+.w360-span-all {
+  grid-column: 1 / -1;
+}
+
+/* A row of buttons, chips or badges that wraps instead of overflowing. */
+.w360-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--w360-cluster-gap, var(--w360-space-2));
+}
+
+/* A wide block (a table, a code sample, a timeline) that scrolls inside its own
+   frame on a small screen, never the page. Focusable when it scrolls, so a
+   keyboard can scroll it (give it tabindex="0" and a label). */
+.w360-scroll-x {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* A page of data on a 2K or 4K screen: grows with the screen, then centres. */
+.w360-page {
+  width: 100%;
+  max-width: var(--w360-page-max);
+  margin-inline: auto;
 }

@@ -407,7 +407,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   overflow: hidden;
   white-space: nowrap;
@@ -1353,14 +1353,14 @@
   border-radius: 999px;
   background: var(--store-green);
   color: var(--store-green-text);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   vertical-align: 2px;
 }
 
 .planOptionText .recommended {
   color: var(--store-green-text);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .qtyRow {
@@ -1957,6 +1957,9 @@
 }
 
 .termsLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   margin-top: auto;
   color: var(--store-green);
   font-weight: 700;
@@ -2229,6 +2232,9 @@
 
 .contactLine a,
 .policyList a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--store-green);
   font-weight: 600;
 }

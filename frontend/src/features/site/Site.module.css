@@ -620,6 +620,10 @@
 }
 
 .footerLinks a {
+  /* A 24px target at least (WCAG 2.5.8): a list of links, not a sentence. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--w360-band-text);
   text-decoration: none;
 }
@@ -682,6 +686,14 @@
 
 .fullWidth {
   width: 100%;
+}
+
+/* Links inside a sign-in card's text keep a 24 px target (WCAG 2.5.8). */
+.field a,
+.below a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .below {

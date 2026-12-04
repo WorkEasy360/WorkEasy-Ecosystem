@@ -76,3 +76,17 @@
     display: none;
   }
 }
+
+/* compact="laptop": the mark alone from 1024 to 1279px too (2026-12-03), where
+   a header also carries a full menu and a search box. Below 1024px that header
+   folds into its menu button, so the full logo fits again (and the rule above
+   still takes the phone sizes). Last, so it wins over the theme and band rules. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .logo[data-compact="laptop"] .full {
+    display: none;
+  }
+
+  .logo[data-compact="laptop"] .mark {
+    display: block;
+  }
+}

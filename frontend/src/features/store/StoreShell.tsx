@@ -604,7 +604,7 @@ function StoreHeaderBar({ page }: { page: PublicStorePage | null }) {
     <header className={styles.header}>
       <div className={styles.headerInner}>
         <Link href={storePaths.home} className={styles.brand} aria-label="WorkEasy360 Store home">
-          <Logo compact />
+          <Logo compact="laptop" />
           <span className={styles.storeBadge}>Store</span>
         </Link>
         <nav className={styles.nav} aria-label="Store">

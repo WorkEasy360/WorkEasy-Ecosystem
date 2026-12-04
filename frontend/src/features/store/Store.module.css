@@ -439,7 +439,7 @@
   background: var(--store-surface);
   color: var(--store-muted);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   pointer-events: none;
 }
@@ -585,6 +585,9 @@
   .searchKbd {
     display: none;
   }
+  .searchSlot {
+    min-width: 200px;
+  }
   .searchInput {
     padding-right: 14px;
   }
@@ -596,7 +599,7 @@
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .nav,
   .searchSlot,
   .actions {
@@ -734,13 +737,17 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   color: var(--w360-hero-muted);
 }
 
 .footerCol li a,
 .footerCol li button {
   color: var(--w360-hero-muted);
+  /* A 24px target at least (WCAG 2.5.8): these are a list, not links in a sentence. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .socials {
@@ -858,7 +865,7 @@
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .footerInner {
     grid-template-columns: 1fr 1fr;
     padding: 36px 16px 24px;
@@ -877,6 +884,10 @@
 /* --- shared page pieces ---------------------------------------------------------- */
 
 .container {
+  /* Fill the column, up to the Store's width. Without the width, a container in
+     a column flex parent (the home page) is as wide as its widest content - the
+     category pills - and its cards were cut off on a phone (2026-12-03). */
+  width: 100%;
   max-width: var(--store-width);
   margin: 0 auto;
   padding: 24px 24px 0;
@@ -1130,6 +1141,7 @@
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
+  align-items: center;
   color: var(--store-muted);
   font-size: 0.9rem;
 }
@@ -1140,6 +1152,10 @@
 }
 
 .crumbs a {
+  /* A 24px target at least (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--store-green);
   text-decoration: none;
 }

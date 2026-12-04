@@ -125,6 +125,9 @@
 
 .alertLink {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-weight: 700;
 }
 
@@ -389,6 +392,7 @@ a.stat:hover {
 .viewAll {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: 2px;
   color: var(--w360-brand);
   font-size: var(--w360-fs-body);

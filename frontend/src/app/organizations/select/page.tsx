@@ -223,7 +223,9 @@ function Chooser() {
       )}
 
       <p style={{ marginTop: "var(--w360-space-6)" }}>
-        <Link href="/onboarding">Create another organization</Link>
+        <Link href="/onboarding" style={{ display: "inline-flex", alignItems: "center", minHeight: 24 }}>
+          Create another organization
+        </Link>
       </p>
     </main>
   );

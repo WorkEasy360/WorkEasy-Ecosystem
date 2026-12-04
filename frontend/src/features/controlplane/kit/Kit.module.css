@@ -43,6 +43,10 @@
 }
 
 .crumbs a {
+  /* A 24px target at least (WCAG 2.5.8), without changing the line. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--w360-text-muted);
   text-decoration: none;
 }
@@ -131,6 +135,13 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
+}
+
+/* A plain text link among the header's actions: a 24px target at least. */
+.headActions > a:not([class]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .headAvatar {
@@ -229,6 +240,8 @@
 
 .link {
   height: auto;
+  /* A text-style button still keeps a 24px target (WCAG 2.5.8). */
+  min-height: 24px;
   padding: 0;
   background: none;
   border: none;
@@ -1015,6 +1028,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--w360-space-1);
+  min-height: 24px;
   padding: 0;
   border: none;
   background: none;
@@ -1078,6 +1092,12 @@
   color: var(--w360-text);
   font-weight: 600;
   text-decoration: none;
+}
+
+/* A row's link is a 24px target at least (WCAG 2.5.8). */
+.cellLink:not(.trunc) {
+  display: inline-block;
+  padding-block: 3px;
 }
 
 .cellLink:hover {
@@ -1169,6 +1189,20 @@
   white-space: nowrap;
   line-height: 1;
   vertical-align: middle;
+}
+
+/* A badge that is a link (a partner's KYC status) is a 24px target. */
+a.badge {
+  height: auto;
+  min-height: 24px;
+}
+
+/* A plain link in a table row (a product's name in its first cell, an app
+   store link): a 24px target at least (WCAG 2.5.8). */
+.dt td a:not([class]),
+.dt th a:not([class]) {
+  display: inline-block;
+  padding-block: 3px;
 }
 
 .badge svg {
@@ -1425,6 +1459,10 @@ a.stat:hover {
 .cardBody {
   padding: var(--w360-space-5);
   display: grid;
+  /* One column exactly as wide as the card: an implicit track grows to fit a
+     fixed-width child (the 280px search box), which pushed a 320px phone's
+     page 1px sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--w360-space-4);
   min-width: 0;
 }
@@ -1625,14 +1663,22 @@ a.stat:hover {
   max-width: 100%;
 }
 
+/* The closed tip is read by screen readers only: keep its 1px box inside the
+   wrapper, so an (i) at a phone's right edge does not widen the page. */
+.tipWrap > :global(.w360-visually-hidden) {
+  top: 0;
+  left: 0;
+}
+
 .tip {
   position: absolute;
   z-index: 60;
   bottom: calc(100% + 6px);
   left: 50%;
-  transform: translateX(-50%);
+  /* --tip-shift: set by Tooltip when the tip would cross the window's edge. */
+  transform: translateX(calc(-50% + var(--tip-shift, 0px)));
   width: max-content;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 16px));
   padding: 6px 10px;
   border-radius: var(--w360-radius-control);
   background: var(--w360-navy);
@@ -1655,14 +1701,17 @@ a.stat:hover {
   bottom: auto;
   top: 50%;
   left: calc(100% + 8px);
-  transform: translateY(-50%);
+  transform: translate(var(--tip-shift, 0px), -50%);
 }
 
 .infoButton {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  /* 24px: the smallest target WCAG 2.5.8 allows; the negative margin keeps the
+     icon where the 20px button had it. */
+  width: 24px;
+  height: 24px;
+  margin: -2px;
   padding: 0;
   border: none;
   border-radius: var(--w360-radius-pill);
@@ -1897,8 +1946,10 @@ textarea.field {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  /* 24px target; the negative margin keeps the chip the size it was. */
+  width: 24px;
+  height: 24px;
+  margin: -2px;
   padding: 0;
   border: none;
   border-radius: 50%;

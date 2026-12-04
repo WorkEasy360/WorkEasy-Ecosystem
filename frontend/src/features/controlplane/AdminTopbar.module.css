@@ -248,6 +248,21 @@
   padding: 0;
 }
 
+/* On a phone the bell sits mid-bar, so a panel hung from its right edge ran off
+   the left of the screen. There the panel hangs from the (sticky, so positioned)
+   top bar instead and spans it, inset a little from each side. */
+@media (max-width: 767px) {
+  .bellWrap {
+    position: static;
+  }
+
+  .bellWrap .bellPanel {
+    left: var(--w360-space-2);
+    right: var(--w360-space-2);
+    width: auto;
+  }
+}
+
 .popoverHead {
   display: flex;
   align-items: center;

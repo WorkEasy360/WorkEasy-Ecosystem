@@ -972,6 +972,25 @@
   margin: 0;
 }
 
+/* A panel's own link ("View all", "All notifications") and a disclosure: 24px
+   targets at least (WCAG 2.5.8). */
+.panelHead > a,
+.panel > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.panel summary {
+  min-height: 24px;
+}
+
+/* A link that leads a panel's paragraph ("Open Easy Help Desk"): 24px tall. */
+.panel > p > a {
+  display: inline-block;
+  padding-block: 3px;
+}
+
 /* Charts: a legend always present for two series; text in text tokens. */
 .legend {
   display: flex;

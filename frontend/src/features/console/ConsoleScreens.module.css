@@ -92,6 +92,15 @@
   white-space: nowrap;
 }
 
+/* On a phone, or at 200% zoom, a long id or slug may break rather than push its
+   card past the screen's edge. */
+@media (max-width: 767px) {
+  .nowrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .marker {
   margin-left: var(--w360-space-2);
 }
