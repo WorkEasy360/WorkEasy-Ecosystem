@@ -1,6 +1,6 @@
 # QA round 1: implementation report
 
-**Branch:** `fix/qa-round1` (from `main`), 2026-12-04. **Not deployed:** production is unchanged until the owner authorises a release.
+**Branch:** `fix/qa-round1` (from `main`), 2026-12-04. **Deployed** to production on 2026-12-04 at 14:14 UTC as release `20261204T141324Z-5416c3c`, on the owner's instruction, after CI passed in full.
 **Inputs:** the QA team's *Bug Report (Round 1)* (BUG-001–009, OBS-01–04, found on production on 2026-12-04) and *QA Bug Report & Recommended Solutions* (43 items).
 **Excluded by the brief:** the payment gateway. Its tests are listed in [PAYMENT_GATEWAY_DEFERRED_TESTS.md](PAYMENT_GATEWAY_DEFERRED_TESTS.md).
 
@@ -34,7 +34,9 @@ The per-item status, root cause and evidence are in [CONSOLIDATED_BUG_TRACKER.md
 | next build (production) | Succeeded |
 | vitest, full suite | 118 files, 2,150 tests, all passed |
 | pytest, affected areas (isolated local DB) | Run A: 1,816 passed, 2 failed. Both failures were fixed; run B re-ran them and they passed. Run B: 405 passed, 0 failed. Run C: 100 passed, 0 failed. |
-| pytest, tests needing extra DB connections | 46 + 18 could not connect locally (environment). **The CI run on the pull request is the full-suite result.** |
+| pytest, tests needing extra DB connections | 46 + 18 could not connect locally (environment); they ran in CI. |
+| **CI full suite (PR #26, commit 5416c3c)** | **6,414 passed, 0 failed**; all 13 checks green (tests, lint, types, secret scan, dependency audit, CodeQL, images, quality gate) |
+| Production, read-only after the release | Health checks 0 failures; no unapplied migration; 0 errors in api/web/worker logs; Store sorts by price per month; WorkEasy Projects card lists project features |
 | Browser (production build, real backend, scratch DB) | 28 passed, 0 failed, 1 skipped (Accounts host) |
 
 Commands and outputs: [QA_EVIDENCE/commands.md](QA_EVIDENCE/commands.md). Screenshots and the browser log: [QA_EVIDENCE/browser/](QA_EVIDENCE/browser/). Security: [SECURITY_VALIDATION_REPORT.md](SECURITY_VALIDATION_REPORT.md). Performance: [PERFORMANCE_COMPARISON.md](PERFORMANCE_COMPARISON.md). Browser detail: [INTEGRATION_TEST_REPORT.md](INTEGRATION_TEST_REPORT.md).
@@ -49,7 +51,7 @@ Commands and outputs: [QA_EVIDENCE/commands.md](QA_EVIDENCE/commands.md). Screen
 | Product apps' tab titles and avatars; backend "Workeasy360" strings in emails and model help text | Other repositories, or changes that need migrations and contract changes for products. Listed under BUG-008. |
 | A CI gate comparing responses with the OpenAPI document | Proposed follow-up ([CONTRACT_TEST_REPORT.md](CONTRACT_TEST_REPORT.md)). |
 | Production measurements and security probing | They need the owner's authorisation and a release first. |
-| Deployment | Needs the owner's go-ahead. The plan and rollback are in [DEPLOYMENT_AND_ROLLBACK_PLAN.md](DEPLOYMENT_AND_ROLLBACK_PLAN.md). |
+| Production checks that need a signed-in account (AI tile, dashboard request count, 404 title, Super Admin warnings) | No production credentials were used. The local browser check covers them; the owner can confirm them while signed in. |
 
 ## 5. Owner decisions
 
@@ -58,4 +60,4 @@ Commands and outputs: [QA_EVIDENCE/commands.md](QA_EVIDENCE/commands.md). Screen
 3. **BUG-004:** whether to define a credit-to-token rule. Until then the two are shown side by side.
 4. **BUG-008/009:** titles and initials in the product apps' repositories.
 5. **OBS-03 / OBS-04:** opaque order numbers; the SSO consent default.
-6. **Release:** this branch, and the sign-in redesign (`feat/sign-in-design`).
+6. **Release:** this branch is live. The sign-in redesign (`feat/sign-in-design`) is still waiting.

@@ -56,7 +56,15 @@ Both pass in runs B and C (`PASSED` lines in the log).
 
 ## 4. Full suite in CI
 
-The pull request for `fix/qa-round1` runs the repository's CI: the full backend suite, the frontend suite, lint, type check, secret scan, dependency audit and CodeQL. The result is recorded in [QA_EVIDENCE/commands.md](QA_EVIDENCE/commands.md) once it completes. Until then, the isolation and concurrency groups above are **not verified for this branch**.
+CI on pull request #26 runs the repository's full backend suite on a clean PostgreSQL + PgBouncer + Redis + broker stack, so the isolation and concurrency tests that could not connect locally run there.
+
+| Commit | Result |
+|---|---|
+| `0ed15d8` | Secret scanning failed: gitleaks' generic-api-key rule matched a usage-meter name in the QA seed script. Not a credential. |
+| `55b92a0` | Secret scan fixed (the line rewritten; the original finding triaged by fingerprint in `.gitleaksignore`). Full suite: **6,413 passed, 1 failed**: `phase10/test_10f_architecture.py::test_phase_10_leaves_the_legacy_catalog_alone`, the deliberate list of catalog migrations, did not yet include `0020`. A real gap in this branch. |
+| `5416c3c` | `0020` added to that list. **6,414 passed, 0 failed**, every check green. This is the released commit. |
+
+For comparison, `main` (6059dea) had 6,391 passed and 1 failed (`phase8/test_concurrency.py::test_racing_versions_leave_only_the_newest_serving`, a database lock error in a race test); it passed on this branch's final run.
 
 ## 5. Browser
 

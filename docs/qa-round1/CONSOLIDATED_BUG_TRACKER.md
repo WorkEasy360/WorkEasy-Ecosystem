@@ -7,7 +7,7 @@ Branch `fix/qa-round1`, 4 December 2026. This tracker covers:
 
 Every status below rests on something that was run on this branch: a test file, the browser check (`scripts/qa_round1_check/browser_check.js`), or a command whose output is in [QA_EVIDENCE/](QA_EVIDENCE/). Where nothing was run, the status says so. Test counts are in [REGRESSION_TEST_REPORT.md](REGRESSION_TEST_REPORT.md).
 
-**Nothing here is deployed.** Production still behaves as the QA team saw it until the owner authorises a release (see [DEPLOYMENT_AND_ROLLBACK_PLAN.md](DEPLOYMENT_AND_ROLLBACK_PLAN.md)).
+**Deployed to production on 2026-12-04 at 14:14 UTC** as release `20261204T141324Z-5416c3c`, on the owner's instruction, after CI passed in full. The release record and the live checks are in [DEPLOYMENT_AND_ROLLBACK_PLAN.md](DEPLOYMENT_AND_ROLLBACK_PLAN.md). BUG-001 and BUG-002 still need the owner's data decisions (section 5).
 
 ## 1. Bugs found on production on 2026-12-04
 
