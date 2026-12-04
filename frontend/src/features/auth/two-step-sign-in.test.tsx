@@ -83,7 +83,7 @@ const DRIVERS: Driver[] = [
         </PortalsProvider>,
       );
     },
-    submitPassword: fill("Email Address", /Sign In to Admin/),
+    submitPassword: fill("Email Address", /Log In to Admin/),
     signedIn: () => waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/admin/partners")),
     notSignedIn: () => expect(nav.router.replace).not.toHaveBeenCalled(),
   },
@@ -95,7 +95,7 @@ const DRIVERS: Driver[] = [
           <LoginScreen portal="partner" />
         </PortalsProvider>,
       ),
-    submitPassword: fill("Email Address", /Login to Partner Portal/),
+    submitPassword: fill("Email Address", /Log In to Partner Portal/),
     signedIn: () => waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/partner")),
     notSignedIn: () => expect(nav.router.replace).not.toHaveBeenCalled(),
   },
@@ -109,7 +109,7 @@ const DRIVERS: Driver[] = [
         </PortalsProvider>,
       );
     },
-    submitPassword: fill("Email Address", /Login to User Admin Panel/),
+    submitPassword: fill("Email Address", /Log In to User Admin Panel/),
     signedIn: () => waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/o/acme/members")),
     notSignedIn: () => expect(nav.router.replace).not.toHaveBeenCalled(),
   },

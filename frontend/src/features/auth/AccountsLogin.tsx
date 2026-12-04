@@ -3,14 +3,14 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Logo } from "@/components/brand/Logo";
 import { Icon } from "@/components/sidebar/icons";
 import { login } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { publicApi } from "@/lib/api/public";
 import { continueFromAccounts } from "./accountsSignIn";
-import { AuthSplitFrame, LaptopArt, fieldProblem } from "./AdminLogin";
+import { AuthSplitFrame, fieldProblem } from "./AdminLogin";
 import { loginErrorMessage } from "./LoginForm";
+import type { SignInStory } from "./SignInHero";
 import { TwoStepSignIn, twoStepChallenge } from "./TwoStepSignIn";
 import adminStyles from "./AdminLogin.module.css";
 import partnerStyles from "./PartnerLogin.module.css";
@@ -30,88 +30,39 @@ import styles from "./AccountsLogin.module.css";
  * the WorkEasy360 story.
  */
 
-/** The four menus of the personal account (Accounts V3, the note's section 04) -
- * labels only, nothing here is a link. */
-const MENUS = [
-  { icon: "user", title: "My Profile", text: "Update personal details." },
-  { icon: "shield", title: "Login & Security", text: "Password and verification." },
-  { icon: "monitor", title: "Devices & Sessions", text: "Manage signed-in devices." },
-  { icon: "settings", title: "Settings", text: "Notifications and account preferences." },
-];
-
-const PROMISES = [
-  { icon: "user", label: "One Account" },
-  { icon: "shield", label: "Secure Access" },
-  { icon: "apps", label: "All Products" },
-];
+/** WorkEasy360 Accounts' story and card (the owner's reference image "HRMS Login",
+ * 2026-12-04): the personal account's four menus on the left, three promises at
+ * the foot of the card. Labels only, nothing here is a link. */
+export const ACCOUNTS_STORY: SignInStory = {
+  icon: "user",
+  pill: "Accounts",
+  badge: "Accounts",
+  lead: "WorkEasy360",
+  accent: "Accounts",
+  tagline: "One account for every WorkEasy360 product.",
+  features: [
+    { icon: "user", label: "My Profile" },
+    { icon: "shield", label: "Login & Security" },
+    { icon: "monitor", label: "Devices & Sessions" },
+    { icon: "settings", label: "Settings" },
+  ],
+  tiles: [
+    { icon: "user", label: "One Account" },
+    { icon: "shield", label: "Secure Access" },
+    { icon: "apps", label: "All Products" },
+  ],
+};
 
 export const ACCOUNTS_SIGN_UP = "/signup";
 
-function AccountsPill({ onBand = false }: { onBand?: boolean }) {
+/** The address the page is on, at the foot of the card. */
+function HostLine({ accountsHost }: { accountsHost?: string }) {
+  if (!accountsHost) return null;
   return (
-    <span className={onBand ? styles.pillOnBand : styles.pill}>
-      <Icon name="user" size={18} /> Accounts
-    </span>
-  );
-}
-
-function AccountsHero() {
-  return (
-    <aside className={`${adminStyles.hero} ${partnerStyles.hero}`}>
-      <span className={adminStyles.wave} aria-hidden="true" />
-      <div className={adminStyles.heroInner}>
-        <div className={styles.heroBrand}>
-          <Logo size="lg" onBand />
-          <span className={styles.heroRule} aria-hidden="true" />
-          <AccountsPill onBand />
-        </div>
-        <p className={styles.heroKicker}>Personal User Account</p>
-        <p className={adminStyles.heroTitle}>
-          One Account.
-          <br />
-          All <span className={adminStyles.heroAccent}>WorkEasy360</span> Products.
-        </p>
-        <span className={styles.heroUnderline} aria-hidden="true" />
-        <p className={adminStyles.heroText}>Manage your personal profile and security across the WorkEasy360 ecosystem.</p>
-      </div>
-      <div className={partnerStyles.showcase}>
-        <ul className={`${adminStyles.features} ${partnerStyles.features}`}>
-          {MENUS.map((m) => (
-            <li key={m.title}>
-              <span className={`${adminStyles.featureIcon} ${styles.menuIcon}`}>
-                <Icon name={m.icon} size={24} />
-              </span>
-              <span>
-                <strong>{m.title}</strong>
-                <span className={adminStyles.featureText}>{m.text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <LaptopArt className={partnerStyles.laptop} />
-      </div>
-    </aside>
-  );
-}
-
-function Promises({ accountsHost }: { accountsHost?: string }) {
-  return (
-    <>
-      <ul className={styles.promises} aria-label="WorkEasy360 Accounts">
-        {PROMISES.map((p) => (
-          <li key={p.label}>
-            <Icon name={p.icon} size={30} />
-            <span>{p.label}</span>
-          </li>
-        ))}
-      </ul>
-      {accountsHost && (
-        <p className={styles.host}>
-          <Icon name="globe" size={20} />
-          <span>{accountsHost}</span>
-        </p>
-      )}
-    </>
+    <p className={styles.host}>
+      <Icon name="globe" size={20} />
+      <span>{accountsHost}</span>
+    </p>
   );
 }
 
@@ -156,13 +107,7 @@ export function AccountsAuthFrame({
   accountsHost?: string;
 }) {
   return (
-    <AuthSplitFrame
-      hero={<AccountsHero />}
-      badge={<AccountsPill />}
-      title={title}
-      description={description}
-      footer={<Promises accountsHost={accountsHost} />}
-    >
+    <AuthSplitFrame story={ACCOUNTS_STORY} title={title} description={description} tiles footer={<HostLine accountsHost={accountsHost} />}>
       {children}
     </AuthSplitFrame>
   );
@@ -242,15 +187,15 @@ export function AccountsLoginScreen({ accountsHost, onSignedIn }: { accountsHost
   const described = error ? errorId : undefined;
   return (
     <AuthSplitFrame
-      hero={<AccountsHero />}
-      badge={<AccountsPill />}
+      story={ACCOUNTS_STORY}
+      tiles
       title={reauth ? "Confirm it's you" : "Account Login"}
       description={
         reauth
           ? "The product you are opening asked WorkEasy360 to check it is really you. Enter your email and password again - or sign in as someone else."
           : "Sign in once to access your authorized WorkEasy360 products."
       }
-      footer={<Promises accountsHost={accountsHost} />}
+      footer={<HostLine accountsHost={accountsHost} />}
     >
       {!reauth && !challenge && <ModeSwitch current="login" />}
       {searchParams.get("switched") === "1" && (

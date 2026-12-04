@@ -87,7 +87,7 @@ describe("each portal's own sign-in page (ADR-059)", () => {
   async function signIn() {
     fireEvent.change(await screen.findByLabelText(/^Email/), { target: { value: "a@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Sign in$|^Sign In to Admin$|^Login to Partner Portal$|^Login to User Admin Panel$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in$|^Log In to Admin$|^Log In to Partner Portal$|^Log In to User Admin Panel$/ }));
   }
 
   it("the Admin portal signs in on its own host and opens the console page asked for", async () => {

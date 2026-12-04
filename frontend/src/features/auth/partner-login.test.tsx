@@ -36,7 +36,7 @@ function fill(email: string, password: string) {
   fireEvent.change(screen.getByLabelText("Email Address"), { target: { value: email } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
 }
-const submit = () => fireEvent.click(screen.getByRole("button", { name: "Login to Partner Portal" }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Log In to Partner Portal" }));
 
 describe("the Partner sign-in page", () => {
   it("has the reference image's parts and passes axe", async () => {
@@ -44,33 +44,33 @@ describe("the Partner sign-in page", () => {
     const { container } = render(<LoginScreen portal="partner" />);
     expect(await screen.findByRole("heading", { level: 1, name: "Partner Login" })).toBeInTheDocument();
     expect(screen.getByText(/promote, resell, manage customers and track earnings/)).toBeInTheDocument();
-    expect(screen.getByText("For affiliates, resellers and white-label partners")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Remember me" })).not.toBeChecked();
     expect(screen.getByRole("link", { name: "Forgot Password?" })).toHaveAttribute("href", "/forgot-password?mode=partner");
     expect(screen.getByText("New to WorkEasy360?")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create Partner Account" })).toHaveAttribute("href", "/partner/apply");
     expect(screen.getByRole("link", { name: "Continue as Guest" })).toHaveAttribute("href", "/partner/preview");
 
-    const benefits = screen.getByRole("region", { name: "Partner Benefits" });
-    expect(within(benefits).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    // The card's three tiles (the owner's reference "HRMS Login", 2026-12-04).
+    const tiles = screen.getByRole("list", { name: "Partner Portal: what you can do" });
+    expect(within(tiles).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Promote Products",
       "Resell & Activate",
       "Earn Commission",
     ]);
+    expect(screen.getByText("Partner", { selector: "span" })).toBeInTheDocument();
 
-    // The story: its four features and the product family.
+    // The panel: the pill, the two-tone title, the tagline and four features.
     const story = container.querySelector("aside") as HTMLElement;
-    expect(story).toHaveTextContent("Grow Your Business");
-    for (const text of ["Promote Products", "Resell & Activate", "Manage Customers", "Earn Commissions", "Our Product Ecosystem"]) {
+    for (const text of ["Partner Portal", "WorkEasy360 Partners", "Promote, resell and earn recurring income."]) {
       expect(story).toHaveTextContent(text);
     }
-    for (const name of ["OneClickAPI", "SailoAI", "VyniAI", "RCS / SMS", "Website", "and More"]) {
-      expect(within(story).getByText(name)).toBeInTheDocument();
+    for (const text of ["Promote Products", "Resell & Activate", "Manage Customers", "Earn Commissions"]) {
+      expect(within(story).getByText(text)).toBeInTheDocument();
     }
     await expectNoViolations(container);
   });
 
-  it("shows no figure anywhere: the laptop is decoration, never a number", async () => {
+  it("shows no figure anywhere: the waves are decoration, never a number", async () => {
     mockApi({ [SESSION]: [SIGNED_OUT] });
     const { container } = render(<LoginScreen portal="partner" />);
     await screen.findByRole("heading", { name: "Partner Login" });
@@ -146,7 +146,7 @@ describe("the Partner sign-in page", () => {
     fill("asha@acme.example", "a long pass phrase");
     submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("That email or password isn't right.");
-    expect(screen.getByRole("button", { name: "Login to Partner Portal" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Log In to Partner Portal" })).toBeEnabled();
 
     submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("Confirm your email address first");
@@ -180,7 +180,7 @@ describe("the Partner sign-in page", () => {
     render(<LoginScreen portal="partner" />);
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.queryByText("Partner Login")).toBeNull();
-    expect(screen.queryByText("Our Product Ecosystem")).toBeNull();
+    expect(screen.queryByText("Partner Portal")).toBeNull();
   });
 
   it("already signed in, goes straight on to the partner portal", async () => {
@@ -195,7 +195,7 @@ describe("the password pages on the Partner portal", () => {
     mockApi({ [SESSION]: [SIGNED_OUT], "POST /api/v1/public/password/forgot": [ok({ status: "accepted" })] });
     const { container } = render(<ForgotPasswordScreen partner />);
     expect(await screen.findByRole("heading", { level: 1, name: "Reset your password" })).toBeInTheDocument();
-    expect(screen.getByText("Grow Your Business", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Partner Portal")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login?mode=partner");
     await expectNoViolations(container);
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@example.com" } });
@@ -207,13 +207,13 @@ describe("the password pages on the Partner portal", () => {
     mockApi({ [SESSION]: [SIGNED_OUT] });
     render(<ResetPasswordScreen invitation />);
     expect(await screen.findByRole("heading", { level: 1, name: "Accept your invitation" })).toBeInTheDocument();
-    expect(screen.getByText("Grow Your Business", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Partner Portal")).toBeInTheDocument();
   });
 
   it("the customer portal's stay as they were", async () => {
     mockApi({ [SESSION]: [SIGNED_OUT] });
     render(<ForgotPasswordScreen />);
     expect(await screen.findByRole("heading", { level: 1, name: "Reset your password" })).toBeInTheDocument();
-    expect(screen.queryByText("Grow Your Business", { exact: false })).toBeNull();
+    expect(screen.queryByText("Partner Portal")).toBeNull();
   });
 });

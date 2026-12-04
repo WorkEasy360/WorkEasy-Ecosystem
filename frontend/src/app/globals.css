@@ -130,6 +130,22 @@
   --w360-hero-icon-blue: #8cc4ff;
   --w360-hero-icon-pink: #ff9fd0;
   --w360-hero-icon-light: #e8f3f0;
+  /* Every sign-in page's green panel, badge and tiles (2026-12-04, the owner's
+     reference image "HRMS Login"). White on the pill 5.1:1, the muted tagline on
+     the panel 5.4:1 or more, the green accent (large text only) 3.8:1 or more. */
+  --w360-signin-start: #0c6b42;
+  --w360-signin-mid: #0a5536;
+  --w360-signin-end: #07432b;
+  --w360-signin-glow: #13a552;
+  --w360-signin-text: #ffffff;
+  --w360-signin-muted: #d7efe1;
+  --w360-signin-accent: #45e08a;
+  --w360-signin-pill: #0f7f40;
+  --w360-signin-tile: #16934c;
+  --w360-signin-soft: #dcf6e7;
+  --w360-signin-wave-1: #0d7a45;
+  --w360-signin-wave-2: #11924f;
+  --w360-signin-wave-3: #1aab5d;
   /* The dashboard's figure tiles: a soft circle behind a coloured icon. */
   --w360-tile-blue: #2459c4;
   --w360-tile-blue-bg: #e5eefc;

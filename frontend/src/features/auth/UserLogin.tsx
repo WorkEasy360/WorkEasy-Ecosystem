@@ -3,19 +3,17 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Logo } from "@/components/brand/Logo";
 import { Icon } from "@/components/sidebar/icons";
 import { login } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { publicApi } from "@/lib/api/public";
-import { AuthSplitFrame, LaptopArt, fieldProblem } from "./AdminLogin";
+import { AuthSplitFrame, fieldProblem } from "./AdminLogin";
 import { loginErrorMessage } from "./LoginForm";
-import { ProductEcosystem } from "./PartnerLogin";
+import type { SignInStory } from "./SignInHero";
 import { destinationAfterSignIn } from "./signInMode";
 import { TwoStepSignIn, twoStepChallenge } from "./TwoStepSignIn";
 import adminStyles from "./AdminLogin.module.css";
 import partnerStyles from "./PartnerLogin.module.css";
-import styles from "./UserLogin.module.css";
 
 /**
  * The customer portal's sign-in (2026-11-11, the owner's reference image "User
@@ -30,79 +28,27 @@ import styles from "./UserLogin.module.css";
 
 export const USER_SIGN_UP = "/signup";
 
-const FEATURES = [
-  { icon: "gauge", title: "Business Overview", text: "Customers, subscriptions and key metrics" },
-  { icon: "layers", title: "Products & Subscriptions", text: "Manage plans, renewals and usage" },
-  { icon: "wallet", title: "Wallets & Credits", text: "Platform wallet, AI credits and usage" },
-  { icon: "users", title: "Organization & Team", text: "Company profile, members and access" },
-];
-
-/** The card's foot, as in the reference image. Labels only: nothing here is a link
- * or a number. */
-const PLATFORM = [
-  { icon: "box", label: "All Products" },
-  { icon: "users", label: "Customers" },
-  { icon: "layers", label: "Subscriptions" },
-  { icon: "wallet", label: "Wallets & Credits" },
-  { icon: "chart", label: "Reports" },
-];
-
-function Platform() {
-  return (
-    <section className={partnerStyles.benefits} aria-labelledby="w360-user-platform">
-      <h2 id="w360-user-platform" className={partnerStyles.divider}>
-        <span>WorkEasy360 Platform</span>
-      </h2>
-      <ul className={`${partnerStyles.benefitList} ${styles.platformList}`}>
-        {PLATFORM.map((p) => (
-          <li key={p.label}>
-            <Icon name={p.icon} size={28} />
-            <span>{p.label}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function UserHero() {
-  return (
-    <aside className={`${adminStyles.hero} ${partnerStyles.hero}`}>
-      <span className={adminStyles.wave} aria-hidden="true" />
-      <div className={adminStyles.heroInner}>
-        <Logo size="lg" onBand />
-        <p className={adminStyles.portalPill}>
-          <Icon name="monitor" size={18} /> User Admin Panel
-        </p>
-        <p className={adminStyles.heroTitle}>
-          Manage Your Business
-          <br />
-          with <span className={adminStyles.heroAccent}>WorkEasy360</span>
-        </p>
-        <p className={adminStyles.heroText}>
-          A unified control center to manage customers, products, subscriptions, billing, wallets and team access.
-        </p>
-      </div>
-      <div className={partnerStyles.showcase}>
-        <ul className={`${adminStyles.features} ${partnerStyles.features}`}>
-          {FEATURES.map((f) => (
-            <li key={f.title}>
-              <span className={adminStyles.featureIcon}>
-                <Icon name={f.icon} size={24} />
-              </span>
-              <span>
-                <strong>{f.title}</strong>
-                <span className={adminStyles.featureText}>{f.text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <LaptopArt className={partnerStyles.laptop} />
-      </div>
-      <ProductEcosystem />
-    </aside>
-  );
-}
+/** The User Admin Panel's story and card (the owner's reference image "HRMS
+ * Login", 2026-12-04). Labels only: nothing here is a link or a number. */
+export const USER_STORY: SignInStory = {
+  icon: "monitor",
+  pill: "User Admin Panel",
+  badge: "User Admin",
+  lead: "WorkEasy360",
+  accent: "User Admin",
+  tagline: "Manage your organization's products, billing and team.",
+  features: [
+    { icon: "gauge", label: "Business Overview" },
+    { icon: "layers", label: "Products & Subscriptions" },
+    { icon: "wallet", label: "Wallets & Credits" },
+    { icon: "users", label: "Organization & Team" },
+  ],
+  tiles: [
+    { icon: "box", label: "Manage Products" },
+    { icon: "wallet", label: "Wallets & Credits" },
+    { icon: "users", label: "Team Access" },
+  ],
+};
 
 /** The customer portal's frame: its sign-in and password pages. */
 export function UserAuthFrame(props: {
@@ -110,22 +56,9 @@ export function UserAuthFrame(props: {
   description?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  tiles?: boolean;
 }) {
-  return <AuthSplitFrame hero={<UserHero />} {...props} />;
-}
-
-export function UserPortalBadge() {
-  return (
-    <div className={adminStyles.portalCard}>
-      <span className={adminStyles.portalIcon}>
-        <Icon name="monitor" size={24} />
-      </span>
-      <span>
-        <strong>User Admin Panel</strong>
-        <span className={adminStyles.portalHint}>For customers and authorized team members</span>
-      </span>
-    </div>
-  );
+  return <AuthSplitFrame story={USER_STORY} {...props} />;
 }
 
 export function UserLoginScreen() {
@@ -176,9 +109,8 @@ export function UserLoginScreen() {
     <UserAuthFrame
       title="User Admin Login"
       description="Access your organization's control center to manage WorkEasy360 products and operations."
-      footer={<Platform />}
+      tiles
     >
-      <UserPortalBadge />
       {searchParams.get("switched") === "1" && (
         // ADR-066: arrived from Switch Account - the previous account is signed out here and for products.
         <p role="status" className={adminStyles.label}>
@@ -281,7 +213,7 @@ export function UserLoginScreen() {
           )}
           <button type="submit" className={adminStyles.submit} disabled={busy}>
             <Icon name="login" size={20} />
-            {busy ? "Signing in…" : "Login to User Admin Panel"}
+            {busy ? "Signing in…" : "Log In to User Admin Panel"}
           </button>
         </form>
       )}
