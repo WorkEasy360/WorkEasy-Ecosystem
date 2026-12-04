@@ -406,9 +406,9 @@ def _other(f: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _with_compatibility(
-    build: Any, extra: Any
+    build: Any, compatibility: Any
 ) -> Any:  # one adapter's files, then its compatibility document (2026-12-03)
-    return lambda f: [*build(f), *extra(f)]
+    return lambda f: [*build(f), *compatibility(f)]
 
 
 def _other_compatibility(f: dict[str, Any]) -> list[dict[str, str]]:

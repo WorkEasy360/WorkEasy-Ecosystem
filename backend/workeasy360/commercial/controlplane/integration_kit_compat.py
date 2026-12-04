@@ -144,7 +144,7 @@ export async function workeasy360CompatibilityDocument(req: Request, res: Respon
 
 _SPRING_CONTROLLER: Final = r"""// Spring Boot: the WorkEasy360 sign-in compatibility document (workeasy360-sso/1, platform ADR-074).
 // Needs com.nimbusds:nimbus-jose-jwt (already on the classpath with spring-boot-starter-oauth2-client).
-// RSA keys (PKCS#8 PEM, "BEGIN PRIVATE KEY"); the path must be permitted without authentication:
+// RSA keys (a PKCS#8 PEM file); the path must be permitted without authentication:
 //   http.authorizeHttpRequests(a -> a.requestMatchers("/.well-known/workeasy360-sso").permitAll() ...)
 package @@PACKAGE@@;
 
