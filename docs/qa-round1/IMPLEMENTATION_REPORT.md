@@ -60,4 +60,4 @@ Commands and outputs: [QA_EVIDENCE/commands.md](QA_EVIDENCE/commands.md). Screen
 3. **BUG-004:** whether to define a credit-to-token rule. Until then the two are shown side by side.
 4. **BUG-008/009:** titles and initials in the product apps' repositories.
 5. **OBS-03 / OBS-04:** opaque order numbers; the SSO consent default.
-6. **Release:** this branch is live. The sign-in redesign (`feat/sign-in-design`) is still waiting.
+6. **Release:** done. This branch is live (`20261204T141324Z-5416c3c`), and the sign-in redesign followed it (`20261204T153627Z-010a892`).

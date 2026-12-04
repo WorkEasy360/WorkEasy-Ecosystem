@@ -116,4 +116,4 @@ Every status below rests on something that was run on this branch: a test file, 
 2. **BUG-002: correct the Projects Yearly plan in Super Admin** (seats and features). Then review the new warnings on every product page.
 3. **BUG-004: AI units.** Today 1 credit is not defined in AI tokens. Showing "available = allowance + credits" needs an approved conversion rule.
 4. **BUG-008/009 in the product apps.** Their tab titles and initials are in the product repositories.
-5. **Release.** Whether and when to deploy this branch, and the sign-in redesign (`feat/sign-in-design`, b2bde2e).
+5. **Release.** Done on 2026-12-04 on the owner's instruction: this branch (`20261204T141324Z-5416c3c`), then the sign-in redesign on top of it (`20261204T153627Z-010a892`).
