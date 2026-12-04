@@ -166,4 +166,11 @@ Final code, 2026-12-04:
   WCAG 2.5.8 exempts inline links and allows targets with 24 px of spacing. Each of these sits in a sentence or has that spacing, so none was enlarged at the cost of the layout.
 - **Safari / iOS** was not tested (no Safari on Windows). The CSS used is supported there: `clamp()`, `min()`, `minmax()` and `:where()`. The 16 px input rule exists for iOS.
 - **Charts** draw with `<canvas>`. They were checked for size only, not for their inner text.
-- **Deploy.** The production phone fix (item 1) is ready on its own as `fix/store-phone-container-live` (5683fdd) with `~/w360-release-store-mnc/deploy-hotfix-5683fdd.sh`. It needs the owner's go-ahead. The rest of this branch is not deployed.
+- **Deploy.** DEPLOYED 2026-12-04 06:48 UTC as release `20261204T064818Z-ab62b76`:
+  - SUCCESS in 28 s;
+  - frontend only, a verified delta from the live frontend image; backend unchanged;
+  - no migrations;
+  - pre-deploy backup `s3://we360-prod-backups-993191529937/predeploy/workeasy/20261204T064826Z`;
+  - rollback: `WE360-Rollback-workeasy` to `20261203T174151Z-c9c4760`.
+
+  This release includes the phone Store fix, so the separate hotfix (5683fdd) was not needed. Checked live afterwards: on store.workeasy360.com nothing is cut off or scrolls sideways at 320, 390, 768 or 1024 px, and app, admin and partner sign-in answer 200.
