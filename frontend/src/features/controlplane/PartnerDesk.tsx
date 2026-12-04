@@ -39,7 +39,7 @@ import styles from "./AdminConsole.module.css";
 /**
  * Super Admin's side of the unified partner dashboard (2026-11-03):
  *
- * - **Partner Tickets**: every partner's tickets to Workeasy360, with their SLA;
+ * - **Partner Tickets**: every partner's tickets to WorkEasy360, with their SLA;
  *   staff answer (or keep an internal note) and set the status.
  * - **Withdrawals**: partners' withdrawal requests and payout details waiting
  *   for verification. "Start payout" prepares an ordinary payout - its approval
@@ -77,7 +77,7 @@ const DESK_FILTERS = {
   q: {},
 };
 
-/** Partners' tickets to Workeasy360, from the partner desk. `asTickets`: shown as
+/** Partners' tickets to WorkEasy360, from the partner desk. `asTickets`: shown as
  * Support › Tickets to a staff member who holds the partner grant but not the
  * support grant - "Who asked" is then fixed at Partners, as that grant covers. */
 export function PartnerTicketsScreen({ asTickets = false }: { asTickets?: boolean } = {}) {

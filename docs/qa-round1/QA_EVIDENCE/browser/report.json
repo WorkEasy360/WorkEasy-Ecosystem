@@ -1,0 +1,169 @@
+{
+  "checks": [
+    {
+      "name": "BUG-007: the dashboard's first load asks for notifications once",
+      "ok": true,
+      "detail": "[[\"http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/notifications\",1]]"
+    },
+    {
+      "name": "BUG-007: no API GET is sent twice on the dashboard's first load",
+      "ok": true,
+      "detail": "13 GETs; dupes []"
+    },
+    {
+      "name": "BUG-004: the wallets API reports the allowance left, in AI tokens, apart from credits",
+      "ok": true,
+      "detail": "{\"balance\":482000,\"included\":10000,\"used\":0,\"left\":10000}"
+    },
+    {
+      "name": "BUG-004: the dashboard's AI tile shows the allowance left beside the credits",
+      "ok": true,
+      "detail": "10,000 AI tokens left · 4,82,000 credits"
+    },
+    {
+      "name": "the dashboard's wallet rows stay inside their card",
+      "ok": true,
+      "detail": "overhang -25px"
+    },
+    {
+      "name": "OBS-01: the dashboard API lists every live subscription, with counts",
+      "ok": true,
+      "detail": "{\"listed\":1,\"counts\":{\"total\":1,\"active\":1},\"live\":1}"
+    },
+    {
+      "name": "OBS-01: the single `subscription` field is kept (backward compatible), now with its id",
+      "ok": true,
+      "detail": "{\"id\":\"332fa684-d125-4405-9832-1e64b646cfb5\",\"status\":\"active\",\"billing_interval\":\"monthly\",\"current_period_end\":\"2027-01-04T10:07:00.368638+00:00\",\"trial_ends_at\":null,\"products\":[\"easy_crm\"]}"
+    },
+    {
+      "name": "Window check: dashboard?window=100000 answers without a server error",
+      "ok": true,
+      "detail": "200 \"\""
+    },
+    {
+      "name": "Window check: dashboard?window=0 answers without a server error",
+      "ok": true,
+      "detail": "200 \"\""
+    },
+    {
+      "name": "Window check: dashboard?window=-5 answers without a server error",
+      "ok": true,
+      "detail": "200 \"\""
+    },
+    {
+      "name": "Window check: dashboard?window=abc answers without a server error",
+      "ok": true,
+      "detail": "200 \"\""
+    },
+    {
+      "name": "BUG-005: Renewals Due = the lines renewing within 30 calendar days",
+      "ok": true,
+      "detail": "shown 0, expected 0 (Renewals Due 0 None in the next 30 days)"
+    },
+    {
+      "name": "BUG-008: the dashboard's tab title ends in WorkEasy360",
+      "ok": true,
+      "detail": "Dashboard · WorkEasy360"
+    },
+    {
+      "name": "BUG-009: app.workeasy360.com's avatar follows the one rule",
+      "ok": true,
+      "detail": "MK vs MK (Manoj Kumar)"
+    },
+    {
+      "name": "BUG-004: the AI Credits page shows 'Allowance left this month' and the credit balance apart",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "BUG-008: the console Store's tab title is 'Store · WorkEasy360'",
+      "ok": true,
+      "detail": "Store · WorkEasy360"
+    },
+    {
+      "name": "BUG-006: price low-to-high is ordered by the price per month",
+      "ok": true,
+      "detail": "[[\"easy_crm\",99900,\"monthly\",99900],[\"easybook\",2400000,\"annual\",200000]]"
+    },
+    {
+      "name": "BUG-006: the sort says 'Price per month'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "BUG-009: the Store host's avatar follows the same rule",
+      "ok": true,
+      "detail": "MK vs MK"
+    },
+    {
+      "name": "BUG-003: a card lists what its product page lists",
+      "ok": true,
+      "detail": "[\"Invoices & Estimates\",\"Expenses & GST Reports\",\"Payments & Reconciliation\"] vs [\"Invoices & Estimates\",\"Expenses & GST Reports\",\"Payments & Reconciliation\"]"
+    },
+    {
+      "name": "BUG-008: a product page in the console is titled after the product",
+      "ok": true,
+      "detail": "WorkEasy Books · WorkEasy360"
+    },
+    {
+      "name": "BUG-008: the 404 page is titled 'Page not found · WorkEasy360'",
+      "ok": true,
+      "detail": "Page not found · WorkEasy360"
+    },
+    {
+      "name": "BUG-001/002: the product page's API warns about the 'Trial Plan' sold as an ordinary plan",
+      "ok": true,
+      "detail": "[{\"key\":\"trial_named_free_plan\",\"plan_code\":\"easybook_trial_plan\",\"message\":\"“Trial Plan” is sold as an ordinary plan, not a trial: customers keep it with no end date and it renews. To sell a time-limited trial, make it a free-trial plan with trial days, or turn on the product's free trial.\"},{\"key\":\"fewer_seats_for_more\",\"plan_code\":\"easybook_professional\",\"message\":\"“Professional” costs more per month than “Trial Plan” but includes fewer users (10 against 25).\"}]"
+    },
+    {
+      "name": "BUG-001/002: the warning never blocks publishing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "BUG-001/002: the Super Admin sees the warning on the product page",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the product Overview's fields start right under its heading",
+      "ok": true,
+      "detail": "16px"
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no API 5xx",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "skipped": [
+    {
+      "name": "BUG-009: Accounts shows the same initials",
+      "why": "Accounts identity is off on this stack: http://app.workeasy360.com/organizations/select"
+    }
+  ],
+  "consoleErrors": [],
+  "apiErrors": [],
+  "requests": {
+    "dashboard": {
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/brand": 1,
+      "http://app.workeasy360.com/api/v1/auth/session": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/access": 1,
+      "http://app.workeasy360.com/api/v1/organizations?limit=20": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/notifications": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/apps": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/setup": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/explore": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/subscriptions": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/dashboard?window=30": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/wallets": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/orders": 1,
+      "http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/audit": 1
+    }
+  }
+}

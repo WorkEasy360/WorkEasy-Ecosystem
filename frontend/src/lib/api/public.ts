@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import type { StoreCardPrice } from "./types";
 
 /**
  * The public site's API (Phase 9): the catalog, the site's own settings, and
@@ -116,7 +117,7 @@ export interface PublicStoreCard extends PublicProduct {
   summary: string;
   status: "available" | "coming_soon";
   ribbon: { kind: "coming_soon" | "new" | "trial"; label: string } | null;
-  price: { amount_minor: number; currency: string; interval: string; plan_name: string; list_amount_minor?: number | null; discount_bp?: number } | null;
+  price: StoreCardPrice | null;
   yearly_deal: { amount_minor: number; compare_at_minor: number; currency: string; save_percent: number } | null;
   badges?: string[];
   tags?: string[];

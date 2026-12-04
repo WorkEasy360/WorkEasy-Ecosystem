@@ -19,7 +19,7 @@ import { useMyAccount, useStoreAccount } from "./account";
 import { checkoutFrom, type CheckoutContext } from "./checkoutLinks";
 import { PERIOD_MONTHS, addMonths, dayLabel, perLabel, periodLabel, termLabel, trialLength } from "./format";
 import { rememberReturnTo } from "./returnTo";
-import { ProductTile, tileIcon } from "./ProductCard";
+import { ProductTile, cardLines, tileIcon } from "./ProductCard";
 import { StoreSignInForm, StoreSignUpForm } from "./StoreAuth";
 import { useShellCatalog } from "./StoreShell";
 import { trialProblem } from "./productAccess";
@@ -376,7 +376,7 @@ function BillingFields({ billing, set, problems, locked }: { billing: Billing; s
 // --- what is being bought ------------------------------------------------------------
 
 type Picked = {
-  card: PublicStoreCard & { highlights?: string[] };
+  card: PublicStoreCard & { highlights?: string[]; card_highlights?: string[] };
   plan: PublicStoreCard["plans"][number] & { included_usage?: Record<string, number>; renewal_rule?: string };
 };
 
@@ -955,9 +955,9 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
                   <dd>{dayLabel(ends.toISOString())}</dd>
                 </div>
               </dl>
-              {(card?.highlights ?? []).length > 0 && (
+              {card && cardLines(card).length > 0 && (
                 <ul className={styles.ticks}>
-                  {(card?.highlights ?? []).map((f) => (
+                  {cardLines(card).map((f) => (
                     <li key={f}>
                       <Icon name="check" size={15} /> {f}
                     </li>

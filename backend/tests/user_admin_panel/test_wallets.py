@@ -151,8 +151,21 @@ class TestOverview:
         assert sms["included_units"] is None  # no rate: not charged at all
         ai = body["ai_credits"]
         assert ai["included_per_month"] == 500 and ai["used_this_month"] == 2_500
+        # QA BUG-004: what is left of the allowance, in its own unit, never added
+        # to the credit balance.
+        assert ai["remaining_allowance"] == 0
+        assert ai["allowance_unit"] == "ai_tokens" and ai["credit_unit"] == "credits"
         assert ai["credits_spent_this_month"] == 2 and ai["balance"] == 98
         assert ai["resets_at"] is not None
+
+    def test_unused_allowance_is_reported_as_remaining(self, shop):
+        """QA BUG-004: 10,000 included, none used, no credits bought: the page must
+        say 10,000 AI tokens are left, not only "0 credits"."""
+        rate("ai_tokens", 1, per_units=1000, included=10_000)
+        ai = shop["client"].get(url(shop["slug"], "wallets")).json()["ai_credits"]
+        assert ai["exists"] is False and ai["balance"] == 0
+        assert ai["included_per_month"] == 10_000 and ai["used_this_month"] == 0
+        assert ai["remaining_allowance"] == 10_000
 
     def test_credit_packs_on_sale_in_the_billing_currency(self, shop):
         from workeasy360.commercial.wallets.models import CreditPack

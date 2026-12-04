@@ -94,7 +94,7 @@ export interface AppDirectoryEntry {
    * as Expired with a way to buy it again. The plan only to a member who may see
    * subscriptions. Null when the product is held or was never paid for. */
   lapsed?: { ended_at: string; plan: { code: string; name: string } | null } | null;
-  /** ADR-044: how this person enters the product - whether Workeasy360
+  /** ADR-044: how this person enters the product - whether WorkEasy360
    * sign-in works for it, their own setting, and what therefore happens.
    * Decided by the server; null when the product has no registration. */
   sign_in: AppSignIn | null;
@@ -258,3 +258,18 @@ export type DayRangeQuery = {
   from?: string;
   to?: string;
 };
+
+/** A Store card's "from" price, as every Store (customer, partner, public, admin)
+ * returns it: the cheapest paid plan at its real interval. One definition for all
+ * four API modules. */
+export interface StoreCardPrice {
+  amount_minor: number;
+  currency: string;
+  interval: string;
+  plan_name: string;
+  /** The same price per month, in minor units, worked out on the server: what
+   * "Price per month" sorting compares (QA BUG-006). Absent from an older server. */
+  per_month_minor?: number;
+  list_amount_minor?: number | null;
+  discount_bp?: number;
+}

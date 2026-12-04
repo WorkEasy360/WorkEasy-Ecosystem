@@ -33,10 +33,10 @@ function firstPrice(p: ManagedProduct, currency: string): string {
   return "Not priced";
 }
 
-// --- partner products: what Workeasy360 has granted ---------------------------------
+// --- partner products: what WorkEasy360 has granted ---------------------------------
 
 /** The products granted to this partner, and the catalog beyond them. Read-only:
- * a partner can never grant a product to itself (Workeasy360 does, in the Super
+ * a partner can never grant a product to itself (WorkEasy360 does, in the Super
  * Admin console), and what it does with a granted product is done where that
  * belongs - the sale switch in Product Billing, the customer-facing order and
  * visibility in Product Manager. */
@@ -45,7 +45,7 @@ export function PartnerProducts() {
     <div className={styles.page}>
       <PageHeader
         title="Partner Products"
-        lead="The products Workeasy360 has granted to your account. New products appear here as soon as they are granted; you cannot grant a product to yourself."
+        lead="The products WorkEasy360 has granted to your account. New products appear here as soon as they are granted; you cannot grant a product to yourself."
       />
       <GrantedProducts />
     </div>
@@ -69,7 +69,7 @@ export function GrantedProducts({ explore }: { explore?: string }) {
               empty={
                 explore
                   ? "No approved products yet. Request access to one in Explore Products."
-                  : "Workeasy360 has not granted you a product yet. Contact us to set up your programme."
+                  : "WorkEasy360 has not granted you a product yet. Contact us to set up your programme."
               }
             >
               {d.products.map((p) => (
@@ -107,8 +107,8 @@ export function GrantedProducts({ explore }: { explore?: string }) {
               </p>
             ) : d.available.length > 0 && (
               <section className={styles.panel} aria-labelledby="avail">
-                <h2 id="avail">Available from Workeasy360</h2>
-                <p className={styles.muted}>Products in the catalog that your account is not yet approved to sell. Ask Workeasy360 to grant one.</p>
+                <h2 id="avail">Available from WorkEasy360</h2>
+                <p className={styles.muted}>Products in the catalog that your account is not yet approved to sell. Ask WorkEasy360 to grant one.</p>
                 <ul className={styles.list}>
                   {d.available.map((a) => (
                     <li key={a.code} className={styles.listItem}>
@@ -293,7 +293,7 @@ function OwnPriceDialog({ plan, price, onDone, onCancel }: { plan: PlanRow; pric
     <FormDialog
       size="sm"
       title={`Your price: ${plan.plan_name}`}
-      intro={`Allowed by Workeasy360: ${money(range.min_minor, plan.currency)} to ${top} (${INTERVALS[price.interval] ?? price.interval}). Applies to new sales.`}
+      intro={`Allowed by WorkEasy360: ${money(range.min_minor, plan.currency)} to ${top} (${INTERVALS[price.interval] ?? price.interval}). Applies to new sales.`}
       submitLabel="Save price"
       onSubmit={save}
       onDone={(m) => onDone(m ?? "")}
@@ -314,7 +314,7 @@ export function Plans() {
     <div className={styles.page}>
       <PageHeader
         title="Pricing & Margins"
-        lead="The plans you may sell: list price, your cost, what your customer pays and your margin. Every figure is calculated by Workeasy360."
+        lead="The plans you may sell: list price, your cost, what your customer pays and your margin. Every figure is calculated by WorkEasy360."
       />
       <PlansNav />
       {notice && <p role="status">{notice}</p>}
@@ -361,7 +361,7 @@ export function Plans() {
                             )}
                           </>
                         ) : (
-                          <span className={styles.muted}>Set by Workeasy360</span>
+                          <span className={styles.muted}>Set by WorkEasy360</span>
                         )}
                       </td>
                       <td className={styles.num}>{p.included_seats}</td>
@@ -375,10 +375,10 @@ export function Plans() {
               )}
             </Table>
             <p className={styles.muted}>
-              Your cost is the list price less the discount Workeasy360 set for you; your margin is what your customer pays
+              Your cost is the list price less the discount WorkEasy360 set for you; your margin is what your customer pays
               less your cost, earned on the ledger once the sale is paid. Without a discount you earn commission instead.
             </p>
-            <NotAvailable title="Creating plans" reasons={["You cannot create a global plan. Workeasy360 creates plans and sets your prices; where it allows a price range you may set your own price inside it."]} />
+            <NotAvailable title="Creating plans" reasons={["You cannot create a global plan. WorkEasy360 creates plans and sets your prices; where it allows a price range you may set your own price inside it."]} />
             {editing && (
               <OwnPriceDialog
                 plan={editing.plan}
@@ -473,7 +473,7 @@ export function PricingRules() {
   const [load] = useLoad(() => panelApi.priceBook(id), [id]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Currency & Pricing" lead="The fixed prices Workeasy360 has set for your account. The server works out what a customer pays; the browser never does." />
+      <PageHeader title="Currency & Pricing" lead="The fixed prices WorkEasy360 has set for your account. The server works out what a customer pays; the browser never does." />
       <PricingNav />
       <LoadGate load={load} what="your prices">
         {(d) => (
@@ -502,7 +502,7 @@ export function Currency() {
   const [load] = useLoad(() => panelApi.currencies(id), [id]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Currency & Pricing" lead="The currencies Workeasy360 supports. Your payout currency is fixed when your account is created; amounts are never converted between currencies." />
+      <PageHeader title="Currency & Pricing" lead="The currencies WorkEasy360 supports. Your payout currency is fixed when your account is created; amounts are never converted between currencies." />
       <PricingNav />
       <LoadGate load={load} what="currencies">
         {(d) => (
@@ -534,7 +534,7 @@ export function ProductBilling() {
   const { act, busy, feedback } = useAction(reload);
   return (
     <div className={styles.page}>
-      <PageHeader title="Product billing" lead="What each product costs, who has it, and whether you are selling it. You can only sell a product Workeasy360 has granted you." />
+      <PageHeader title="Product billing" lead="What each product costs, who has it, and whether you are selling it. You can only sell a product WorkEasy360 has granted you." />
       {feedback}
       <LoadGate load={load} what="product billing">
         {(d) => (
@@ -740,7 +740,7 @@ export function PaymentCommissions() {
             {t && (
               <StatCard icon="refresh" tone="red" label="Reversals & adjustments" value={money(t.adjustments_minor, row.currency)} note="Already taken off your earnings" />
             )}
-            <StatCard icon="check" tone="blue" label="Total paid out" value={money(row.paid_minor, row.currency)} note="Transfers Workeasy360 recorded" />
+            <StatCard icon="check" tone="blue" label="Total paid out" value={money(row.paid_minor, row.currency)} note="Transfers WorkEasy360 recorded" />
           </StatGrid>
         );
       })}

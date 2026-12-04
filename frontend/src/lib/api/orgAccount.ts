@@ -78,6 +78,11 @@ export interface OrgWallets {
     included_per_month: number | null;
     /** AI tokens used this month. */
     used_this_month: number;
+    /** AI tokens still free this month (included - used, never below 0); null when
+     * none are included. A separate unit from `balance` (credits): never add the two. */
+    remaining_allowance?: number | null;
+    allowance_unit?: "ai_tokens";
+    credit_unit?: "credits";
     credits_spent_this_month?: number;
     purchased_total: number;
     /** When the free monthly allowance starts again (purchased credits do not expire). */

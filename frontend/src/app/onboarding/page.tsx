@@ -30,7 +30,7 @@ export default function OnboardingPage() {
   if (session.status === "error") {
     return (
       <StatusScreen role="alert">
-        <p>Workeasy360 could not be reached right now. Please try again shortly.</p>
+        <p>WorkEasy360 could not be reached right now. Please try again shortly.</p>
       </StatusScreen>
     );
   }
@@ -54,7 +54,7 @@ export default function OnboardingPage() {
     >
       <div style={{ width: "100%", maxWidth: 420 }}>
         <div style={{ textAlign: "center", marginBottom: "var(--w360-space-6)" }}>
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Welcome to Workeasy360</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Welcome to WorkEasy360</h1>
           <p style={{ color: "var(--w360-text-muted)", marginTop: "var(--w360-space-2)" }}>
             Create your organization to get started. You can invite teammates and explore
             available products afterwards.

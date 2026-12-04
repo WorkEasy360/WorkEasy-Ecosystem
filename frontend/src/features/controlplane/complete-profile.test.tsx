@@ -376,7 +376,7 @@ describe("the white-label brand step", () => {
     products: [],
     domain: null,
     branding_on_custom_domain: "none",
-    authentication: { mode: "workeasy360_secure_sign_in", custom_domain_sign_in: false, summary: "Customers sign in with Workeasy360." },
+    authentication: { mode: "workeasy360_secure_sign_in", custom_domain_sign_in: false, summary: "Customers sign in with WorkEasy360." },
     checks: { brand_saved: false, logo_saved: false, domain_requested: false },
   };
 

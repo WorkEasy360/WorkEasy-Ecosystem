@@ -19,7 +19,7 @@ const SAFE_PATH = /^\/(?!\/)[A-Za-z0-9/_?=&.-]*$/;
 
 export default function ReferralLinkPage() {
   const params = useParams<{ code: string }>();
-  const [message, setMessage] = useState("Taking you to Workeasy360…");
+  const [message, setMessage] = useState("Taking you to WorkEasy360…");
 
   useEffect(() => {
     const code = String(params?.code ?? "");

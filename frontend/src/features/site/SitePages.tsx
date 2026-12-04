@@ -370,7 +370,7 @@ export function ProductsPage() {
     <div className={styles.section}>
       <h1 className={styles.sectionTitle}>Products</h1>
       <p className={styles.sectionLead}>
-        Each product is its own application, sold and supported separately, opened from one Workeasy360 account.
+        Each product is its own application, sold and supported separately, opened from one WorkEasy360 account.
       </p>
       <LoadGate load={load} what="products">
         {(catalog) =>
@@ -401,7 +401,7 @@ export function LandingPage() {
         <div className={styles.heroInner}>
           <p className={styles.eyebrow}>One account. Every business app.</p>
           <h1 id="hero-title" className={styles.heroTitle}>
-            Run your whole business on <span className={styles.highlight}>Workeasy360</span>
+            Run your whole business on <span className={styles.highlight}>WorkEasy360</span>
           </h1>
           <p className={styles.heroLead}>
             Sign up once, then add the products your business needs - each one ready the moment it is paid for, all
@@ -653,14 +653,14 @@ export function PricingPage() {
   );
 }
 
-/** `/services` - how Workeasy360 helps a business get going. */
+/** `/services` - how WorkEasy360 helps a business get going. */
 export function ServicesPage() {
   const site = useSiteSettings();
   return (
     <div className={styles.section}>
       <h1 className={styles.sectionTitle}>Services</h1>
       <p className={styles.sectionLead}>
-        Help from our team to get your business running on Workeasy360 quickly and correctly.
+        Help from our team to get your business running on WorkEasy360 quickly and correctly.
       </p>
       <ul className={styles.features}>
         <li>

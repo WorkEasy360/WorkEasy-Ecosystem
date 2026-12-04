@@ -40,7 +40,7 @@ const TICKET = {
 };
 
 describe("tickets to the organization's provider", () => {
-  it("asks Workeasy360 instead when the organization has no provider", async () => {
+  it("asks WorkEasy360 instead when the organization has no provider", async () => {
     const calls = mockApi({
       [`GET ${API}`]: [ok({ ...EMPTY, provider: null })],
       ["GET /api/v1/orgs/acme/support-tickets"]: [ok({ items: [], counts: {} })],

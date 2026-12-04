@@ -84,32 +84,47 @@ def dashboard_view(request: HttpRequest, org_slug: str) -> JsonResponse:
         window = int(request.GET.get("window") or 7)
     except ValueError:
         window = 7
+    # A window outside a year is not a dashboard question: kept within 1..365 days
+    # rather than handed to the queries as asked (QA round 1, input validation).
+    window = min(max(window, 1), DASHBOARD_MAX_WINDOW_DAYS)
     result = dashboard.summary(ctx, window_days=window)
     if authz.check(ctx, "commercial.subscription.view"):
-        result["subscription"] = _subscription_summary(ctx)
+        live = _live_subscriptions()
+        # ``subscription``: the organization's first subscription still running,
+        # kept as it was for existing readers. An organization holds one
+        # subscription per product (ADR-080), so ``subscriptions`` lists every one
+        # and ``subscription_counts`` counts them by status (QA OBS-01, 2026-12-04:
+        # four subscriptions were reported as one).
+        result["subscription"] = _subscription_row(live[0]) if live else None
+        result["subscriptions"] = [_subscription_row(s) for s in live]
+        counts: dict[str, int] = {}
+        for sub in live:
+            counts[sub.status.value] = counts.get(sub.status.value, 0) + 1
+        result["subscription_counts"] = {"total": len(live), **counts}
     return JsonResponse(result)
 
 
-def _subscription_summary(ctx: Any) -> dict[str, Any] | None:
-    from django.utils import timezone
+DASHBOARD_MAX_WINDOW_DAYS = 365
 
+
+def _live_subscriptions() -> list[Any]:
     from workeasy360.commercial.subscriptions.selectors import (
         subscriptions_for_organization,
     )
 
-    now = timezone.now()
-    live = [s for s in subscriptions_for_organization() if s.status.value != "expired"]
-    if not live:
-        return None
-    current = live[0]
-    items = current.effective_items(now)
+    return [s for s in subscriptions_for_organization() if s.status.value != "expired"]
+
+
+def _subscription_row(sub: Any) -> dict[str, Any]:
+    from django.utils import timezone
+
+    items = sub.effective_items(timezone.now())
     return {
-        "status": current.status.value,
-        "billing_interval": current.billing_interval.value,
-        "current_period_end": current.current_period_end.isoformat(),
-        "trial_ends_at": current.trial_ends_at.isoformat()
-        if current.trial_ends_at
-        else None,
+        "id": str(sub.id),
+        "status": sub.status.value,
+        "billing_interval": sub.billing_interval.value,
+        "current_period_end": sub.current_period_end.isoformat(),
+        "trial_ends_at": sub.trial_ends_at.isoformat() if sub.trial_ends_at else None,
         "products": sorted({item.product_code for item in items}),
     }
 

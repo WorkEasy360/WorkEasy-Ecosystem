@@ -32,7 +32,7 @@ import {
  * Partners → New partner (ADR-048), shown as a dialog over All partners
  * (2026-10-26, the owner's reference design): the short form that creates a partner's
  * account - its business name, the **Partner Email** (the partner's own login, never
- * a Workeasy360 staff address; 2026-11-10), the partner type, and optionally the
+ * a WorkEasy360 staff address; 2026-11-10), the partner type, and optionally the
  * country, a mobile number and a separate contact email. By default the partner is
  * invited: the email with a link to set their own password is queued at once, so
  * they can sign in and send their KYC while still a draft. Signing in activates
@@ -46,7 +46,7 @@ import {
  * - **Hold a typed password anywhere but React state.** No storage, no address, no
  *   draft. Both inputs are `autocomplete="new-password"`, the password is sent in
  *   the one create request, and the inputs are emptied as soon as it is made.
- * - **Overwrite an existing account.** If the email already has a Workeasy360
+ * - **Overwrite an existing account.** If the email already has a WorkEasy360
  *   account the server says so, and the form offers to *link* that person
  *   (they keep their own password) or to cancel.
  * - **Decide anything.** The type is a preset the server turns into capabilities;
@@ -222,7 +222,7 @@ export function AddPartnerForm({ titleId, onClose }: { titleId: string; onClose:
             maxLength={254}
             autoComplete="off"
             placeholder="Enter partner email address"
-            hint="The partner's own sign-in email for the partner portal. Not a Workeasy360 staff email."
+            hint="The partner's own sign-in email for the partner portal. Not a WorkEasy360 staff email."
             required
             showRequired
             error={errors["administrator.email"]}

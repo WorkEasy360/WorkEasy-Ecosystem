@@ -29,7 +29,7 @@ export function Support() {
   const [load] = useLoad(() => panelApi.support(id), [id]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Support Manager" lead="Get help with your partner account. Requests are handled by Workeasy360 support." />
+      <PageHeader title="Support Manager" lead="Get help with your partner account. Requests are handled by WorkEasy360 support." />
       <LoadGate load={load} what="support">
         {(d) => <SupportBody data={d} />}
       </LoadGate>
@@ -87,7 +87,7 @@ function SupportBody({ data }: { data: SupportResponse }) {
                 title="Send a support request"
                 intro={
                   data.can_send
-                    ? "Sent by Workeasy360 to its partner support team, with your email address to reply to."
+                    ? "Sent by WorkEasy360 to its partner support team, with your email address to reply to."
                     : "This prepares an email to support in your own email app."
                 }
                 submitLabel={data.can_send ? "Send request" : "Prepare email"}
@@ -108,7 +108,7 @@ function SupportBody({ data }: { data: SupportResponse }) {
                     priority,
                     workspace: base.split("/")[2] ?? "",
                   });
-                  return "Request sent to Workeasy360 support. They will reply to your email address.";
+                  return "Request sent to WorkEasy360 support. They will reply to your email address.";
                 }}
               >
                 <div>
@@ -144,7 +144,7 @@ function SupportBody({ data }: { data: SupportResponse }) {
         {data.can_send || mailto ? (
           <p className={styles.muted}>
             {data.can_send
-              ? "Sent by Workeasy360 to its partner support team, with your email address to reply to."
+              ? "Sent by WorkEasy360 to its partner support team, with your email address to reply to."
               : "This prepares an email to support in your own email app."}
           </p>
         ) : (

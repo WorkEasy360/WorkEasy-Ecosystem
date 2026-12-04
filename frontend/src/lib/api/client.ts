@@ -71,12 +71,57 @@ function buildUrl(path: string, query?: ApiOptions["query"]): string {
 }
 
 /**
+ * Identical GETs in flight at the same moment share one request (QA BUG-007,
+ * 2026-12-04: the top bar's bell and the dashboard each asked for the
+ * organization's notifications on every load). Only while the request is in the
+ * air: once it settles the entry is gone, so nothing is ever served from a cache
+ * and the "no-store" rule above holds. Only plain GETs - no body, no abort signal,
+ * no custom headers - and the URL carries the organization, so one
+ * organization's answer can never reach another's caller. Every caller gets its
+ * own copy of the body, so one caller changing it cannot change another's.
+ */
+const inFlight = new Map<string, Promise<{ status: number; body: unknown }>>();
+
+/** Forgets every request in flight. For tests only: one test's unanswered request
+ * must not be joined by the next test, which mocks its own answers. */
+export function resetInFlightRequests(): void {
+  inFlight.clear();
+}
+
+function shareable(method: string, init: RequestInit): boolean {
+  return method === "GET" && init.body === undefined && !init.signal && init.headers === undefined;
+}
+
+function copy<T>(value: T): T {
+  return value === undefined || value === null ? value : (structuredClone(value) as T);
+}
+
+/**
  * Calls the platform API. Throws {@link ApiError} on a non-2xx response so
  * callers write one `try/catch` rather than checking `res.ok` everywhere.
  */
 export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const { query, ...init } = options;
   const method = (init.method ?? "GET").toUpperCase();
+  if (shareable(method, init)) {
+    const url = buildUrl(path, query);
+    let shared = inFlight.get(url);
+    if (shared === undefined) {
+      shared = request(url, method, init).finally(() => inFlight.delete(url));
+      inFlight.set(url, shared);
+    }
+    const { status, body } = await shared;
+    if (status === 204) return undefined as T;
+    if (status < 200 || status >= 300) throw new ApiError(status, copy(body));
+    return copy(body) as T;
+  }
+  const { status, body } = await request(buildUrl(path, query), method, init);
+  if (status === 204) return undefined as T;
+  if (status < 200 || status >= 300) throw new ApiError(status, body);
+  return body as T;
+}
+
+async function request(url: string, method: string, init: RequestInit): Promise<{ status: number; body: unknown }> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (init.body !== undefined && !headers.has("Content-Type")) {
@@ -87,7 +132,7 @@ export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promi
     if (token) headers.set("X-CSRFToken", token);
   }
 
-  const response = await fetch(buildUrl(path, query), {
+  const response = await fetch(url, {
     ...init,
     method,
     headers,
@@ -96,16 +141,12 @@ export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promi
   });
 
   if (response.status === 204) {
-    return undefined as T;
+    return { status: 204, body: undefined };
   }
 
   const contentType = response.headers.get("content-type") ?? "";
   const body = contentType.includes("application/json") ? await response.json() : undefined;
-
-  if (!response.ok) {
-    throw new ApiError(response.status, body);
-  }
-  return body as T;
+  return { status: response.status, body };
 }
 
 /**

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 
 import { AdminContextForTest, expectNoViolations, mockApi, ok, type Call } from "./testSupport";
 import { PartnerTicketsScreen, WithdrawalsScreen } from "./PartnerDesk";
+import { resetInFlightRequests } from "@/lib/api/client";
 
 /**
  * Super Admin's side of the unified partner dashboard (ADR-057): the partner
@@ -247,6 +248,10 @@ describe("Withdrawals", () => {
     view.unmount();
 
     nav.query = "status=paid";
+    // The view just closed left its "Waiting" request in flight; a new view asking
+    // for the same page would share it (QA BUG-007). This part checks what the new
+    // view asks for, so it starts with nothing in flight.
+    resetInFlightRequests();
     calls = mockApi({ "GET /api/v1/admin/partner-withdrawals": [ok(QUEUE)] });
     queue(["platform.staff_payout.manage"]);
     await screen.findByText("Payout details to verify (1)");

@@ -32,7 +32,7 @@ type Load =
 const STATUS_TEXT: Record<AiUsage["status"], string> = {
   enabled: "AI is on",
   disabled: "AI is off for this organization",
-  suspended_by_platform: "AI is suspended by Workeasy360",
+  suspended_by_platform: "AI is suspended by WorkEasy360",
 };
 
 export function describeError(err: unknown): string {
@@ -284,7 +284,7 @@ function SettingsPanel({
           <fieldset className={styles.fieldset}>
             <legend>Providers that may process this organization&apos;s data</legend>
             <p className={styles.muted}>
-              None ticked means every approved provider. Deleting knowledge removes it from Workeasy360; a provider may
+              None ticked means every approved provider. Deleting knowledge removes it from WorkEasy360; a provider may
               keep what it already received for the period its own terms allow.
             </p>
             {providers.map((p) => {

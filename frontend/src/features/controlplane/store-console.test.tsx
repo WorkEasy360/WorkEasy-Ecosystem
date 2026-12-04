@@ -851,7 +851,7 @@ const TEMPLATES = {
   ],
 };
 
-const SENDER = { sender_name: "Workeasy360", reply_to: "", from_address: "no-reply@workeasy360.test", version: 2 };
+const SENDER = { sender_name: "WorkEasy360", reply_to: "", from_address: "no-reply@workeasy360.test", version: 2 };
 
 function communicationRoutes(): Record<string, Reply[]> {
   return {
@@ -944,13 +944,13 @@ describe("communication", () => {
     expect(screen.queryByLabelText("Reply-to address (optional)")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit sender" }));
     const popup = screen.getByRole("dialog", { name: "Sender" });
-    expect(within(popup).getByLabelText("Sender name")).toHaveValue("Workeasy360");
+    expect(within(popup).getByLabelText("Sender name")).toHaveValue("WorkEasy360");
     fireEvent.change(within(popup).getByLabelText("Reply-to address (optional)"), { target: { value: "help@acme.test" } });
     fireEvent.click(within(popup).getByRole("button", { name: "Save sender" }));
     await screen.findByText("Sender settings saved.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(bodyOf(calls, "PUT /api/v1/admin/communication/sender")).toEqual({
-      sender_name: "Workeasy360",
+      sender_name: "WorkEasy360",
       reply_to: "help@acme.test",
       version: 2,
     });

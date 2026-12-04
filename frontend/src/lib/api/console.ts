@@ -9,7 +9,7 @@
 
 import { apiFetch } from "./client";
 import type { Page } from "./controlPlane";
-import type { AppDirectoryEntry } from "./types";
+import type { AppDirectoryEntry, StoreCardPrice } from "./types";
 import type { NewTicket, TicketDetail, TicketPage } from "./partnerPanel";
 
 const json = (body: unknown): string => JSON.stringify(body);
@@ -463,7 +463,7 @@ export interface OrgStoreCard extends ExploreProduct {
   summary: string;
   status: "available" | "trial" | "owned" | "coming_soon";
   ribbon: { kind: "owned" | "trial_active" | "coming_soon" | "expired" | "new" | "trial"; label: string } | null;
-  price: { amount_minor: number; currency: string; interval: string; plan_name: string; list_amount_minor?: number | null; discount_bp?: number } | null;
+  price: StoreCardPrice | null;
   /** ADR-056 merchandising: collections (featured, popular, new), tags, subcategory. */
   badges?: string[];
   tags?: string[];
@@ -637,7 +637,7 @@ export const consoleApi = {
   billingAccount: (slug: string) =>
     apiFetch<{ billing_account: BillingAccount | null }>(`${org(slug)}/billing-account`),
   /** Phase 9: only the currency and an address - how the account is
-   * collected and its region are Workeasy360's to set, never the customer's. */
+   * collected and its region are WorkEasy360's to set, never the customer's. */
   openBillingAccount: (slug: string, body: { currency: string; billing_email: string }) =>
     // The create answers with the account's identity only; read it back with
     // ``billingAccount`` (which needs ``platform.billing.view``) for the rest.

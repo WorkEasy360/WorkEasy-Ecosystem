@@ -14,6 +14,7 @@ import {
   type WalletEntry,
   type WalletKind,
 } from "@/lib/api/orgAccount";
+import { aiAllowanceLeft } from "./aiAllowance";
 import {
   Alert,
   Badge,
@@ -389,6 +390,12 @@ function AiFacts({ wallets }: { wallets: OrgWallets }) {
         <dt>Used this month</dt>
         <dd>{formatNumber(ai.used_this_month)} AI tokens</dd>
       </div>
+      {ai.included_per_month !== null && (
+        <div>
+          <dt>Left this month</dt>
+          <dd>{formatNumber(aiAllowanceLeft(ai) ?? 0)} AI tokens</dd>
+        </div>
+      )}
       <div>
         <dt>Purchased</dt>
         <dd>{formatNumber(ai.purchased_total)} credits</dd>
@@ -639,14 +646,17 @@ function WalletStats({ kind, wallets }: { kind: WalletKind; wallets: OrgWallets 
     const ai = wallets.ai_credits;
     return (
       <StatGrid label="AI Credits">
-        <StatCard label="Available credits" icon="sparkles" tone="purple" value={formatNumber(ai.balance)} />
+        {/* Two units side by side, never added together (QA BUG-004): the free
+            monthly allowance in AI tokens, the purchased balance in credits. AI uses
+            the allowance first, then credits. */}
         <StatCard
-          label="Included each month"
+          label="Allowance left this month"
           icon="gift"
           tone="green"
-          value={ai.included_per_month === null ? "None" : formatNumber(ai.included_per_month)}
-          note={ai.included_per_month === null ? undefined : "AI tokens"}
+          value={ai.included_per_month === null ? "None" : formatNumber(aiAllowanceLeft(ai) ?? 0)}
+          note={ai.included_per_month === null ? "No monthly allowance" : `of ${formatNumber(ai.included_per_month)} AI tokens`}
         />
+        <StatCard label="Credit balance" icon="sparkles" tone="purple" value={formatNumber(ai.balance)} note="Purchased credits, used after the allowance" />
         <StatCard label="Used this month" icon="chart" tone="blue" value={formatNumber(ai.used_this_month)} note="AI tokens" />
         <StatCard label="Purchased credits" icon="cart" tone="orange" value={formatNumber(ai.purchased_total)} note={ai.resets_at ? `Allowance resets ${formatDate(ai.resets_at)}` : "Purchased credits do not expire"} />
       </StatGrid>

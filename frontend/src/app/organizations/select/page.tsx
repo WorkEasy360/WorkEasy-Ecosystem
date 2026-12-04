@@ -131,7 +131,7 @@ function Chooser() {
         <div>
           <h1 style={{ fontSize: 18 }}>No organizations yet</h1>
           <p style={{ color: "var(--w360-text-muted)", marginBottom: "var(--w360-space-4)" }}>
-            You aren&apos;t a member of any Workeasy360 organization yet.
+            You aren&apos;t a member of any WorkEasy360 organization yet.
           </p>
           <Invitations />
           <Link href="/onboarding" className="w360-btn w360-btn-primary">

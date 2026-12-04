@@ -586,7 +586,7 @@ const OPEN_ACCOUNT_LEAD =
   "Open a billing account to buy plans. It sets the currency your organization is billed in, which can't be changed later.";
 
 /** Phase 9: the currency and a billing address - collection mode and region
- * are Workeasy360's to set (a sales-led agreement), never the customer's. */
+ * are WorkEasy360's to set (a sales-led agreement), never the customer's. */
 function AccountFields({
   currency,
   email,

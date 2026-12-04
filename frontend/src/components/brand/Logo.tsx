@@ -18,7 +18,7 @@ const srcOf = (image: StaticImageData | string) => (typeof image === "string" ? 
  * text, for assistive technology and for search. `data-w360-logo` marks them as
  * the platform's own static files (the XSS tests look for any other image).
  *
- * Workeasy360's own surfaces only - Super Admin, the partner portal and the
+ * WorkEasy360's own surfaces only - Super Admin, the partner portal and the
  * platform sign-in. A white-label customer's console shows that partner's brand.
  * `onBand` always draws the light wordmark, for the deep-green band (the public
  * site's footer), which is dark in both themes.
@@ -42,7 +42,7 @@ export function Logo({
         // eslint-disable-next-line @next/next/no-img-element -- as above
         <img className={styles.mark} src={srcOf(markImage)} alt="" data-w360-logo="" width={90} height={80} />
       )}
-      <span className="w360-visually-hidden">Workeasy360</span>
+      <span className="w360-visually-hidden">WorkEasy360</span>
     </span>
   );
 }

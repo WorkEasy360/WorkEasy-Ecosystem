@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { initialsFor } from "@/lib/initials";
 import Link from "next/link";
 import { Icon } from "@/components/sidebar/icons";
 import { ButtonLink, CopyButton } from "./Button";
@@ -26,9 +27,13 @@ export function usePageTitle(title: string | null | undefined) {
     const before = document.title;
     const consoleName = document.documentElement.dataset.console;
     const suffix = consoleName === "partner" ? PARTNER_TITLE_SUFFIX : consoleName === "user" ? USER_TITLE_SUFFIX : ADMIN_TITLE_SUFFIX;
-    document.title = `${title} · ${suffix}`;
+    const mine = `${title} · ${suffix}`;
+    document.title = mine;
     return () => {
-      document.title = before;
+      // Put the earlier title back only if nothing has set a newer one meanwhile:
+      // on a client-side move the next page may already have set its own, and
+      // restoring "before" over it left tabs on the generic title (QA BUG-008).
+      if (document.title === mine) document.title = before;
     };
   }, [title]);
 }
@@ -462,11 +467,9 @@ export function LoadingBlock({ what, lines = 3 }: { what: string; lines?: number
 
 // --- avatars, people, IDs, long text ------------------------------------------------------
 
-export function initialsOf(name: string): string {
-  const parts = name.trim().split(/[\s@._-]+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+/** A person's initials from a name or an email: the platform's one rule. */
+export function initialsOf(nameOrEmail: string): string {
+  return initialsFor(nameOrEmail);
 }
 
 export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {

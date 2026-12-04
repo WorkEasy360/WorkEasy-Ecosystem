@@ -293,7 +293,7 @@ function ContactFields({
 
 /** The four contact roles. Billing, technical and support default to "the same
  * as the primary contact", which stores nothing: these are people to reach, not
- * Workeasy360 accounts, and nobody can sign in as one. */
+ * WorkEasy360 accounts, and nobody can sign in as one. */
 export function ContactsForm({ value, onChange, errors = {}, primaryRequired = true }: FormProps & { primaryRequired?: boolean }) {
   const setContact = (kind: ContactKind, patch: Partial<ContactDraft>) =>
     onChange({ contacts: { ...value.contacts, [kind]: { ...value.contacts[kind], ...patch } } });

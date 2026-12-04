@@ -32,7 +32,7 @@ export function UpgradeGrow({ workspace }: { workspace: ExperienceKey }) {
     <section className={styles.grow} aria-labelledby={heading}>
       <div>
         <h2 id={heading}>Grow Your Partnership</h2>
-        <p className={styles.muted}>Upgrade your Workeasy360 partnership. Same sign-in, same account - nothing you have earned is lost.</p>
+        <p className={styles.muted}>Upgrade your WorkEasy360 partnership. Same sign-in, same account - nothing you have earned is lost.</p>
       </div>
 
       {view.kind === "open" && (
@@ -42,7 +42,7 @@ export function UpgradeGrow({ workspace }: { workspace: ExperienceKey }) {
             <span className={STATUS_BADGE[view.request.status]}>{STATUS_LABEL[view.request.status]}</span>
           </p>
           {view.request.status === "profile_required" && view.request.info_request_note && (
-            <p role="note">Workeasy360 asks: {view.request.info_request_note}</p>
+            <p role="note">WorkEasy360 asks: {view.request.info_request_note}</p>
           )}
           <p>
             <Link className="w360-btn w360-btn-primary" href={upgradeHref(base, view.request.to_experience)}>

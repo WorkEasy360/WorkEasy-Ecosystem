@@ -25,7 +25,7 @@ import ps from "./PartnerProfileTabs.module.css";
  *   partner, and its refusal is shown as written, inside the popup.
  * - **Send or resend the setup link** for someone who has not chosen a password.
  * - **Remove** ends this person's *partner* access at once. It does not delete
- *   their Workeasy360 account, and nothing they belong to elsewhere changes.
+ *   their WorkEasy360 account, and nothing they belong to elsewhere changes.
  *
  * Every change goes through the same staff commands as before; nothing here is
  * a second way to change a member.

@@ -388,7 +388,7 @@ describe("sign-in preferences", () => {
     expect(within(crm).getAllByRole("option").map((o) => o.textContent)).toEqual([
       "Use my default (ask each time)",
       "Ask the first time after each sign-in",
-      "Automatically use Workeasy360",
+      "Automatically use WorkEasy360",
       "Ask each time",
       "Prefer Easy CRM sign-in",
     ]);
@@ -396,7 +396,7 @@ describe("sign-in preferences", () => {
     const book = within(popup).getByRole("combobox", { name: "EasyBook" });
     expect(within(book).queryByRole("option", { name: /EasyBook sign-in/ })).not.toBeInTheDocument();
     expect(book).toHaveValue("auto_sso");
-    // A product Workeasy360 cannot sign anyone in to has nothing to choose.
+    // A product WorkEasy360 cannot sign anyone in to has nothing to choose.
     expect(within(popup).queryByRole("combobox", { name: "Easy Project" })).not.toBeInTheDocument();
     expect(within(popup).getByText("Separate product sign-in required.")).toBeInTheDocument();
     await expectNoViolations(popup);
@@ -459,13 +459,13 @@ describe("sign-in copy", () => {
     expect(whatHappens({ sso: "integration_required", effective: "product_login", constraint: "sso_unavailable" }, "X")).toBe(
       "Separate product sign-in required",
     );
-    expect(whatHappens({ sso: "enabled", effective: "auto_sso", constraint: "" }, "Easy CRM")).toBe("Opens directly with your Workeasy360 account");
+    expect(whatHappens({ sso: "enabled", effective: "auto_sso", constraint: "" }, "Easy CRM")).toBe("Opens directly with your WorkEasy360 account");
     expect(whatHappens({ sso: "enabled", effective: "ask_once", constraint: "" }, "Easy CRM")).toBe(
       "You pick which account to use the first time, then it opens directly",
     );
     expect(whatHappens({ sso: "enabled", effective: "ask", constraint: "" }, "Easy CRM")).toBe("You choose how to sign in each time you open it");
     expect(whatHappens({ sso: "enabled", effective: "product_login", constraint: "" }, "Easy CRM")).toBe("Opens Easy CRM's own sign-in page");
-    expect(whatHappens({ sso: "enabled", effective: "ask", constraint: "product_requires_sso" }, "EasyBook")).toMatch(/only works with Workeasy360 sign-in/);
+    expect(whatHappens({ sso: "enabled", effective: "ask", constraint: "product_requires_sso" }, "EasyBook")).toMatch(/only works with WorkEasy360 sign-in/);
   });
 
   it("describes a preference change in the account trail", () => {

@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("tickets to Workeasy360 (an organization no partner looks after)", () => {
+describe("tickets to WorkEasy360 (an organization no partner looks after)", () => {
   it("lists tickets with status chips, opens a new one with what was typed, and shows the answer; passes axe", async () => {
     const calls = mockApi({
       [`GET ${API}/provider-tickets`]: [ok(NO_PROVIDER)],

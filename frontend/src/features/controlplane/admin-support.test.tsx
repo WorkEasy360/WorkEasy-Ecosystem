@@ -288,7 +288,7 @@ describe("the ticket list", () => {
 
 const MESSAGES = [
   { id: "m1", side: "customer", author: "Acme Logistics", body: "Line one\nLine two <b>not bold</b>", internal: false, created_at: T },
-  { id: "m2", side: "platform", author: "Workeasy360 Support", body: "Check the tax first.", internal: true, created_at: T },
+  { id: "m2", side: "platform", author: "WorkEasy360 Support", body: "Check the tax first.", internal: true, created_at: T },
 ];
 const DETAIL = { ...CUSTOMER_TICKET, messages: MESSAGES, may_answer: true };
 const ONE = "/api/v1/admin/tickets/t1";

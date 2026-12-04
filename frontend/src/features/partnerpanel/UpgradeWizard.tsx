@@ -24,7 +24,7 @@ import styles from "./PartnerPanel.module.css";
  *
  * An upgrade is a **request on the partner's own account**: the page never asks
  * for a sign-in or a password, never creates a user or a partner, and nothing on it
- * grants a power - submitting sends the request to Workeasy360, whose staff approve
+ * grants a power - submitting sends the request to WorkEasy360, whose staff approve
  * it on the server, which is the only thing that changes what the partner may do.
  * Each step is saved as it is completed (so leaving and coming back loses nothing),
  * and the server validates every save and the submission again.
@@ -148,10 +148,10 @@ function Intro({ state, target, onStarted }: { state: UpgradeState; target: Upgr
           <li>You keep the same sign-in and the same partner account. You will not register again.</li>
           <li>Your referral links, commissions, payouts and history stay exactly as they are.</li>
           <li>You answer a few questions ({steps.map((s) => s.label.toLowerCase()).join(", ")}). Each step is saved as you go.</li>
-          <li>Workeasy360 reviews the request. Nothing about your account changes until it is approved.</li>
+          <li>WorkEasy360 reviews the request. Nothing about your account changes until it is approved.</li>
           {state.fees?.[target] && (
             <li>
-              A one-time set-up fee of {money(state.fees[target]!.amount_minor, state.fees[target]!.currency)} applies. Workeasy360 invoices it and
+              A one-time set-up fee of {money(state.fees[target]!.amount_minor, state.fees[target]!.currency)} applies. WorkEasy360 invoices it and
               approves the upgrade once it is paid.
             </li>
           )}
@@ -285,7 +285,7 @@ function Wizard({ state, request, onChanged }: { state: UpgradeState; request: U
       <PageHeader title={`Upgrade to ${TARGET_LABEL[target]}`} lead={TARGET_LEAD[target]} />
       {current.status === "profile_required" && current.info_request_note && (
         <p role="note" className={styles.notice}>
-          Workeasy360 asks for more information: {current.info_request_note}
+          WorkEasy360 asks for more information: {current.info_request_note}
         </p>
       )}
       <ol className={styles.steps} aria-label="Upgrade steps">
@@ -367,7 +367,7 @@ function Review({
             <p role="status">Paid online - confirmed by the payment provider.</p>
           ) : (
             <>
-              <p className={styles.muted}>Set by Workeasy360. The upgrade is approved once it is paid.</p>
+              <p className={styles.muted}>Set by WorkEasy360. The upgrade is approved once it is paid.</p>
               {fee.online_payment && ["failed", "expired"].includes(fee.online_payment.status) && (
                 <p role="alert">Your last online payment did not go through. Nothing was charged; you can try again.</p>
               )}
@@ -403,7 +403,7 @@ function Review({
                     aria-describedby={`${referenceId}-hint`}
                   />
                   <p id={`${referenceId}-hint`} className={styles.muted}>
-                    Workeasy360 checks the payment before approving.
+                    WorkEasy360 checks the payment before approving.
                   </p>
                 </>
               )}
@@ -412,7 +412,7 @@ function Review({
         </section>
       )}
       <p className={styles.muted}>
-        Workeasy360 reviews every request. Nothing about your account changes until it is approved, and you keep using your current workspace in the
+        WorkEasy360 reviews every request. Nothing about your account changes until it is approved, and you keep using your current workspace in the
         meantime.
       </p>
       <div className={styles.wizardActions}>
@@ -491,7 +491,7 @@ function Submitted({ state, request, onChanged }: { state: UpgradeState; request
   const { base } = usePanel();
   return (
     <>
-      <PageHeader title={`${TARGET_LABEL[request.to_experience]} upgrade`} lead="Your request is with Workeasy360." />
+      <PageHeader title={`${TARGET_LABEL[request.to_experience]} upgrade`} lead="Your request is with WorkEasy360." />
       <section className={styles.grow} aria-live="polite">
         <p>
           <span className={STATUS_BADGE[request.status]}>{STATUS_LABEL[request.status]}</span>
@@ -501,7 +501,7 @@ function Submitted({ state, request, onChanged }: { state: UpgradeState; request
             Set-up fee {money(request.setup_fee.amount_minor, request.setup_fee.currency)}:{" "}
             {request.setup_fee.paid_online
               ? "paid online."
-              : `paid offline, reference ${request.setup_fee.payment_reference || "not given"} - Workeasy360 checks it before approving.`}
+              : `paid offline, reference ${request.setup_fee.payment_reference || "not given"} - WorkEasy360 checks it before approving.`}
           </p>
         )}
         <p>

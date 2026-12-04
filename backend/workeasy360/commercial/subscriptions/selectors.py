@@ -826,3 +826,43 @@ def person_trialled_elsewhere(
                 ).exists():
                     return True
     return False
+
+
+def plan_name_lines(organization_id: Any) -> list[dict[str, Any]]:
+    """An organization's live subscription lines on ordinary plans - no trial
+    days on the version, not a free-trial plan, no trial end on the subscription
+    - with each plan's name, for the read-only report of plans named "Trial"
+    that are sold as ordinary plans (QA BUG-001, 2026-12-04). The caller has
+    entered the organization's database scope (row-level policy); nothing here
+    writes."""
+    from workeasy360.commercial.subscriptions.models import SubscriptionItem
+
+    rows = (
+        SubscriptionItem.unscoped.filter(
+            subscription__organization_id=organization_id,
+            removed_at__isnull=True,
+            plan_version__trial_days=0,
+            subscription__trial_ends_at__isnull=True,
+        )
+        .exclude(plan_version__plan__billing_type="free_trial")
+        .exclude(subscription__status__in=["expired", "cancelled"])
+        .select_related("subscription", "plan_version__plan")
+    )
+    lines = []
+    for item in rows:
+        plan = item.plan_version.plan
+        sub = item.subscription
+        lines.append(
+            {
+                "organization_id": str(sub.organization_id),
+                "subscription_id": str(sub.id),
+                "product_code": item.product_code,
+                "plan_code": plan.code,
+                "plan_name": plan.name,
+                "status": str(sub.status),
+                "renewal_policy": str(sub.renewal_policy),
+                "current_period_end": sub.current_period_end.isoformat(),
+                "created_at": sub.created_at.isoformat(),
+            }
+        )
+    return lines

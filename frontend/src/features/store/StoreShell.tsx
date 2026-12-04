@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { personInitials } from "@/lib/initials";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
@@ -348,11 +349,7 @@ function HeaderSearch({ onDone, shortcut = false }: { onDone?: () => void; short
 }
 
 function initials(name: string | undefined, email: string | undefined): string {
-  const words = (name || email || "?").split(/[\s@.]+/).filter(Boolean);
-  return words
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
+  return personInitials(name, email);
 }
 
 /** The bell: the organization's own alerts (renewals, payments, setup, low

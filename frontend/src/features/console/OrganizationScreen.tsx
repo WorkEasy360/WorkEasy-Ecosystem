@@ -172,7 +172,7 @@ function RenamePopup({
           aria-describedby={hintId}
         />
         <p id={hintId} className="w360-hint">
-          Shown to your members across Workeasy360. The web address stays the same.
+          Shown to your members across WorkEasy360. The web address stays the same.
         </p>
       </div>
     </FormPopup>

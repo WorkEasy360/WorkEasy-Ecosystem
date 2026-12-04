@@ -118,6 +118,7 @@ describe("Wallets & Credits overview", () => {
     expect(within(consumption).getByRole("button", { name: "Recharge" })).toBeEnabled();
     expect(within(consumption).getByRole("table", { name: "Consumption this month" })).toHaveTextContent("WhatsApp messages");
     expect(within(ai).getByText("50,000 AI tokens")).toBeInTheDocument();
+    expect(within(ai).getByText("37,500 AI tokens")).toBeInTheDocument(); // left this month
     expect(screen.queryByText(/Contact Organization Admin/)).not.toBeInTheDocument();
     await expectNoViolations(container);
   });
@@ -231,6 +232,23 @@ describe("one wallet's page", () => {
     const dialog = await screen.findByRole("dialog", { name: "Buy AI credits" });
     expect(within(dialog).getByRole("radio", { name: /Starter/ })).toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Continue to pay ₹999.00" })).toBeEnabled();
+  });
+
+  it("an unused allowance and no credits reads as allowance left, not as nothing (QA BUG-004)", async () => {
+    const none = wallets();
+    none.ai_credits = { ...none.ai_credits, exists: false, balance: 0, purchased_total: 0, included_per_month: 10_000, used_this_month: 0, remaining_allowance: 10_000 };
+    mockApi({
+      [`GET ${API}/wallets`]: [ok(none)],
+      [`GET ${API}/wallets/transactions`]: [ok({ ...page, items: [] })],
+      [`GET ${API}/orders`]: [ok({ results: [], next_cursor: null })],
+    });
+    renderOrg(<WalletLedgerScreen kind="ai_credits" />, [VIEW, SPEND]);
+    const stats = await screen.findByRole("group", { name: "AI Credits" });
+    const left = within(stats).getByText("Allowance left this month").parentElement!;
+    expect(left).toHaveTextContent("10,000");
+    expect(left).toHaveTextContent("of 10,000 AI tokens");
+    expect(within(stats).getByText("Credit balance")).toBeInTheDocument();
+    expect(screen.queryByText("Available credits")).not.toBeInTheDocument();
   });
 
   it("never opens a spend dialog on arrival for a member who may not spend", async () => {

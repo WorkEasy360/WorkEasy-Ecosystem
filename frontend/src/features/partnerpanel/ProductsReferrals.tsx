@@ -15,7 +15,7 @@ import styles from "./PartnerPanel.module.css";
 /**
  * Products & Referrals (ADR-063, the specification's 5): the products this
  * partner may promote or sell, their plans, its purchase prices and commission
- * terms, its referral links (one to the Store), and the material Workeasy360
+ * terms, its referral links (one to the Store), and the material WorkEasy360
  * approved for selling. Only products in the partner's own grants are listed.
  */
 
@@ -47,7 +47,7 @@ export function StoreReferralLink() {
     <section className={styles.panel} aria-labelledby="store-link">
       <h2 id="store-link">Store referral link</h2>
       <p className={styles.muted}>
-        Opens the Workeasy360 Store. Anyone who signs up from it is attributed to you, under the same rules as your other links.
+        Opens the WorkEasy360 Store. Anyone who signs up from it is attributed to you, under the same rules as your other links.
       </p>
       <LoadGate load={load} what="your links">
         {(overview) => {
@@ -254,13 +254,13 @@ export function SalesResources() {
     <div className={styles.page}>
       <PageHeader
         title="Sales Resources"
-        lead="Material Workeasy360 approved for the products you promote or sell: images, product videos, descriptions and sales guides."
+        lead="Material WorkEasy360 approved for the products you promote or sell: images, product videos, descriptions and sales guides."
       />
       <LoadGate load={load} what="your sales resources">
         {(data) =>
           data.products.length === 0 && data.guides.length === 0 ? (
             <EmptyState title="No sales resources yet" icon="gift">
-              <p>Material appears here for each product approved for you, as soon as Workeasy360 publishes it.</p>
+              <p>Material appears here for each product approved for you, as soon as WorkEasy360 publishes it.</p>
             </EmptyState>
           ) : (
             <>
@@ -354,7 +354,7 @@ export function HelpContent() {
     <div className={styles.page}>
       <PageHeader
         title="Help Content"
-        lead="Partner FAQs, product guides and setup instructions published by Workeasy360."
+        lead="Partner FAQs, product guides and setup instructions published by WorkEasy360."
         actions={
           <Link href={`${base}/support-manager?new=1`} className="w360-btn w360-btn-primary">
             Contact Support
@@ -372,7 +372,7 @@ export function HelpContent() {
         {(data) =>
           data.items.length === 0 ? (
             <EmptyState title="Nothing published here yet" icon="help">
-              <p>Raise a ticket and Workeasy360 support will help.</p>
+              <p>Raise a ticket and WorkEasy360 support will help.</p>
             </EmptyState>
           ) : (
             <Articles items={data.items} />

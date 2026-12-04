@@ -171,7 +171,7 @@ describe("paying the set-up fee", () => {
     const open = REQUEST({ version: 4, setup_fee: FEE, proposal: PROPOSAL });
     const pending = REQUEST({ version: 8, status: "pending_approval", editable: false, setup_fee: { ...FEE, payment_method: "offline", payment_reference: "UTR 4029" } });
     const calls = mockApi(
-      routes(open, { payment: { instructions: "Bank: Workeasy360 Ltd\nUPI: pay@w360", online_available: false } }, {
+      routes(open, { payment: { instructions: "Bank: WorkEasy360 Ltd\nUPI: pay@w360", online_available: false } }, {
         [`POST ${API}/upgrade/requests/req-1/submit`]: [ok(pending)],
       }),
     );

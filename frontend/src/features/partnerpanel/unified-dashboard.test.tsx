@@ -392,7 +392,7 @@ describe("the helpdesk", () => {
       [`GET ${API}/support`]: [ok(SUPPORT)],
       [`POST ${API}/tickets`]: [ok({ ...TICKET, id: "t2", number: 2, reference: "#2", messages: [] })],
     });
-    const table = await screen.findByRole("table", { name: "Your tickets to Workeasy360" });
+    const table = await screen.findByRole("table", { name: "Your tickets to WorkEasy360" });
     expect(table).toHaveTextContent("#1");
     expect(table).toHaveTextContent("Commission missing");
     expect(table).toHaveTextContent("On track");
@@ -406,7 +406,7 @@ describe("the helpdesk", () => {
     fireEvent.click(within(popup).getByRole("button", { name: "Send ticket" }));
     await waitFor(() => expect(calls.some((c) => c.key === `POST ${API}/tickets`)).toBe(true));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByText("Ticket sent to Workeasy360.")).toBeInTheDocument();
+    expect(screen.getByText("Ticket sent to WorkEasy360.")).toBeInTheDocument();
     expect(calls.find((c) => c.key === `POST ${API}/tickets`)!.body).toMatchObject({
       subject: "Payout late",
       message: "Where is October's payout?",
@@ -426,7 +426,7 @@ describe("the helpdesk", () => {
           ...TICKET,
           messages: [
             { id: "m1", side: "partner", author: "Resell Co", mine: true, body: "Order 42 earned nothing.", internal: false, created_at: "2026-10-01T10:00:00Z" },
-            { id: "m2", side: "platform", author: "Workeasy360 Support", mine: false, body: "Fixed - it shows now.", internal: false, created_at: "2026-10-01T11:00:00Z" },
+            { id: "m2", side: "platform", author: "WorkEasy360 Support", mine: false, body: "Fixed - it shows now.", internal: false, created_at: "2026-10-01T11:00:00Z" },
           ],
         }),
       ],
@@ -437,7 +437,7 @@ describe("the helpdesk", () => {
       expect.stringContaining("Fixed - it shows now."),
     ]);
     expect(thread).toHaveTextContent("You");
-    expect(thread).toHaveTextContent("Workeasy360 Support");
+    expect(thread).toHaveTextContent("WorkEasy360 Support");
     // The asking side may only close its ticket (the reply is in a popup).
     fireEvent.click(screen.getByRole("button", { name: "Reply to #1" }));
     const popup = screen.getByRole("dialog", { name: "Reply to #1" });

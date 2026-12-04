@@ -219,7 +219,7 @@ export function useBranding(forHost?: string): HostBrand | null {
 /**
  * This organization's own white-label brand (Phase 11, Step 30), for the
  * customer-facing console - resolved through its live partner link, never a
- * Host header, so it works on the canonical Workeasy360 domain. Since Phase 12
+ * Host header, so it works on the canonical WorkEasy360 domain. Since Phase 12
  * (D-035, decision B) this *is* the branded portal a partner's customer lands
  * in after signing in: authentication stays on the canonical host.
  *

@@ -1,6 +1,6 @@
 /**
  * Super Admin: the partner helpdesk and the withdrawal queue (2026-11-03, the
- * unified partner dashboard). Staff answer partners' tickets to Workeasy360,
+ * unified partner dashboard). Staff answer partners' tickets to WorkEasy360,
  * verify payout details and turn withdrawal requests into ordinary payouts.
  * Every call is authorized again by the server (staff_partner.* for tickets,
  * staff_payout.manage for money).

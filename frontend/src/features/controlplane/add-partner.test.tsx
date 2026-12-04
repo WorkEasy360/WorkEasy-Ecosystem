@@ -41,7 +41,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const MANAGE = ["platform.staff_partner.view", "platform.staff_partner.manage"];
 const PASSWORD = "Violet Harbor Lantern 2049";
-const EXISTING = "This email already belongs to an existing Workeasy360 account.";
+const EXISTING = "This email already belongs to an existing WorkEasy360 account.";
 
 const CREATED = {
   id: "p-new",
@@ -127,7 +127,7 @@ describe("the short form", () => {
     }
     // The Partner Email is the partner's own login, never a staff address.
     expect(field(/^Partner Email/)).toHaveAttribute("placeholder", "Enter partner email address");
-    expect(screen.getByText(/Not a Workeasy360 staff email/)).toBeInTheDocument();
+    expect(screen.getByText(/Not a WorkEasy360 staff email/)).toBeInTheDocument();
     expect(field(/^Mobile number/)).not.toBeRequired();
     // A separate contact email only when asked for.
     expect(screen.queryByLabelText(/^Contact email/, { selector: "input" })).not.toBeInTheDocument();

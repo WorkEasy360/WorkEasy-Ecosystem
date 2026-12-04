@@ -657,6 +657,10 @@ a.stat:hover {
   font-size: var(--w360-fs-meta);
 }
 
+.wallets > li {
+  min-width: 0;
+}
+
 .walletValue {
   display: grid;
   justify-items: end;
@@ -664,6 +668,17 @@ a.stat:hover {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* What the figure counts, under it ("AI tokens left · 4,82,000 credits"): it may
+   wrap, so a long line never pushes the row past its card. */
+.walletUnit {
+  max-width: 9.5rem;
+  color: var(--w360-text-muted);
+  font-size: var(--w360-fs-meta);
+  font-weight: 600;
+  white-space: normal;
+  text-align: end;
 }
 
 .low {

@@ -11,7 +11,7 @@ import { usePortalRouter } from "@/lib/portalRouter";
 /**
  * What the organization console shows when the organization's own access
  * policy refused this session (after membership was verified). Each denial
- * names its remedy, and the remedies that happen in Workeasy360 happen right
+ * names its remedy, and the remedies that happen in WorkEasy360 happen right
  * here - the pages under the organization are exactly what the policy is
  * refusing, so they cannot host them:
  *

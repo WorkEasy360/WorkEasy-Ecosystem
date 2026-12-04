@@ -40,7 +40,7 @@ export const CENTER_ITEMS: CenterItem[] = [
   // it offline - the same fees as Currency & pricing's Partner set-up fees.
   { href: "/admin/partners/upgrade-fees", label: "Upgrade fees", icon: "currency", permission: PARTNER_VIEW },
   // 2026-11-03 (unified partner dashboard): partners' helpdesk tickets to
-  // Workeasy360, and their withdrawal requests and payout details.
+  // WorkEasy360, and their withdrawal requests and payout details.
   { href: "/admin/partners/tickets", label: "Partner tickets", icon: "help", permission: PARTNER_VIEW },
   { href: "/admin/partners/withdrawals", label: "Withdrawals", icon: "card", permission: "platform.staff_payout.manage" },
 ];

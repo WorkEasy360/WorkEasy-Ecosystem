@@ -512,3 +512,39 @@ def test_an_uploaded_video_plays_on_the_public_page_ahead_of_a_link(
     )
     Product.objects.filter(code="crm").update(customer_store_enabled=False)
     assert Client().get(shown["url"]).status_code == 404
+
+
+def test_a_card_lists_what_its_product_page_lists(public):
+    """QA BUG-003 (2026-12-04): a card listed stale key highlights (another
+    product's) while its page showed the right feature cards. Both now read the
+    same source: the feature cards' titles first, else the key highlights."""
+    from django.core.cache import cache
+
+    from workeasy360.commercial.catalog.models import Product
+
+    crm = Product.objects.get(code="crm")
+    crm.highlights = ["Employee Management", "Attendance Tracking", "Shift Scheduling"]
+    crm.feature_cards = []
+    crm.save(update_fields=["highlights", "feature_cards"])
+    cache.clear()
+    card = next(p for p in _public()["products"] if p["code"] == "crm")
+    assert card["card_highlights"] == [
+        "Employee Management",
+        "Attendance Tracking",
+        "Shift Scheduling",
+    ]
+
+    crm.feature_cards = [
+        {"title": "Pipeline", "description": "", "icon": ""},
+        {"title": "Contacts", "description": "", "icon": ""},
+        {"title": " ", "description": "", "icon": ""},
+        {"title": "Reports", "description": "", "icon": ""},
+        {"title": "Forecasts", "description": "", "icon": ""},
+    ]
+    crm.save(update_fields=["feature_cards"])
+    cache.clear()
+    card = next(p for p in _public()["products"] if p["code"] == "crm")
+    assert card["card_highlights"] == ["Pipeline", "Contacts", "Reports"]
+    page = Client().get(f"/api/v1/public/store/products/{crm.slug}").json()
+    titles = [c["title"] for c in page["product"]["feature_cards"] if c["title"].strip()]
+    assert titles[:3] == card["card_highlights"]

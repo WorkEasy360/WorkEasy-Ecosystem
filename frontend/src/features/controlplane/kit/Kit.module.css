@@ -1480,6 +1480,13 @@ a.stat:hover {
   height: 100%;
 }
 
+/* A card stretched to its neighbour's height keeps its content at the top: the
+   grid would otherwise share the spare height between the heading and the body,
+   opening a gap under the heading (seen 2026-12-04 on a product's Overview). */
+.cardBody.cardFill {
+  align-content: start;
+}
+
 .sectionHead {
   display: flex;
   align-items: flex-start;

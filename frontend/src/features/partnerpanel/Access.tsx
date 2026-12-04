@@ -76,7 +76,7 @@ export function Roles() {
             <section className={styles.panel} aria-labelledby="role-held">
               <h2 id="role-held">What your partner account holds</h2>
               {d.partner_capabilities.length === 0 ? (
-                <p className={styles.muted}>Workeasy360 has not enabled any capability yet.</p>
+                <p className={styles.muted}>WorkEasy360 has not enabled any capability yet.</p>
               ) : (
                 <ul className={styles.list}>
                   {d.partner_capabilities.map((c) => (

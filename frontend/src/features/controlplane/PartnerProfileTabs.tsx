@@ -639,7 +639,7 @@ const payoutCheck = (d: ProfileDraft): FieldErrors => localProblems(d, PAYOUT_PA
 
 /** Where commission goes and how often - preferences for whoever prepares a
  * payout - and, while the partner is a draft, its preferred currency. No bank or
- * card details: Workeasy360 moves no money and collects none. A Complete-profile
+ * card details: WorkEasy360 moves no money and collects none. A Complete-profile
  * step, so the form stays on the page. */
 export function PayoutPreferencesTab({ partnerId, partner, rev, bump }: TabProps) {
   const [load] = useLoad(() => partnerConsoleApi.profile(partnerId), [partnerId, rev]);

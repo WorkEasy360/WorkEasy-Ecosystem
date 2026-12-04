@@ -855,7 +855,7 @@ function RefundRequest({ slug, order: o, onClose, onSent }: { slug: string; orde
 
 /**
  * Help (2026-11-11, the User Admin brief Part 2 section 06): a support center - create
- * a ticket, follow My Tickets and their conversation, who answers (Workeasy360, or the
+ * a ticket, follow My Tickets and their conversation, who answers (WorkEasy360, or the
  * organization's partner), and the published Setup and Billing guides. Product setup
  * is handled in My Products; this page points there when a product is waiting.
  * `?new=1` opens Create Support Ticket on arrival (the dashboard's quick action), and

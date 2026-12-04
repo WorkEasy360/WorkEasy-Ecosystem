@@ -129,7 +129,7 @@ describe("API key manager", () => {
     default_expiry_days: 90,
     can_manage: true,
     limit: 20,
-    never_issued: ["Cloud or hosting credentials", "Workeasy360 master secrets or signing keys", "Database credentials"],
+    never_issued: ["Cloud or hosting credentials", "WorkEasy360 master secrets or signing keys", "Database credentials"],
   };
   const SECRET = "w360pk_0123456789ab_the-one-time-secret-value";
 
@@ -224,7 +224,7 @@ describe("translation manager", () => {
     ],
     strings,
     can_manage: true,
-    fallback: ["Your translation for this language", "Workeasy360's wording for this language", "English"],
+    fallback: ["Your translation for this language", "WorkEasy360's wording for this language", "English"],
     never_translatable: ["Security messages and sign-in errors"],
   });
 
@@ -268,7 +268,7 @@ describe("support manager", () => {
     partner: { name: "Acme Partners" },
     priorities: ["low", "normal", "high", "urgent"],
     requests: null,
-    not_implemented: { partner_tickets: "Workeasy360 has no ticket system of its own." },
+    not_implemented: { partner_tickets: "WorkEasy360 has no ticket system of its own." },
   };
 
   it("points at the contact address and Easy Help Desk, and does not list requests it does not have", async () => {
@@ -310,7 +310,7 @@ describe("support manager", () => {
     fireEvent.change(within(popup).getByLabelText("Priority"), { target: { value: "high" } });
     fireEvent.change(within(popup).getByLabelText("What do you need help with?"), { target: { value: "Where is my payout?" } });
     fireEvent.click(within(popup).getByRole("button", { name: "Send request" }));
-    expect(await screen.findByText(/Request sent to Workeasy360 support/)).toBeInTheDocument();
+    expect(await screen.findByText(/Request sent to WorkEasy360 support/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(calls.find((c) => c.key === `POST ${API}/support`)!.body).toMatchObject({ subject: "Payout question", message: "Where is my payout?", priority: "high" });
   });
@@ -634,11 +634,11 @@ describe("auth configuration", () => {
           controlled_by_workeasy360: ["The issuer and signing keys other products trust"], partner_choices: ["Your brand shown on that page"],
         }),
       ],
-      [`GET ${API}/features`]: [ok({ permissions: [], roles: [], hierarchy: { max_depth: 1 }, not_implemented: { auth_policy: "How your customers are authenticated is Workeasy360's policy." } })],
+      [`GET ${API}/features`]: [ok({ permissions: [], roles: [], hierarchy: { max_depth: 1 }, not_implemented: { auth_policy: "How your customers are authenticated is WorkEasy360's policy." } })],
     });
     const { container } = shell(<AuthConfiguration />);
     expect(await screen.findByRole("heading", { name: "Auth Configuration" })).toBeInTheDocument();
-    expect(await screen.findByText("How your customers are authenticated is Workeasy360's policy.")).toBeInTheDocument();
+    expect(await screen.findByText("How your customers are authenticated is WorkEasy360's policy.")).toBeInTheDocument();
     const main = within(screen.getByRole("main"));
     expect(main.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(main.queryByRole("combobox")).not.toBeInTheDocument();

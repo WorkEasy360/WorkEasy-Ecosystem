@@ -15,7 +15,7 @@ const brandFont = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Workeasy360",
+  title: "WorkEasy360",
   description: "One ecosystem to run your entire business.",
 };
 

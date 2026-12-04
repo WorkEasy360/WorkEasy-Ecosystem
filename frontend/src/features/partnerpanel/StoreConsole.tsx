@@ -22,7 +22,7 @@ import styles from "./PartnerPanel.module.css";
  * The Store Console (ADR-055): a partner's view of the one Admin product
  * catalog, in three tabs - for an affiliate (`promote`) or a reseller (`sell`).
  *
- * - **My Products** - what Workeasy360 has approved this partner to promote
+ * - **My Products** - what WorkEasy360 has approved this partner to promote
  *   (ADR-054's page: link generator and figures) or to sell (the granted
  *   products table of Partner Products).
  * - **Explore Products** - every Store product open to the partner's channel,
@@ -80,7 +80,7 @@ export function earningText(p: StoreProduct): string | null {
 export const WORDS: Record<RequestKind, { verb: string; lead: string; nobody: string; channel: string; audience: string; how: string; mine: string }> = {
   promote: {
     verb: "promote",
-    lead: "Products from the Workeasy360 Store. Promote the ones you are approved for, and request access to the others.",
+    lead: "Products from the WorkEasy360 Store. Promote the ones you are approved for, and request access to the others.",
     nobody: "No products are open to affiliates yet",
     channel: "Promotion channel",
     audience: "Target audience",
@@ -90,7 +90,7 @@ export const WORDS: Record<RequestKind, { verb: string; lead: string; nobody: st
   },
   sell: {
     verb: "sell",
-    lead: "Products from the Workeasy360 Store. Sell the ones you are approved for, and request access to the others.",
+    lead: "Products from the WorkEasy360 Store. Sell the ones you are approved for, and request access to the others.",
     nobody: "No products are open to resellers yet",
     channel: "Sales channel",
     audience: "Target customers",
@@ -209,7 +209,7 @@ function Explore({ data, kind, root, onChanged }: { data: StoreConsoleData; kind
           onCancel={() => setAsking(null)}
           onSent={(name) => {
             setAsking(null);
-            setDone(`Request sent for ${name}. It shows as Pending approval until Workeasy360 decides.`);
+            setDone(`Request sent for ${name}. It shows as Pending approval until WorkEasy360 decides.`);
             onChanged();
           }}
         />
@@ -252,7 +252,7 @@ function Explore({ data, kind, root, onChanged }: { data: StoreConsoleData; kind
       </div>
       {data.products.length === 0 ? (
         <EmptyState title={WORDS[kind].nobody} icon="store">
-          <p className={styles.muted}>Products appear here as soon as Workeasy360 publishes them on the Store for your channel.</p>
+          <p className={styles.muted}>Products appear here as soon as WorkEasy360 publishes them on the Store for your channel.</p>
         </EmptyState>
       ) : shown.length === 0 ? (
         <p className={styles.muted}>No product matches these filters.</p>
@@ -368,7 +368,7 @@ export function RequestForm({
       title={`Request access to ${product.name}`}
       intro={
         <>
-          Tell Workeasy360 how you will {WORDS[kind].verb} it. Your partner profile is used for everything else; do not include anyone else&apos;s
+          Tell WorkEasy360 how you will {WORDS[kind].verb} it. Your partner profile is used for everything else; do not include anyone else&apos;s
           personal details.
         </>
       }

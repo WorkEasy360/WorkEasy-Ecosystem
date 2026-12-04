@@ -5,13 +5,15 @@ import Link from "next/link";
 import { productGlyph } from "@/components/productGlyph";
 import { Icon } from "@/components/sidebar/icons";
 import { apiFetch } from "@/lib/api/client";
-import { accountApi, consoleApi, type Order, type OrgSubscription } from "@/lib/api/console";
+import { accountApi, consoleApi, type Order } from "@/lib/api/console";
 import { getAppDirectory } from "@/lib/api/launcher";
 import { orgAccountApi, type OrgNotification, type OrgWallets } from "@/lib/api/orgAccount";
 import type { AppDirectoryEntry } from "@/lib/api/types";
 import { formatDate, formatMoney, formatNumber, formatRelative, usePageTitle } from "@/features/controlplane/kit";
 import { useLoad, type Load } from "@/features/controlplane/ui";
 import { useOrgAccess } from "./OrgAccess";
+import { aiTile } from "./wallets/aiAllowance";
+import { RENEWAL_WINDOW_DAYS, calendarDaysUntil, renewalsDue, subscriptionLines } from "./renewals";
 import styles from "./UserDashboard.module.css";
 
 /**
@@ -27,7 +29,6 @@ import styles from "./UserDashboard.module.css";
 
 const HELD = new Set<AppDirectoryEntry["state"]>(["active", "no_seat", "integration_suspended"]);
 const DAY = 86_400_000;
-const RENEWAL_WINDOW_DAYS = 30;
 
 type Period = "this_month" | "last_month" | "last_90_days";
 const PERIODS: { value: Period; label: string; previous: string }[] = [
@@ -88,18 +89,7 @@ interface SetupRow {
   status: string;
 }
 
-const daysUntil = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / DAY));
-
-/** One subscription line per product the organization holds through it. */
-function subscriptionLines(subs: OrgSubscription[]) {
-  return subs
-    .filter((s) => s.status !== "expired" && s.status !== "cancelled")
-    .flatMap((s) =>
-      s.items
-        .filter((i) => !i.removed_at && i.product_code)
-        .map((i) => ({ sub: s, item: i, ends: s.cancel_at ?? s.trial_ends_at ?? s.current_period_end })),
-    );
-}
+const daysUntil = (iso: string, now: number) => Math.max(0, calendarDaysUntil(iso, now));
 
 const STATUS_WORDS: Record<string, { label: string; tone: string }> = {
   active: { label: "Active", tone: "green" },
@@ -307,9 +297,7 @@ export function UserDashboard() {
       ? explore.data.products.filter((p) => p.trial_state === "used" && p.trial_outcome === "expired" && !held.some((h) => h.product_code === p.code)).length
       : 0;
   const lines = subscriptions.status === "ready" && subscriptions.data ? subscriptionLines(subscriptions.data) : [];
-  const renewals = lines
-    .filter((l) => !l.sub.cancel_at && Date.parse(l.ends) - now <= RENEWAL_WINDOW_DAYS * DAY && Date.parse(l.ends) >= now)
-    .sort((a, b) => Date.parse(a.ends) - Date.parse(b.ends));
+  const renewals = renewalsDue(lines, now);
   // The organization's one billing currency: the wallets' answer, else its subscriptions' or orders'.
   const currency =
     (wallets.status === "ready" ? wallets.data?.currency : null) ||
@@ -713,7 +701,8 @@ function WalletsPanel({ base, load, canSpend }: { base: string; load: Load<OrgWa
                       <span>(AI Tasks &amp; Usage)</span>
                     </span>
                     <span className={styles.walletValue}>
-                      {formatNumber(w.ai_credits.balance)} Credits
+                      {aiTile(w.ai_credits).value}
+                      <span className={styles.walletUnit}>{aiTile(w.ai_credits).unit}</span>
                       {w.ai_credits.is_low && <span className={styles.low}>Low balance</span>}
                     </span>
                     <Icon name="chevronRight" size={18} />
