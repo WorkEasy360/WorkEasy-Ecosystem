@@ -56,7 +56,21 @@ Production is the shared Mumbai host, reached through SSM, with images in ECR an
 
 Seen while checking, not changed by this release: a Store product URL that does not exist (`store.workeasy360.com/store/product/<anything>`) answers 200 with a title made from the URL, instead of a not-found page.
 
-## Not part of this release
+## Follow-up release: sign-in redesign (2026-12-04)
 
-- The sign-in redesign (`feat/sign-in-design`, b2bde2e) is a separate branch with its own decision.
+On the owner's instruction ("sign-in design bhi deploy kr do"), the sign-in redesign went live on top of this release.
+
+| Item | Value |
+|---|---|
+| Release | `20261204T153627Z-010a892` (previous `20261204T141324Z-5416c3c`) |
+| Contents | Merge `010a892` on branch `release/sign-in-on-qa1` = this release + `feat/sign-in-design` (b2bde2e). PR #27, base `fix/qa-round1`. No merge conflict; QA round 1's "WorkEasy360" spelling holds in the new pages. |
+| Change | Frontend only: every platform sign-in page in the owner's "HRMS Login" design. `git diff 5416c3c 010a892` touches no backend, deploy or infra file. |
+| Checks before release | tsc 0 errors; eslint 0 errors; vitest 118 files / 2,150 tests passed; production image built. CI on PR #27: every frontend, lint, secret-scan, CodeQL and image check green. The backend test job was still running at release time: the backend code is identical to `5416c3c`, which had passed in full (6,414 / 0). It then finished green at 16:34 UTC: **6,414 passed, 0 failed**, all 13 checks green including the quality gate. |
+| Images | Backend unchanged (`sha256:80971f6b…`). Frontend is a delta on the live `2026.12.04-55b92a0`: 490 files changed and 23 removed, verified file by file against the full image. |
+| Backup / migration | `predeploy/workeasy/20261204T153635Z`; no migrations to apply |
+| Checks after release | API healthy; 0 errors in api/web/worker logs; `verify-deployment --public` 0 failures. Admin, Partner, App and Accounts `/login` all return 200 with the new "Log In to …" buttons. Screenshots of the admin page (1440 px) and the app page (390 px): no horizontal overflow, no console errors. |
+| Rollback | `WE360-Rollback-workeasy` to `20261204T141324Z-5416c3c` |
+
+## Not part of these releases
+
 - Product apps (CRM, Books, HRMS, Learn) are untouched; their titles and initials (BUG-008/009) are in their own repositories.

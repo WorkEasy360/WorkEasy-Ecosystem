@@ -5,7 +5,7 @@ import Link from "next/link";
 import { partnerApplicationApi } from "@/lib/api/adminPanel";
 import { ApiError } from "@/lib/api/client";
 import { Icon } from "@/components/sidebar/icons";
-import { PARTNER_SIGN_IN, PartnerAuthFrame, PartnerPortalBadge } from "@/features/auth/PartnerLogin";
+import { PARTNER_SIGN_IN, PartnerAuthFrame } from "@/features/auth/PartnerLogin";
 import { countryOptions } from "@/features/controlplane/countries";
 import { EXPERIENCES, type ExperienceChoice } from "@/features/controlplane/kycParts";
 import frame from "@/features/auth/AdminLogin.module.css";
@@ -189,7 +189,6 @@ function ApplyForm({ onSent }: { onSent: (email: string) => void }) {
 
   return (
     <>
-      <PartnerPortalBadge />
       <p className={styles.lead}>Creating an account does not grant any partner rights: you can promote, resell or earn only once your KYC is approved.</p>
       <form method="post" onSubmit={(e) => void submit(e)} noValidate className={frame.form} aria-describedby={problems.length ? errorId : undefined}>
         <Field label="Business name" autoComplete="organization" placeholder="Your business name" required maxLength={120} value={form.business_name} onChange={set("business_name")} />

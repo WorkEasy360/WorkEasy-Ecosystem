@@ -75,7 +75,7 @@ afterEach(() => {
 async function signIn(email = "a@example.com", password = "correct horse battery staple") {
   fireEvent.change(await screen.findByLabelText(/^Email/), { target: { value: email } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
-  fireEvent.click(screen.getByRole("button", { name: /^Sign in$|^Sign In to Admin$|^Login to User Admin Panel$/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sign in$|^Log In to Admin$|^Log In to User Admin Panel$/ }));
 }
 
 // --- the helpers ---------------------------------------------------------------------------

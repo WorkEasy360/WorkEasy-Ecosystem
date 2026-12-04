@@ -1,108 +1,6 @@
-/* The Partner sign-in (2026-11-11, the owner's reference image): the Admin
-   sign-in's frame (AdminLogin.module.css) with the partner's story - the four
-   features beside the laptop, the product family low on the panel, and the
-   card's sign-up and benefits. Tokens only. */
-
-/* --- the left panel -------------------------------------------------------- */
-
-.showcase {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: clamp(12px, 2vw, 32px);
-  margin: clamp(16px, 2.4vw, 32px) 0 16px;
-}
-
-.features {
-  margin-top: 0;
-}
-
-.laptop {
-  justify-self: end;
-  width: 100%;
-  max-width: 520px;
-  height: auto;
-  margin-right: -8px;
-}
-
-.ecosystem {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: clamp(12px, 1.6vw, 24px);
-}
-
-.ecosystemTitle {
-  flex: none;
-  max-width: 7.5rem;
-  margin: 0;
-  padding-right: clamp(12px, 1.6vw, 24px);
-  border-right: 2px solid var(--w360-hero-muted);
-  font-size: clamp(15px, 1.25vw, 19px);
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.ecosystemList {
-  flex: 1;
-  min-width: 0;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(6px, 0.8vw, 12px);
-}
-
-.product {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  padding: 12px 6px;
-  border: 1px solid var(--w360-hero-edge);
-  border-radius: 14px;
-  background: var(--w360-hero-card);
-  text-align: center;
-}
-
-.product strong {
-  color: var(--w360-hero-text);
-  font-size: clamp(12px, 0.95vw, 14px);
-  font-weight: 700;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.product > span:last-child {
-  color: var(--w360-hero-muted);
-  font-size: clamp(12px, 0.85vw, 13px);
-}
-
-.productIcon {
-  display: inline-grid;
-  place-items: center;
-  margin-bottom: 6px;
-  color: var(--w360-hero-icon-green);
-}
-
-.productIcon[data-tone="purple"] {
-  color: var(--w360-hero-icon-purple);
-}
-
-.productIcon[data-tone="blue"] {
-  color: var(--w360-hero-icon-blue);
-}
-
-.productIcon[data-tone="pink"] {
-  color: var(--w360-hero-icon-pink);
-}
-
-.productIcon[data-tone="light"] {
-  color: var(--w360-hero-icon-light);
-}
+/* The Partner sign-in card's own parts (sign-up divider, Create Partner Account,
+   the application form). The green panel, badge and tiles are SignInHero
+   (2026-12-04); the frame is AdminLogin.module.css. Tokens only. */
 
 /* --- the card ---------------------------------------------------------------- */
 
@@ -175,41 +73,6 @@
 
 .resend {
   margin: 0;
-}
-
-.benefits {
-  margin-top: 16px;
-}
-
-.benefits .divider {
-  margin-top: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.benefitList {
-  list-style: none;
-  margin: 0;
-  padding: 14px 8px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  border-radius: 14px;
-  background: var(--w360-admin-accent-soft);
-}
-
-.benefitList li {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  color: var(--w360-brand);
-  text-align: center;
-}
-
-.benefitList span {
-  color: var(--w360-text);
-  font-size: 14px;
-  font-weight: 500;
 }
 
 /* --- the sign-up form (PartnerApply.tsx) --------------------------------------- */
@@ -325,34 +188,8 @@
   font-weight: 600;
 }
 
-/* --- screen sizes ------------------------------------------------------------ */
-
-@media (min-width: 1025px) {
-  /* The features follow the words, as in the reference image; the product family
-     sits at the foot of the panel. */
-  aside.hero {
-    justify-content: flex-start;
-    padding-bottom: clamp(20px, 3vw, 36px);
-  }
-
-  .ecosystem {
-    margin-top: auto;
-  }
-}
-
-@media (max-width: 1024px) {
-  .showcase,
-  .ecosystem {
-    display: none;
-  }
-}
-
 @media (max-width: 480px) {
   .formRow {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .benefitList span {
-    font-size: 13px;
   }
 }
