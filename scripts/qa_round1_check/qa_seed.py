@@ -85,7 +85,7 @@ with acting_scope(sctx):
 
     # BUG-004: 10,000 AI tokens included every month (production's figure).
     changed = UsageRate.objects.filter(
-        meter="ai_tokens", effective_to__isnull=True
+        effective_to__isnull=True, meter=UsageRate.Meter.AI_TOKENS
     ).update(included_units=10_000)
     out["ai_rates"] = changed
 
