@@ -58,7 +58,14 @@ Base rules every page gets: media (`img`, `video`, `iframe`…) never wider than
 
 - **Consoles** (`components/sidebar/SidebarShell`: Super Admin, Partner, the customer's account, the Partner workspace). Full sidebar with labels from 1025 px, foldable to an icon rail. At 1024 px and below it becomes a drawer behind the menu button: focus moves into it, Esc and the backdrop close it. The page grid gives the content `minmax(0, 1fr)`, so the page takes the space the sidebar leaves, with the rail folded or not. Tables come from the console kit (`features/controlplane/kit`): they scroll in their own frame and fold their secondary columns into an expandable row on narrow screens. Sorting, filters, paging and bulk actions are kept.
 - **Store** (`features/store/StoreShell`): sticky header with the two-column mega menu on a laptop and an accordion menu on a phone. `.container` fills its column up to 1240 px.
-- **Sign-in pages and the public site**: centred cards and the `.w360-container` column.
+- **Sign-in pages** (2026-12-04, the owner's reference image "HRMS Login"). Admin, Partner, the customer portal's User Admin Panel and WorkEasy360 Accounts share one frame: `AuthSplitFrame` (`features/auth/AdminLogin.tsx`) with `SignInHero` (`features/auth/SignInHero.tsx`). The same frame is used by the password, sign-up, invitation and partner application pages.
+  - Left: a green panel showing the logo, the portal's pill, a two-tone title ("WorkEasy360" + the portal's name in green), one tagline line and four features over green waves.
+  - Right: a card with the logo and portal badge side by side, the form, a "Log In to …" button and three light-green tiles.
+  - Each portal passes only its words, as a `SignInStory`.
+  - Colours are the `--w360-signin-*` tokens in globals.css.
+  - At 1024 px and below, the panel becomes a band above the card (logo, pill and title only). Below 480 px, the badge goes under the logo.
+  - A partner's branded sign-in (`?brand=`) keeps the plain page, as does a product sign-in (`?resume=`) that reaches the Admin or Partner host. On Accounts, a product sign-in uses the Accounts design.
+- **The public site**: centred cards and the `.w360-container` column.
 
 ## How it is checked
 

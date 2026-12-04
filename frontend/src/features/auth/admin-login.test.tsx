@@ -43,7 +43,7 @@ const fill = (email: string, password: string) => {
   fireEvent.change(screen.getByLabelText("Email Address"), { target: { value: email } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
 };
-const submit = () => fireEvent.click(screen.getByRole("button", { name: /Sign In to Admin/ }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: /Log In to Admin/ }));
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -60,21 +60,20 @@ describe("the Admin sign-in page", () => {
     mockApi({ "GET /api/v1/auth/session": SIGNED_OUT });
     render(<LoginScreen portal="admin" />);
     expect(await screen.findByRole("heading", { level: 1, name: "Admin Login" })).toBeTruthy();
-    expect(screen.getAllByText("Admin Portal").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/Platform Control Center/)).toBeTruthy();
-    for (const label of [
-      "Platform & User Management",
-      "Product & Plan Management",
-      "Orders, Billing & Payments",
-      "Credits & Usage Control",
-      "All Products",
-      "Partners",
-      "Customers",
-      "Subscriptions",
-      "Reports",
-    ]) {
+    // The owner's reference ("HRMS Login", 2026-12-04): the panel's pill, the
+    // two-tone title and four features; the card's badge and three tiles.
+    expect(screen.getByText("Admin Portal")).toBeTruthy();
+    // "Admin" twice: the green half of the title and the badge beside the card's logo.
+    expect(screen.getAllByText("Admin", { selector: "span" })).toHaveLength(2);
+    for (const label of ["Partners & Customers", "Orders, Billing & Payments", "Credits & Reports"]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
+    const tiles = screen.getByRole("list", { name: "Admin Portal: what you can do" });
+    expect([...tiles.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Manage Partners",
+      "Products & Plans",
+      "Billing & Reports",
+    ]);
     expect(screen.getByRole("link", { name: "Forgot Password?" }).getAttribute("href")).toBe("/forgot-password?mode=admin");
     expect(screen.queryByRole("link", { name: /create an account/i })).toBeNull();
     expect(screen.queryByText(/Super Admin/)).toBeNull();
@@ -152,7 +151,7 @@ describe("the Admin sign-in page", () => {
     fill("a@example.com", "wrong");
     submit();
     expect((await screen.findByRole("alert")).textContent).toMatch(words);
-    expect((screen.getByRole("button", { name: /Sign In to Admin/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: /Log In to Admin/ }) as HTMLButtonElement).disabled).toBe(false);
     expect(nav.router.replace).not.toHaveBeenCalled();
   });
 
@@ -180,10 +179,10 @@ describe("the Admin sign-in page", () => {
     mockApi({ "GET /api/v1/auth/session": SIGNED_OUT });
     render(<LoginScreen portal="app" />);
     expect(await screen.findByRole("heading", { name: "User Admin Login" })).toBeTruthy();
-    expect(screen.queryByText(/Platform Control Center/)).toBeNull();
-    expect(screen.getByText("For customers and authorized team members")).toBeTruthy();
+    expect(screen.queryByText("Admin Portal")).toBeNull();
+    expect(screen.getByText("User Admin Panel", { selector: "p" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Create Organization Account" }).getAttribute("href")).toBe("/signup");
-    expect(screen.getByRole("button", { name: "Login to User Admin Panel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Log In to User Admin Panel" })).toBeTruthy();
   });
 });
 
@@ -192,7 +191,7 @@ describe("the password pages on the Admin portal", () => {
     mockApi({ "GET /api/v1/auth/session": SIGNED_OUT, "POST /api/v1/public/password/forgot": { status: 200, body: { ok: true } } });
     render(<ForgotPasswordScreen admin />);
     expect(await screen.findByRole("heading", { level: 1, name: "Reset your password" })).toBeTruthy();
-    expect(screen.getByText(/Platform Control Center/)).toBeTruthy();
+    expect(screen.getByText("Admin Portal")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/If an account uses/);
@@ -202,6 +201,6 @@ describe("the password pages on the Admin portal", () => {
     mockApi({ "GET /api/v1/auth/session": SIGNED_OUT });
     render(<ResetPasswordScreen admin />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/not valid/);
-    expect(screen.getByText(/Platform Control Center/)).toBeTruthy();
+    expect(screen.getByText("Admin Portal")).toBeTruthy();
   });
 });

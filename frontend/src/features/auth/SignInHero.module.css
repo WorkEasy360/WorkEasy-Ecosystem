@@ -1,0 +1,197 @@
+/* Every sign-in page's green panel, card badge and quick tiles (2026-12-04, the
+   owner's reference image "HRMS Login"). Tokens only: --w360-signin-* in
+   globals.css. */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: clamp(32px, 5vw, 72px) clamp(24px, 7vw, 116px) clamp(140px, 16vw, 220px);
+  color: var(--w360-signin-text);
+  background:
+    radial-gradient(90% 70% at 100% 0%, var(--w360-signin-glow) 0%, transparent 60%),
+    linear-gradient(165deg, var(--w360-signin-start) 0%, var(--w360-signin-mid) 55%, var(--w360-signin-end) 100%);
+}
+
+.inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: clamp(14px, 1.6vw, 22px);
+  max-width: 40rem;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: clamp(8px, 1.4vw, 22px) 0 0;
+  padding: 10px 22px;
+  border-radius: 14px;
+  background: var(--w360-signin-pill);
+  font-size: clamp(16px, 1.35vw, 21px);
+  font-weight: 700;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(32px, 3.9vw, 60px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.accent {
+  color: var(--w360-signin-accent);
+}
+
+.tagline {
+  margin: 0;
+  color: var(--w360-signin-muted);
+  font-size: clamp(16px, 1.45vw, 23px);
+  line-height: 1.4;
+}
+
+.features {
+  list-style: none;
+  margin: clamp(8px, 1.4vw, 22px) 0 0;
+  padding: 0;
+  display: grid;
+  gap: clamp(12px, 1.3vw, 20px);
+}
+
+.features li {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: clamp(16px, 1.35vw, 21px);
+  font-weight: 600;
+}
+
+.featureIcon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: clamp(48px, 3.8vw, 60px);
+  height: clamp(48px, 3.8vw, 60px);
+  border-radius: 14px;
+  background: var(--w360-signin-tile);
+}
+
+/* The waves at the foot of the panel. Decoration only. */
+.waves {
+  position: absolute;
+  inset: auto 0 0 0;
+  width: 100%;
+  height: clamp(120px, 15vw, 220px);
+  pointer-events: none;
+}
+
+.wave1 {
+  fill: var(--w360-signin-wave-1);
+}
+
+.wave2 {
+  fill: var(--w360-signin-wave-2);
+}
+
+.wave3 {
+  fill: var(--w360-signin-wave-3);
+}
+
+/* --- the card's badge and tiles ---------------------------------------------- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 16px;
+  border-radius: 12px;
+  background: var(--w360-signin-pill);
+  color: var(--w360-signin-text);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tiles {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tiles li {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 112px;
+  padding: 14px 8px;
+  border-radius: 14px;
+  background: var(--w360-signin-soft);
+  color: var(--w360-signin-pill);
+  text-align: center;
+}
+
+.tiles span {
+  color: var(--w360-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* --- smaller screens --------------------------------------------------------- */
+
+/* Tablets and phones: the panel becomes a band above the card - logo, pill and
+   title - and the features and waves step aside (the card follows at once). */
+@media (max-width: 1024px) {
+  .hero {
+    min-height: 0;
+    padding: 20px 20px 24px;
+  }
+
+  .inner {
+    gap: 10px;
+  }
+
+  .features,
+  .waves {
+    display: none;
+  }
+
+  .title {
+    font-size: clamp(24px, 5.4vw, 34px);
+  }
+}
+
+@media (max-width: 480px) {
+  .tagline {
+    display: none;
+  }
+
+  .pill {
+    margin-top: 2px;
+    padding: 6px 14px;
+    font-size: 15px;
+  }
+
+  .tiles {
+    gap: 8px;
+  }
+
+  .tiles li {
+    min-height: 92px;
+    padding: 10px 4px;
+  }
+
+  .tiles span {
+    font-size: 13px;
+  }
+}
