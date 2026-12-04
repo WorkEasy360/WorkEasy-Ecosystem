@@ -139,7 +139,7 @@ export function StorefrontScreen({ slug }: { slug: string }) {
           </select>
         </div>
       )}
-      {!signedIn && <p className={styles.note}>Sign in or create a Workeasy360 account to buy. You can browse without one.</p>}
+      {!signedIn && <p className={styles.note}>Sign in or create a WorkEasy360 account to buy. You can browse without one.</p>}
 
       {store.products.length === 0 ? (
         <p>No products are on sale in this store right now.</p>
@@ -227,7 +227,7 @@ export function StorefrontScreen({ slug }: { slug: string }) {
             </li>
           )}
         </ul>
-        <p className={styles.note}>Checkout, payment and your account are provided by Workeasy360.</p>
+        <p className={styles.note}>Checkout, payment and your account are provided by WorkEasy360.</p>
       </footer>
     </div>
   );

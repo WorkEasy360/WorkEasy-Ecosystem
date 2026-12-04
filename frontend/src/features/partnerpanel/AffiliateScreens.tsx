@@ -119,7 +119,7 @@ export function AffiliateDashboard({ grow }: { grow?: React.ReactNode } = {}) {
     <div className={styles.page}>
       <PageHeader
         title={`Welcome, ${partner?.display_name ?? ""}`}
-        lead="Share your link, see who followed it and what you have earned. Every figure is calculated by Workeasy360."
+        lead="Share your link, see who followed it and what you have earned. Every figure is calculated by WorkEasy360."
         actions={controls.node}
       />
       <LoadGate load={load} what="your dashboard">
@@ -191,7 +191,7 @@ function Kpis({ d }: { d: AffiliateOverview }) {
     <ul className={styles.kpis} aria-label="Key figures">
       <Kpi icon="network" label="Referral clicks" value={d.kpis.clicks} note="Times a link was followed" />
       <Kpi icon="users" label="Unique visitors" value={d.kpis.unique_visitors} note="Different browsers that followed a link" />
-      <Kpi icon="users" label="Registrations" value={d.kpis.signups} note="Created a Workeasy360 account" />
+      <Kpi icon="users" label="Registrations" value={d.kpis.signups} note="Created a WorkEasy360 account" />
       <Kpi icon="bolt" label="Conversions" value={d.kpis.conversions} note="Followed your link, now a customer" />
       <Kpi
         icon="chart"
@@ -536,7 +536,7 @@ export function ReferralCodes() {
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                 />
                 <p id={`${codeId}-help`} className="w360-hint">
-                  4 to 16 letters and digits with at least one letter, e.g. AMAN360. Codes are unique across Workeasy360.
+                  4 to 16 letters and digits with at least one letter, e.g. AMAN360. Codes are unique across WorkEasy360.
                 </p>
               </div>
             </FormPopup>
@@ -771,7 +771,7 @@ export function MarketingMaterials() {
     <div className={styles.page}>
       <PageHeader
         title="Marketing Materials"
-        lead="Logos, banners and approved descriptions published by Workeasy360 for the products you can promote."
+        lead="Logos, banners and approved descriptions published by WorkEasy360 for the products you can promote."
       />
       <LoadGate load={load} what="marketing materials">
         {(d) =>

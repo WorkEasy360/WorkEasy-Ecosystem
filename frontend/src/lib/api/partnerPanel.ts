@@ -11,6 +11,7 @@
 
 import { apiFetch } from "./client";
 import type { Page } from "./controlPlane";
+import type { StoreCardPrice } from "./types";
 
 const partner = (id: string) => `/api/v1/partner/${encodeURIComponent(id)}`;
 const json = (body: unknown): string => JSON.stringify(body);
@@ -333,7 +334,7 @@ export interface StoreConsole {
 export interface PartnerStoreCard extends StoreProduct {
   title: string;
   ribbon: { kind: "new" | "trial"; label: string } | null;
-  price: { amount_minor: number; currency: string; interval: string; plan_name: string; list_amount_minor?: number | null; discount_bp?: number } | null;
+  price: StoreCardPrice | null;
   /** ADR-056 merchandising: collections (featured, popular, new), tags, subcategory. */
   badges?: string[];
   tags?: string[];

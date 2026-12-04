@@ -123,7 +123,7 @@ function NewSecret({ issued, onDone }: { issued: IssuedKey; onDone: () => void }
     <section className={styles.notice} aria-labelledby="new-secret-title">
       <h2 id="new-secret-title">Copy your key now</h2>
       <p>
-        This is the only time <strong>{issued.key.name}</strong> is shown. Workeasy360 keeps only a fingerprint, so it cannot show it again. Store it somewhere safe, and never put it in a web page or
+        This is the only time <strong>{issued.key.name}</strong> is shown. WorkEasy360 keeps only a fingerprint, so it cannot show it again. Store it somewhere safe, and never put it in a web page or
         a message.
       </p>
       <p>
@@ -295,7 +295,7 @@ function CreateKey({ data, onIssued, onCreated }: { data: ApiKeysOverview; onIss
 // --- translations --------------------------------------------------------------------------
 
 /** Translation Manager: the customer-facing words of the partner's brand, by
- * language. Plain text only; a missing string falls back to Workeasy360's, then
+ * language. Plain text only; a missing string falls back to WorkEasy360's, then
  * to English. */
 export function Translations() {
   const { id } = usePanel();
@@ -305,7 +305,7 @@ export function Translations() {
     <div className={styles.page}>
       <PageHeader
         title="Translation Manager"
-        lead="Word the labels and messages your customers see in their own language. Anything you leave blank falls back to Workeasy360's wording, then to English."
+        lead="Word the labels and messages your customers see in their own language. Anything you leave blank falls back to WorkEasy360's wording, then to English."
       />
       <LoadGate load={load} what="translations">
         {(d) => <TranslationForm key={`${d.locale}-${d.strings.map((s) => s.value).join("|")}`} data={d} locale={locale} onLocale={setLocale} onSaved={reload} />}
@@ -376,7 +376,7 @@ function TranslationForm({
                     onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))}
                   />
                   <p className="w360-hint">
-                    Shown now: {s.effective || "nothing"} ({s.source === "partner" ? "your wording" : s.source === "platform" ? "Workeasy360's wording" : "English"})
+                    Shown now: {s.effective || "nothing"} ({s.source === "partner" ? "your wording" : s.source === "platform" ? "WorkEasy360's wording" : "English"})
                   </p>
                 </div>
               ))}
@@ -397,7 +397,7 @@ function TranslationForm({
             <li key={t}>{t}</li>
           ))}
         </ol>
-        <p className={styles.muted}>Plain words only: no markup, braces or code. These stay Workeasy360&apos;s and cannot be translated here:</p>
+        <p className={styles.muted}>Plain words only: no markup, braces or code. These stay WorkEasy360&apos;s and cannot be translated here:</p>
         <ul>
           {data.never_translatable.map((t) => (
             <li key={t}>{t}</li>

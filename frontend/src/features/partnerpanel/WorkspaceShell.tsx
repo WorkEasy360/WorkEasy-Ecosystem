@@ -92,7 +92,7 @@ function AccountStatusBadge({ partner }: { partner: PortalPartner }) {
 
 const STATUS_NOTICE: Record<string, string> = {
   draft:
-    "Your partner account isn't active yet. Complete your business profile and KYC: once Workeasy360 approves it and activates your account, the rest of the panel opens.",
+    "Your partner account isn't active yet. Complete your business profile and KYC: once WorkEasy360 approves it and activates your account, the rest of the panel opens.",
   suspended: "This partner account is suspended. History stays visible; new actions are unavailable.",
   terminated: "This partner account has ended. Its commission and payout history stays visible; nothing else is available.",
 };
@@ -345,7 +345,7 @@ export function WorkspaceShell({ experience, children }: { experience: Experienc
                     </Link>
                   }
                 >
-                  Workeasy360 needs your KYC before you can trade again: referral links, customers, the Platform Wallet and payouts are paused
+                  WorkEasy360 needs your KYC before you can trade again: referral links, customers, the Platform Wallet and payouts are paused
                   until it is approved.
                 </Alert>
               </div>
@@ -427,7 +427,7 @@ export function WorkspaceContent({ experience, path }: { experience: ExperienceK
       return (
         <div className={styles.denied} role="alert">
           <h1>This opens once your partner account is approved.</h1>
-          <p>Finish your business profile and KYC. Workeasy360 reviews it, then activates your account.</p>
+          <p>Finish your business profile and KYC. WorkEasy360 reviews it, then activates your account.</p>
           <p>
             <Link href={`${base}/business-kyc`}>Go to Business & KYC</Link>
           </p>

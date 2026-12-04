@@ -19,7 +19,7 @@ import { useNote } from "./workspaceKit";
 import styles from "./PartnerPanel.module.css";
 
 /**
- * The partner helpdesk (2026-11-03): tickets to Workeasy360 for every level,
+ * The partner helpdesk (2026-11-03): tickets to WorkEasy360 for every level,
  * and - for a Reseller or White-label partner - a desk for its own customers'
  * tickets, with saved replies. The SLA (first answer and resolution deadlines
  * by priority) is the server's; this only shows where a ticket stands.
@@ -83,7 +83,7 @@ function TicketTable({
 }) {
   return (
     <Table
-      caption={desk ? "Tickets from your customers" : "Your tickets to Workeasy360"}
+      caption={desk ? "Tickets from your customers" : "Your tickets to WorkEasy360"}
       head={["Ticket", ...(desk ? ["Customer"] : []), "Subject", "Priority", "Status", "SLA", "Updated"]}
       isEmpty={page.items.length === 0}
       empty="No tickets here."
@@ -161,7 +161,7 @@ export function NewTicketForm({
       canSubmit={Boolean(form.subject.trim() && form.message.trim())}
       onSubmit={async () => {
         created.current = await panelApi.openTicket(id, form);
-        return "Ticket sent to Workeasy360.";
+        return "Ticket sent to WorkEasy360.";
       }}
       onDone={(m) => {
         if (created.current) onCreated(created.current, m);
@@ -348,7 +348,7 @@ function Conversation({ t, reload, desk }: { t: TicketDetail; reload: () => void
   );
 }
 
-/** My Tickets: the partner's tickets to Workeasy360 (every level). */
+/** My Tickets: the partner's tickets to WorkEasy360 (every level). */
 export function MyTickets() {
   const { id } = usePanel();
   const params = useSearchParams();
@@ -362,7 +362,7 @@ export function MyTickets() {
     <div className={styles.page}>
       <PageHeader
         title="Helpdesk"
-        lead="Ask Workeasy360 for help and follow every ticket to its answer. Urgent tickets are answered first."
+        lead="Ask WorkEasy360 for help and follow every ticket to its answer. Urgent tickets are answered first."
         actions={
           !open ? (
             <button
@@ -444,7 +444,7 @@ export function CustomerDesk() {
     <div className={styles.page}>
       <PageHeader
         title="Customer desk"
-        lead="Tickets your customers raise from their Workeasy360 console. Answer them here; internal notes stay with your team."
+        lead="Tickets your customers raise from their WorkEasy360 console. Answer them here; internal notes stay with your team."
       />
       {open ? (
         <TicketView ticketId={open} onClose={() => setOpen(null)} desk />
@@ -575,7 +575,7 @@ function CannedForm({ current, onDone, onClose }: { current: CannedResponse | nu
 }
 
 /** Commission disputes: a ticket in the commission category, optionally about
- * one ledger entry. The answer comes from Workeasy360's partner team; a
+ * one ledger entry. The answer comes from WorkEasy360's partner team; a
  * correction, when due, is a ledger adjustment staff record. */
 export function Disputes() {
   const { id, base } = usePanel();
@@ -588,7 +588,7 @@ export function Disputes() {
     <div className={styles.page}>
       <PageHeader
         title="Commission disputes"
-        lead="Think a commission is missing or wrong? Raise a dispute. Workeasy360 reviews it, and any correction appears in your ledger as an adjustment."
+        lead="Think a commission is missing or wrong? Raise a dispute. WorkEasy360 reviews it, and any correction appears in your ledger as an adjustment."
         actions={
           <button
             type="button"

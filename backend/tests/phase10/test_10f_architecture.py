@@ -522,4 +522,10 @@ def test_phase_10_leaves_the_legacy_catalog_alone():
         # replaces and keyed by product code - nothing that grants, prices or
         # bills reads them; a database without those products is not touched.
         "0019_store_content_fixes.py",
+        # ADR-082 (QA round 1, BUG-003): presentation values only - replaces a
+        # product's card highlights only when every line it holds is one of
+        # 0019's known-wrong lines (case- and spacing-insensitive); a list a
+        # Super Admin edited is left alone. No schema change; reverse is a
+        # no-op (tests/qa_round1/test_card_highlights.py).
+        "0020_card_highlights_loose_fix.py",
     ]

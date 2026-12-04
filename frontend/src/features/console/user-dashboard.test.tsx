@@ -160,7 +160,10 @@ describe("the User Admin dashboard", () => {
     open(ADMIN);
     const panel = (await screen.findByRole("heading", { name: "Wallets & Credits" })).closest("section")!;
     expect(await within(panel).findByText("₹18,40,000.00")).toBeInTheDocument();
-    expect(within(panel).getByText("4,82,000 Credits")).toBeInTheDocument();
+    // QA BUG-004: the allowance left (AI tokens) and the credit balance, side by side.
+    const ai = within(panel).getByRole("link", { name: /AI Credits/ });
+    expect(within(ai).getByText("990")).toBeInTheDocument();
+    expect(within(ai).getByText("AI tokens left · 4,82,000 credits")).toBeInTheDocument();
     expect(within(panel).getByText("₹6,28,500.00")).toBeInTheDocument();
     // The consumption wallet is below its threshold.
     expect(within(panel).getByText("Low balance")).toBeInTheDocument();

@@ -58,7 +58,7 @@ export function BusinessProfile() {
   );
 }
 
-/** The signed-in person's password and sessions: their own Workeasy360 account, the
+/** The signed-in person's password and sessions: their own WorkEasy360 account, the
  * same in every portal, so nothing here depends on the partner's status. */
 function SignInSecurity() {
   const [sessions, reloadSessions] = useLoad(() => accountApi.sessions(), []);
@@ -343,7 +343,7 @@ export function AuthConfiguration() {
   const [features] = useLoad(() => panelApi.features(id), [id]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Auth Configuration" lead="How you and your customers sign in. This is Workeasy360's secure sign-in; a partner chooses only how it is presented, never how it is secured." />
+      <PageHeader title="Auth Configuration" lead="How you and your customers sign in. This is WorkEasy360's secure sign-in; a partner chooses only how it is presented, never how it is secured." />
       <LoadGate load={load} what="authentication">
         {(a) => (
           <>
@@ -351,7 +351,7 @@ export function AuthConfiguration() {
               <h2 id="signin">Sign-in</h2>
               <dl className={styles.facts}>
                 <dt>Method</dt>
-                <dd>Workeasy360 secure sign-in</dd>
+                <dd>WorkEasy360 secure sign-in</dd>
                 <dt>Where</dt>
                 <dd className={styles.mono}>{a.sign_in_url}</dd>
                 <dt>On a custom domain</dt>
@@ -374,7 +374,7 @@ export function AuthConfiguration() {
             </section>
             <div className={styles.twoCol}>
               <section className={styles.panel} aria-labelledby="wl">
-                <h2 id="wl">Controlled by Workeasy360</h2>
+                <h2 id="wl">Controlled by WorkEasy360</h2>
                 <ul>
                   {a.controlled_by_workeasy360.map((t) => (
                     <li key={t}>{t}</li>
@@ -436,13 +436,13 @@ export function CommunicationChannels() {
                     {ch.status !== "active" && <span className={styles.muted}> not available</span>}
                   </td>
                   <td>{ch.via ?? "—"}</td>
-                  <td>{ch.sender_name || (ch.status === "active" ? "Workeasy360" : "—")}</td>
+                  <td>{ch.sender_name || (ch.status === "active" ? "WorkEasy360" : "—")}</td>
                   <td>{ch.reply_to || "—"}</td>
                 </tr>
               ))}
             </Table>
             <p className={styles.muted}>
-              The sender name and reply-to for emails sent in your name are set in <Link href={`${base}/brand-settings`}>Brand settings</Link>. The sending address always stays Workeasy360&apos;s,
+              The sender name and reply-to for emails sent in your name are set in <Link href={`${base}/brand-settings`}>Brand settings</Link>. The sending address always stays WorkEasy360&apos;s,
               so mail is authenticated.
             </p>
             <NotAvailable title="What is not offered" reasons={[c.not_implemented.partner_smtp ?? "", c.not_implemented.whatsapp_sms_webhook ?? ""]} />

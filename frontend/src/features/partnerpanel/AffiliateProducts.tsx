@@ -20,7 +20,7 @@ import styles from "./PartnerPanel.module.css";
 
 /**
  * My Products (ADR-054; the Store Console's first tab since ADR-055): the
- * products Workeasy360 has approved this affiliate to promote, what each can be linked to - its page, its pricing, its published
+ * products WorkEasy360 has approved this affiliate to promote, what each can be linked to - its page, its pricing, its published
  * features and updates - and how every link is doing.
  *
  * The browser sends a kind, a product code, an update id, a campaign id and an
@@ -411,7 +411,7 @@ function ProductSection({ product, data, onChanged }: { product: MyProduct; data
         empty={
           partner?.guest
             ? "Nothing has been published for this product yet. Publish a feature or update in Admin → Product Manager → Updates."
-            : "Nothing has been published for this product yet. Features and updates appear here when Workeasy360 publishes them."
+            : "Nothing has been published for this product yet. Features and updates appear here when WorkEasy360 publishes them."
         }
       >
         {product.updates.map((u) => (
@@ -483,7 +483,7 @@ export function MyProductsTab({ exploreHref }: { exploreHref: string }) {
             {d.products.length === 0 ? (
               <EmptyState title="No approved products yet" icon="store">
                 <p className={styles.muted}>
-                  Find a product in <Link href={exploreHref}>Explore Products</Link> and request access. Once Workeasy360 approves
+                  Find a product in <Link href={exploreHref}>Explore Products</Link> and request access. Once WorkEasy360 approves
                   it, it appears here with its links, codes and campaigns.
                 </p>
               </EmptyState>

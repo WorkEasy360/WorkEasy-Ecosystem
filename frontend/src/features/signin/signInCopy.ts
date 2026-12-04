@@ -13,16 +13,16 @@ export const DEFAULT_LABELS: Record<EffectiveSignIn, { label: string; hint: stri
     hint: "The first time you open a product, you pick which account to use. After that it opens directly until you sign out.",
   },
   auto_sso: {
-    label: "Automatically sign me in to eligible Workeasy360 products",
-    hint: "Products open directly with your Workeasy360 account. No second password.",
+    label: "Automatically sign me in to eligible WorkEasy360 products",
+    hint: "Products open directly with your WorkEasy360 account. No second password.",
   },
   ask: {
     label: "Ask me each time",
-    hint: "Every time you open a product, you choose your Workeasy360 account or the product's own sign-in.",
+    hint: "Every time you open a product, you choose your WorkEasy360 account or the product's own sign-in.",
   },
   product_login: {
     label: "Prefer each product's own sign-in",
-    hint: "Products that have their own sign-in page open there. Products that only use Workeasy360 ask you instead.",
+    hint: "Products that have their own sign-in page open there. Products that only use WorkEasy360 ask you instead.",
   },
 };
 
@@ -34,7 +34,7 @@ export function overrideLabel(value: SignInPreferenceValue, productName: string,
     case "ask_once":
       return "Ask the first time after each sign-in";
     case "auto_sso":
-      return "Automatically use Workeasy360";
+      return "Automatically use WorkEasy360";
     case "ask":
       return "Ask each time";
     case "product_login":
@@ -60,8 +60,8 @@ export function shortLabel(value: EffectiveSignIn): string {
 }
 
 export const MODE_LABELS: Record<ProductSignInMode, string> = {
-  sso_only: "Workeasy360 sign-in only",
-  sso_optional: "Workeasy360 or its own sign-in",
+  sso_only: "WorkEasy360 sign-in only",
+  sso_optional: "WorkEasy360 or its own sign-in",
   local_only: "Its own sign-in only",
 };
 
@@ -76,11 +76,11 @@ export const SSO_STATE_LABELS: Record<SsoState, string> = {
  * stop, because the Sign-in preferences page says it as "Saved: <it>." */
 export function whatHappens(row: Pick<ProductSignInRow, "sso" | "effective" | "constraint">, productName: string): string {
   if (row.sso !== "enabled") return "Separate product sign-in required";
-  if (row.effective === "auto_sso") return "Opens directly with your Workeasy360 account";
+  if (row.effective === "auto_sso") return "Opens directly with your WorkEasy360 account";
   if (row.effective === "ask_once") return "You pick which account to use the first time, then it opens directly";
   if (row.effective === "product_login") return `Opens ${productName}'s own sign-in page`;
   if (row.constraint === "product_requires_sso") {
-    return `${productName} only works with Workeasy360 sign-in, so you choose your account each time`;
+    return `${productName} only works with WorkEasy360 sign-in, so you choose your account each time`;
   }
   return "You choose how to sign in each time you open it";
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { initialsFor } from "@/lib/initials";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
@@ -101,7 +102,7 @@ export function SidebarShell({
   children: React.ReactNode;
   /** A white-label customer's own brand (Phase 11, Step 30) - the organization
    * console only. Omit for Super Admin and the partner portal, which always
-   * show Workeasy360 itself. */
+   * show WorkEasy360 itself. */
   brandName?: string | null;
   brandLogoUrl?: string | null;
   /** `admin`: the console look - the deep teal top bar and sidebar, the green
@@ -544,7 +545,7 @@ export function AccountMenu({
         {showName ? (
           <>
             <span aria-hidden="true" className={styles.avatar}>
-              {initials(name)}
+              {initialsFor(name)}
             </span>
             <span aria-hidden="true" className={styles.accountName}>
               {firstName(name)}
@@ -557,7 +558,7 @@ export function AccountMenu({
           // The initials are a picture of the name; the button's name, from its
           // content, says it in full (so the visible text is never left out of it).
           <>
-            <span aria-hidden="true">{initials(name)}</span>
+            <span aria-hidden="true">{initialsFor(name)}</span>
             <span className="w360-visually-hidden">Account menu for {name || "your account"}</span>
           </>
         )}
@@ -602,6 +603,8 @@ export function firstName(name: string): string {
   return (trimmed.includes("@") ? trimmed.split("@")[0] : trimmed.split(/\s+/)[0]) || "Account";
 }
 
+/** A product's monogram ("WorkEasy CRM" -> "WC"). A person's avatar uses
+ * initialsFor, the platform's one rule for people. */
 export function initials(name: string): string {
   const parts = name.trim().split(/[\s@.]+/).filter(Boolean);
   if (parts.length === 0) return "?";

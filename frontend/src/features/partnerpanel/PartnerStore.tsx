@@ -23,8 +23,8 @@ import styles from "./PartnerPanel.module.css";
  */
 
 const LEADS: Record<RequestKind, string> = {
-  promote: "Every Workeasy360 product you can promote. Ask for access to the ones you want; approved products get their links under Approved / Promoting.",
-  sell: "Every Workeasy360 product you can sell. Ask for access to the ones you want; approved products are yours to sell to customers.",
+  promote: "Every WorkEasy360 product you can promote. Ask for access to the ones you want; approved products get their links under Approved / Promoting.",
+  sell: "Every WorkEasy360 product you can sell. Ask for access to the ones you want; approved products are yours to sell to customers.",
 };
 
 export function PartnerStore({ kind, mine }: { kind: RequestKind; mine: { path: string; label: string } }) {
@@ -65,7 +65,7 @@ export function PartnerStore({ kind, mine }: { kind: RequestKind; mine: { path: 
               onCancel={() => setAsking(null)}
               onSent={(name) => {
                 setAsking(null);
-                setDone(`Request sent for ${name}. It shows as Pending approval until Workeasy360 decides.`);
+                setDone(`Request sent for ${name}. It shows as Pending approval until WorkEasy360 decides.`);
                 setRound((n) => n + 1);
               }}
             />

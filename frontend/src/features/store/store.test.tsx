@@ -929,8 +929,8 @@ describe("policies, help and partners", () => {
         ok({
           applications_open: true,
           programmes: [
-            { key: "affiliate", label: "Affiliate", description: "Promote Workeasy360 products and earn commission from referrals." },
-            { key: "reseller", label: "Reseller", description: "Sell Workeasy360 products to customers." },
+            { key: "affiliate", label: "Affiliate", description: "Promote WorkEasy360 products and earn commission from referrals." },
+            { key: "reseller", label: "Reseller", description: "Sell WorkEasy360 products to customers." },
           ],
           kyc_requirements: [{ label: "PAN card", help_text: "", is_required: true }],
           kyc_required: true,

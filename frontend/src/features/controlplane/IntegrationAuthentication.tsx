@@ -17,9 +17,9 @@ import styles from "./ControlPlane.module.css";
 /**
  * Super Admin -> Products -> a product -> Authentication (ADR-044).
  *
- * How a product signs people in, as Workeasy360 knows it: whether Workeasy360
+ * How a product signs people in, as WorkEasy360 knows it: whether WorkEasy360
  * sign-in works for it, the product's own declared mode, its client id and
- * exact redirect URIs, where it may be returned after a Workeasy360 sign-out,
+ * exact redirect URIs, where it may be returned after a WorkEasy360 sign-out,
  * its own sign-in page and scopes - and its credentials, by public reference
  * only. A generated client secret is shown once, in the answer to the request
  * that made it, and never again. Every change goes through the server's

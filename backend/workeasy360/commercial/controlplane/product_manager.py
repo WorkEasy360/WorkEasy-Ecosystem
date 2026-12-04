@@ -192,7 +192,12 @@ def detail(ctx: TenantContext, product_id: UUID) -> dict[str, Any]:
     from workeasy360.platform.administration.site import screenshot_limit
 
     return {
-        "product": {**product, "readiness": readiness},
+        # QA round 1: commercial warnings beside the checklist - never blocking.
+        "product": {
+            **product,
+            "readiness": readiness,
+            "warnings": plan_warnings(product_id),
+        },
         # 2026-12-02: the Super Admin's limit (Settings), for the picker.
         "max_screenshots": screenshot_limit(),
         "categories": listed["categories"],
@@ -359,3 +364,80 @@ def media_content(
     if file_id is None:
         return None
     return file_selectors.servable_content(file_id, max_bytes=MEDIA_MAX_BYTES)
+
+
+# --- commercial warnings (QA round 1, 2026-12-04) -------------------------------------
+
+
+def plan_warnings(product_id: UUID) -> list[dict[str, Any]]:
+    """The product's commercial warnings (``catalog.domain.plan_warnings``) from
+    its standard plans as customers would buy them: each plan's version in force
+    (else its newest), its seats and included features, and its direct prices in
+    every currency the platform sells in - compared within one currency only.
+    Never blocks publishing: a warning is a second look, not a rule."""
+    from django.utils import timezone
+
+    from workeasy360.commercial.catalog.domain import plan_warnings as rules
+    from workeasy360.commercial.controlplane.store import per_month_minor
+    from workeasy360.commercial.pricing import selectors as pricing
+    from workeasy360.contracts.enums import BillingInterval
+
+    now = timezone.now()
+    plans = catalog_selectors.standard_plans_in_force(product_id, at=now)
+    if not plans:
+        return []
+    version_ids = [plan["plan_version_id"] for plan in plans]
+    dtos = catalog_selectors.plan_versions(version_ids)
+    names = {
+        f["key"]: f["name"] for f in catalog_selectors.features_for_product(product_id)
+    }
+
+    def granted(version_id: Any) -> list[str]:
+        dto = dtos.get(version_id)
+        if dto is None:
+            return []
+        return [
+            names.get(g.key, g.key)
+            for g in dto.features
+            if g.value not in (None, False, 0, "", [], {})
+        ]
+
+    one_time = BillingInterval.ONE_TIME.value
+    found: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for currency in pricing.direct_currencies(at=now) or [""]:
+        prices = (
+            pricing.direct_list_prices(
+                currency=currency,
+                plan_version_ids=version_ids,
+                at=now,
+            )
+            if currency
+            else {}
+        )
+        facts = []
+        for plan in plans:
+            monthly = [
+                per_month_minor(p["amount_minor"], interval)
+                for (target, interval), p in prices.items()
+                if target == str(plan["plan_version_id"])
+                and interval != one_time
+                and p.get("amount_minor") is not None
+            ]
+            facts.append(
+                {
+                    "code": plan["code"],
+                    "name": plan["name"],
+                    "billing_type": plan["billing_type"],
+                    "trial_days": plan["trial_days"],
+                    "per_month_minor": min(monthly) if monthly else None,
+                    "included_seats": plan["included_seats"],
+                    "features": granted(plan["plan_version_id"]),
+                }
+            )
+        for warning in rules(facts):
+            mark = (warning["key"], warning["plan_code"], warning["message"])
+            if mark not in seen:
+                seen.add(mark)
+                found.append(warning)
+    return found

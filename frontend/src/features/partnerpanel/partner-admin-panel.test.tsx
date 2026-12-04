@@ -250,7 +250,7 @@ describe("Plan Activation", () => {
     expect(screen.queryByRole("button", { name: /Confirm and pay/ })).toBeNull();
   });
 
-  it("says when the customer pays Workeasy360 directly", async () => {
+  it("says when the customer pays WorkEasy360 directly", async () => {
     mount(
       <PlanActivation />,
       routes({
@@ -374,7 +374,7 @@ describe("Billing Records", () => {
         }),
       ],
     });
-    expect(await screen.findByRole("table", { name: "Your payments to Workeasy360" })).toHaveTextContent("Platform Wallet top-up");
+    expect(await screen.findByRole("table", { name: "Your payments to WorkEasy360" })).toHaveTextContent("Platform Wallet top-up");
     expect(screen.getByRole("table", { name: "Plans paid from your Platform Wallet" })).toHaveTextContent("ORD-000123");
     expect(screen.getByRole("link", { name: "Customer orders and invoice references" })).toHaveAttribute("href", `${BASE}/payments`);
   });
@@ -387,7 +387,7 @@ describe("Billing Records", () => {
       whiteLabel,
     );
     expect(await screen.findByText("No payments yet.")).toBeInTheDocument();
-    expect(screen.getByText("Your payments to Workeasy360, with their status.")).toBeInTheDocument();
+    expect(screen.getByText("Your payments to WorkEasy360, with their status.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Wallet payments for customer plans" })).toBeNull();
     expect(screen.queryByRole("table", { name: "Plans paid from your Platform Wallet" })).toBeNull();
     expect(screen.queryByText(/Platform Wallet has paid/)).toBeNull();
@@ -478,7 +478,7 @@ describe("before a partner may trade", () => {
       "6Approval / ActivationNot started",
     ]);
     expect(steps[2]).toHaveAttribute("aria-current", "step");
-    expect(progress).toHaveTextContent("Workeasy360 asked for corrections.");
+    expect(progress).toHaveTextContent("WorkEasy360 asked for corrections.");
     expect(screen.getByRole("heading", { level: 1, name: "Business & KYC" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 2, name: "KYC application" })).toBeInTheDocument();
     expect(await screen.findByText(/KYC history \(1\)/)).toBeInTheDocument();

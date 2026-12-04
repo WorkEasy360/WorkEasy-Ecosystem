@@ -95,7 +95,7 @@ describe("accessibility (axe-core, WCAG 2.1 A + AA, non-visual rules)", () => {
   it("the sign-in form", async () => {
     const { container } = render(
       <main>
-        <h1>Workeasy360</h1>
+        <h1>WorkEasy360</h1>
         <LoginForm />
       </main>,
     );
@@ -144,7 +144,7 @@ describe("accessibility (axe-core, WCAG 2.1 A + AA, non-visual rules)", () => {
 
   it("an error state", async () => {
     const { container } = render(
-      <StatusScreen role="alert">Workeasy360 could not be reached.</StatusScreen>,
+      <StatusScreen role="alert">WorkEasy360 could not be reached.</StatusScreen>,
     );
     await expectNoViolations(container);
   });
@@ -171,7 +171,7 @@ describe("accessibility, Phase 5 UI (axe-core, WCAG 2.1 A + AA, non-visual rules
   it("onboarding (create your first organization)", async () => {
     mockApi({ "GET /api/v1/auth/session": [SIGNED_IN] });
     const { container } = render(<OnboardingPage />);
-    await screen.findByRole("heading", { level: 1, name: "Welcome to Workeasy360" });
+    await screen.findByRole("heading", { level: 1, name: "Welcome to WorkEasy360" });
     await expectNoViolations(container);
   });
 

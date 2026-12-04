@@ -203,6 +203,7 @@ def _cards(
                     catalog.media_url(product["slug"], banner["id"]) if banner else None
                 ),
                 **store.merchandising_of(row, now),
+                "card_highlights": catalog.card_highlights(product),
                 "sort_order": position,
                 "created_at": row["created_at"] if row else None,
                 "activated_at": row["activated_at"] if row else None,

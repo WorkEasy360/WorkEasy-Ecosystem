@@ -750,6 +750,47 @@ class TestUsage:
         self._rate(meter="ai_tokens", currency="", unit=1, per=1000)
         assert usage.credits_block_ai(org) is True
 
+    def test_the_monthly_allowance_is_spendable_without_credits(self):
+        """QA BUG-004 (2026-12-04): an organization with its monthly AI allowance
+        unused and no purchased credits was refused every AI call. The allowance is
+        spent first; only once it is gone do purchased credits decide."""
+        from workeasy360.commercial.wallets import usage
+
+        org = uuid.uuid4()
+        self._rate(meter="ai_tokens", currency="", unit=1, per=1000, included=10_000)
+        assert usage.allowance_left(org, "ai_tokens") == 10_000
+        assert usage.credits_block_ai(org) is False
+        event = usage.record(
+            organization_id=org,
+            product_code="p",
+            meter="ai_tokens",
+            quantity=4_000,
+            idempotency_key="ai-allowance-1",
+            currency="INR",
+        )
+        assert event.outcome == "included" and event.charged_units == 0
+        assert usage.allowance_left(org, "ai_tokens") == 6_000
+        assert usage.credits_block_ai(org) is False
+        usage.record(
+            organization_id=org,
+            product_code="p",
+            meter="ai_tokens",
+            quantity=6_000,
+            idempotency_key="ai-allowance-2",
+            currency="INR",
+        )
+        # The allowance is used up and no credits were bought: now refused.
+        assert usage.allowance_left(org, "ai_tokens") == 0
+        assert usage.credits_block_ai(org) is True
+        # Credits bought later open AI again.
+        self._funded(org, kind="ai_credits", currency="", amount=5)
+        assert usage.credits_block_ai(org) is False
+
+    def test_no_rate_means_no_allowance_figure(self):
+        from workeasy360.commercial.wallets import usage
+
+        assert usage.allowance_left(uuid.uuid4(), "ai_tokens") is None
+
 
 def _organization(organization_factory, user_factory, name="Acme"):
     owner = user_factory(password=PASSWORD)

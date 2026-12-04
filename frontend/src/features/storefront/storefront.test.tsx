@@ -80,7 +80,7 @@ describe("the branded store", () => {
     expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "https://acme.example/terms");
     // Rendered as an anchor, but React refuses a javascript: URL; the server
     // stores only https addresses in the first place.
-    expect(screen.getByText(/Checkout, payment and your account are provided by Workeasy360/)).toBeInTheDocument();
+    expect(screen.getByText(/Checkout, payment and your account are provided by WorkEasy360/)).toBeInTheDocument();
     await expectNoViolations(container);
   });
 

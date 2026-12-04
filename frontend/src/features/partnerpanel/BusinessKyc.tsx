@@ -19,7 +19,7 @@ export function BusinessKyc() {
   const onboarding = partner?.onboarding;
   return (
     <div className={styles.page}>
-      <PageHeader title="Business & KYC" lead="Your business details and the KYC application Workeasy360 reviews before your account can trade." />
+      <PageHeader title="Business & KYC" lead="Your business details and the KYC application WorkEasy360 reviews before your account can trade." />
       {onboarding && (
         <section className={styles.panel} aria-labelledby="kyc-progress">
           <h2 id="kyc-progress">Onboarding progress</h2>
@@ -77,10 +77,10 @@ export function kycStepStates(kyc: string, account: string): { states: StepState
     case "correction_required":
       return {
         states: all(2, 2, "attention"),
-        note: "Workeasy360 asked for corrections. The reviewer's note below says what to change; update the application and submit it again.",
+        note: "WorkEasy360 asked for corrections. The reviewer's note below says what to change; update the application and submit it again.",
       };
     case "submitted":
-      return { states: all(4, 4, "current"), note: "Your application is with Workeasy360. You are emailed when there is a decision." };
+      return { states: all(4, 4, "current"), note: "Your application is with WorkEasy360. You are emailed when there is a decision." };
     case "under_review":
       return { states: all(4, 4, "current"), note: "A reviewer is checking your application. You are emailed when there is a decision." };
     case "rejected":
@@ -91,7 +91,7 @@ export function kycStepStates(kyc: string, account: string): { states: StepState
     case "approved":
       return account === "active"
         ? { states: all(6, -1, "done"), note: "Your KYC is approved and your account is active." }
-        : { states: all(5, 5, "current"), note: "Your KYC is approved. Workeasy360 activates your account next; you are emailed." };
+        : { states: all(5, 5, "current"), note: "Your KYC is approved. WorkEasy360 activates your account next; you are emailed." };
     default:
       return {
         states: all(1, 1, "current"),

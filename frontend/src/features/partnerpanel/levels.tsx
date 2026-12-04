@@ -24,7 +24,7 @@ import styles from "./PartnerPanel.module.css";
  */
 
 export const LEVEL_LEAD: Record<ExperienceKey, string> = {
-  affiliate: "Promote Workeasy360 and earn commission on every sale.",
+  affiliate: "Promote WorkEasy360 and earn commission on every sale.",
   reseller: "Sell our products to your own customers and earn higher margins.",
   white_label: "Run the platform under your own brand and domain.",
 };

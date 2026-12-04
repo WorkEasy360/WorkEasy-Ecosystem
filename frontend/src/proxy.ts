@@ -58,7 +58,7 @@ const PUBLIC_PATHS = [
   "/verify-email",
   "/forgot-password",
   "/reset-password",
-  // ADR-044: a product's "sign out of Workeasy360 too" lands here. A visitor
+  // ADR-044: a product's "sign out of WorkEasy360 too" lands here. A visitor
   // whose session has already gone still gets a page that returns them to
   // the product, rather than a sign-in form they did not ask for.
   "/sign-out",

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
+import { resetInFlightRequests } from "@/lib/api/client";
 
 // Explicit, not relying on @testing-library/react's global-detection
 // auto-cleanup: this project does not set vitest's `test.globals`, so
@@ -8,6 +9,9 @@ import { cleanup, configure } from "@testing-library/react";
 // silently never registers - leaving one test's DOM in place for the next.
 afterEach(() => {
   cleanup();
+  // The API client shares identical GETs while they are in flight (QA BUG-007);
+  // a request one test left unanswered must not answer the next test.
+  resetInFlightRequests();
 });
 
 // The default is one second per query. With every test file running in

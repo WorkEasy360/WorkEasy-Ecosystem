@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { usePageTitle } from "@/features/controlplane/kit";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/sidebar/icons";
@@ -55,6 +56,8 @@ export function StoreCatalogScreen() {
   const surface = useStoreSurface();
   const account = useStoreAccount();
   const inConsole = surface.kind === "console";
+  // QA BUG-008: the in-app Store's tab read the generic "WorkEasy360".
+  usePageTitle(inConsole ? "Store" : null);
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();

@@ -1,0 +1,31 @@
+PASS BUG-007: the dashboard's first load asks for notifications once - [["http://app.workeasy360.com/api/v1/orgs/uap-acme-enterprises/notifications",1]]
+PASS BUG-007: no API GET is sent twice on the dashboard's first load - 13 GETs; dupes []
+PASS BUG-004: the wallets API reports the allowance left, in AI tokens, apart from credits - {"balance":482000,"included":10000,"used":0,"left":10000}
+PASS BUG-004: the dashboard's AI tile shows the allowance left beside the credits - 10,000 AI tokens left · 4,82,000 credits
+PASS the dashboard's wallet rows stay inside their card - overhang -25px
+PASS OBS-01: the dashboard API lists every live subscription, with counts - {"listed":1,"counts":{"total":1,"active":1},"live":1}
+PASS OBS-01: the single `subscription` field is kept (backward compatible), now with its id - {"id":"332fa684-d125-4405-9832-1e64b646cfb5","status":"active","billing_interval":"monthly","current_period_end":"2027-01-04T10:07:00.368638+00:00","trial_ends_at":null,"products":["easy_crm"]}
+PASS Window check: dashboard?window=100000 answers without a server error - 200 ""
+PASS Window check: dashboard?window=0 answers without a server error - 200 ""
+PASS Window check: dashboard?window=-5 answers without a server error - 200 ""
+PASS Window check: dashboard?window=abc answers without a server error - 200 ""
+PASS BUG-005: Renewals Due = the lines renewing within 30 calendar days - shown 0, expected 0 (Renewals Due 0 None in the next 30 days)
+PASS BUG-008: the dashboard's tab title ends in WorkEasy360 - Dashboard · WorkEasy360
+PASS BUG-009: app.workeasy360.com's avatar follows the one rule - MK vs MK (Manoj Kumar)
+PASS BUG-004: the AI Credits page shows 'Allowance left this month' and the credit balance apart
+PASS BUG-008: the console Store's tab title is 'Store · WorkEasy360' - Store · WorkEasy360
+PASS BUG-006: price low-to-high is ordered by the price per month - [["easy_crm",99900,"monthly",99900],["easybook",2400000,"annual",200000]]
+PASS BUG-006: the sort says 'Price per month'
+PASS BUG-009: the Store host's avatar follows the same rule - MK vs MK
+PASS BUG-003: a card lists what its product page lists - ["Invoices & Estimates","Expenses & GST Reports","Payments & Reconciliation"] vs ["Invoices & Estimates","Expenses & GST Reports","Payments & Reconciliation"]
+PASS BUG-008: a product page in the console is titled after the product - WorkEasy Books · WorkEasy360
+PASS BUG-008: the 404 page is titled 'Page not found · WorkEasy360' - Page not found · WorkEasy360
+SKIP BUG-009: Accounts shows the same initials - Accounts identity is off on this stack: http://app.workeasy360.com/organizations/select
+PASS BUG-001/002: the product page's API warns about the 'Trial Plan' sold as an ordinary plan - [{"key":"trial_named_free_plan","plan_code":"easybook_trial_plan","message":"“Trial Plan” is sold as an ordinary plan, not a trial: customers keep it with no end date and it renews. To sell a time-limited trial, make it a free-trial plan with trial days, or turn on the product's free trial."},{"key"
+PASS BUG-001/002: the warning never blocks publishing
+PASS BUG-001/002: the Super Admin sees the warning on the product page
+PASS the product Overview's fields start right under its heading - 16px
+PASS no console errors
+PASS no API 5xx
+
+28 passed, 0 failed, 1 skipped

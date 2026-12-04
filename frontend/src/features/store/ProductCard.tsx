@@ -204,7 +204,15 @@ function useHeld(code: string): "owned" | "trial" | null {
 /** How many of the product's key highlights a card lists. */
 const CARD_HIGHLIGHTS = 3;
 
-export function ProductCard({ card: item }: { card: PublicStoreCard & { highlights?: string[] } }) {
+/** The lines a card lists: the server's `card_highlights` (the product page's own
+ * feature titles, else its key highlights - QA BUG-003), or the key highlights from
+ * an older server. */
+export function cardLines(item: { card_highlights?: string[]; highlights?: string[] }): string[] {
+  const lines = item.card_highlights ?? item.highlights ?? [];
+  return lines.filter((h) => h.trim()).slice(0, CARD_HIGHLIGHTS);
+}
+
+export function ProductCard({ card: item }: { card: PublicStoreCard & { highlights?: string[]; card_highlights?: string[] } }) {
   const soon = item.status === "coming_soon";
   const price = startingPrice(item);
   const free = freePlanOf(item);
@@ -213,7 +221,7 @@ export function ProductCard({ card: item }: { card: PublicStoreCard & { highligh
   const badge = held === "owned" ? "Owned" : held === "trial" ? "On trial" : badgeOf(item);
   const paths = useStorePaths();
   const href = paths.product(item.slug, item.code);
-  const highlights = (item.highlights ?? []).filter((h) => h.trim()).slice(0, CARD_HIGHLIGHTS);
+  const highlights = cardLines(item);
   const trial = !soon && !held && item.trial?.available ? trialAdjective(item.trial.duration_days) : null;
   return (
     <li className={`${card.card} ${card[accent]}`} data-held={held ?? undefined}>

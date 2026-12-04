@@ -247,7 +247,7 @@ function ChangePlanDialog({ row, onClose, onDone }: { row: PartnerSubscriptionRo
   return (
     <FormDialog
       title="Change plan"
-      intro="The plan rules Workeasy360 set apply: an upgrade starts now and your wallet pays the difference for the rest of the period; a downgrade starts at the period end and costs nothing now."
+      intro="The plan rules WorkEasy360 set apply: an upgrade starts now and your wallet pays the difference for the rest of the period; a downgrade starts at the period end and costs nothing now."
       submitLabel={quote && quote.charge_minor > 0 ? `Pay ${money(quote.charge_minor, quote.wallet.currency)} and change` : "Change plan"}
       columns={1}
       canSubmit={Boolean(quote && quote.wallet.sufficient)}
@@ -318,7 +318,7 @@ const PAYMENT_STATUS: Record<string, string> = {
   expired: "Expired",
 };
 
-/** Billing Records (the specification's 7.2): what you paid Workeasy360, and what
+/** Billing Records (the specification's 7.2): what you paid WorkEasy360, and what
  * your Platform Wallet paid for your customers. Customer orders are the next tab. */
 export function BillingRecords() {
   const { id, base, can } = usePanel();
@@ -332,8 +332,8 @@ export function BillingRecords() {
         title="Billing Records"
         lead={
           wallet
-            ? "Your payments to Workeasy360 and your Platform Wallet's payments for customer plans, with their status."
-            : "Your payments to Workeasy360, with their status."
+            ? "Your payments to WorkEasy360 and your Platform Wallet's payments for customer plans, with their status."
+            : "Your payments to WorkEasy360, with their status."
         }
       />
       <LoadGate load={load} what="your billing records">
@@ -342,7 +342,7 @@ export function BillingRecords() {
             <section className={styles.panel} aria-labelledby="partner-payments">
               <h2 id="partner-payments">Your payments</h2>
               <Table
-                caption="Your payments to Workeasy360"
+                caption="Your payments to WorkEasy360"
                 head={["Date", "For", "Amount", "Payment status", "Refund status"]}
                 numeric={["Amount"]}
                 isEmpty={r.partner_payments.length === 0}

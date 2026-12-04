@@ -114,8 +114,8 @@ function detail(link: unknown, extra: Record<string, unknown> = {}) {
 const NOT_READY = {
   verdict: "not_ready",
   checks: [
-    { key: "registered", label: "Registered with Workeasy360", state: "ok", detail: "Client cid-123 (draft)." },
-    { key: "sign_in", label: "Workeasy360 sign-in", state: "ok", detail: "1 callback URL(s) registered." },
+    { key: "registered", label: "Registered with WorkEasy360", state: "ok", detail: "Client cid-123 (draft)." },
+    { key: "sign_in", label: "WorkEasy360 sign-in", state: "ok", detail: "1 callback URL(s) registered." },
     { key: "credential", label: "Client credential", state: "ok", detail: "1 active credential(s)." },
     { key: "domains", label: "Domain ownership", state: "action", detail: "Not proven: future.example.com, gone.example.com." },
     { key: "status", label: "Integration status", state: "action", detail: "Draft: not yet active." },

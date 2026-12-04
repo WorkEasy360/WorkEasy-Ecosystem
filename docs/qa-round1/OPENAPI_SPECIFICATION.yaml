@@ -1,0 +1,260 @@
+openapi: 3.1.0
+info:
+  title: WorkEasy360 API - endpoints changed in QA round 1
+  version: "2026-12-04"
+  description: |
+    Only the endpoints and fields QA round 1 changed or clarified (branch fix/qa-round1).
+    The platform has no full OpenAPI document; this file does not describe the whole API.
+    Every change is additive. Fields marked "QA round 1" are new; the rest are listed so
+    each response can be read whole. Responses carry more fields than shown where
+    `additionalProperties` is true.
+servers:
+  - url: https://api.workeasy360.com/api/v1
+    description: Production API (also served under each portal's /api/v1)
+security:
+  - session: []
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-w360_session
+      description: Session cookie set at sign-in (w360_session outside production). Writes also need the X-CSRFToken header.
+  parameters:
+    OrgSlug:
+      name: org_slug
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[-a-zA-Z0-9_]+$" }
+  responses:
+    Unauthenticated:
+      description: Not signed in.
+    Forbidden:
+      description: Signed in, but not a member of the organization or without the permission.
+  schemas:
+    AiCredits:
+      type: object
+      additionalProperties: true
+      required: [exists, balance, included_per_month, used_this_month, remaining_allowance, allowance_unit, credit_unit]
+      properties:
+        exists: { type: boolean }
+        balance: { type: integer, description: "Purchased credits left (unit: credit_unit)." }
+        low_balance_threshold: { type: [integer, "null"] }
+        is_low: { type: boolean }
+        included_per_month: { type: [integer, "null"], description: "Free monthly allowance (unit: allowance_unit); null when none is configured." }
+        used_this_month: { type: integer, description: "Allowance used this month (unit: allowance_unit)." }
+        remaining_allowance:
+          type: [integer, "null"]
+          minimum: 0
+          description: "QA round 1. max(0, included_per_month - used_this_month); null when no allowance is configured."
+        allowance_unit: { type: string, const: ai_tokens, description: QA round 1. }
+        credit_unit: { type: string, const: credits, description: QA round 1. }
+        credits_spent_this_month: { type: integer }
+        purchased_total: { type: integer }
+        resets_at: { type: [string, "null"], format: date-time }
+    SubscriptionSummary:
+      type: object
+      required: [id, status, billing_interval, current_period_end, trial_ends_at, products]
+      properties:
+        id: { type: string, format: uuid, description: "QA round 1 (also added to `subscription`)." }
+        status:
+          type: string
+          enum: [trialing, active, past_due, grace, suspended, cancelled]
+          description: Expired subscriptions are not listed.
+        billing_interval: { type: string, enum: [monthly, quarterly, semi_annual, annual, biennial, triennial, one_time] }
+        current_period_end: { type: string, format: date-time }
+        trial_ends_at: { type: [string, "null"], format: date-time }
+        products: { type: array, items: { type: string } }
+    StoreCardPrice:
+      type: object
+      additionalProperties: true
+      required: [amount_minor, currency, interval, per_month_minor]
+      properties:
+        amount_minor: { type: integer, minimum: 0 }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        interval: { type: string }
+        plan_name: { type: string }
+        per_month_minor:
+          type: integer
+          minimum: 0
+          description: "QA round 1. round(amount_minor / months); months 1/3/6/12/24/36, one-time and unknown count as 1. What price_asc / price_desc sort on."
+        list_amount_minor: { type: [integer, "null"] }
+        discount_bp: { type: integer }
+    PlanWarning:
+      type: object
+      required: [key, plan_code, message]
+      properties:
+        key: { type: string, enum: [trial_named_free_plan, fewer_seats_for_more, fewer_features_for_more] }
+        plan_code: { type: string }
+        message: { type: string }
+paths:
+  /orgs/{org_slug}/wallets:
+    get:
+      summary: The organization's three wallets
+      description: Platform Wallet, AI Credits and Consumption Wallet, each in its own unit. Never added together.
+      parameters: [{ $ref: "#/components/parameters/OrgSlug" }]
+      responses:
+        "200":
+          description: The wallets.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                required: [currency, platform, ai_credits, consumption]
+                properties:
+                  currency: { type: [string, "null"] }
+                  platform: { type: object, additionalProperties: true }
+                  consumption: { type: object, additionalProperties: true }
+                  ai_credits: { $ref: "#/components/schemas/AiCredits" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org_slug}/dashboard:
+    get:
+      summary: The organization dashboard summary
+      parameters:
+        - { $ref: "#/components/parameters/OrgSlug" }
+        - name: window
+          in: query
+          required: false
+          description: "Days the activity figures cover. QA round 1: kept within 1-365; a non-number means 7."
+          schema: { type: integer, default: 7 }
+      responses:
+        "200":
+          description: |
+            The summary. The three subscription fields appear only for callers with
+            commercial.subscription.view.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  subscription:
+                    description: The first subscription still running (unchanged meaning), or null.
+                    oneOf:
+                      - { $ref: "#/components/schemas/SubscriptionSummary" }
+                      - { type: "null" }
+                  subscriptions:
+                    description: "QA round 1 (OBS-01). Every subscription that has not expired."
+                    type: array
+                    items: { $ref: "#/components/schemas/SubscriptionSummary" }
+                  subscription_counts:
+                    description: "QA round 1 (OBS-01). total, plus one count per status present."
+                    type: object
+                    required: [total]
+                    properties:
+                      total: { type: integer, minimum: 0 }
+                    additionalProperties: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org_slug}/store:
+    get:
+      summary: The Store for one organization
+      parameters:
+        - { $ref: "#/components/parameters/OrgSlug" }
+        - name: sort
+          in: query
+          required: false
+          description: "price_asc / price_desc order by price.per_month_minor (QA round 1)."
+          schema: { type: string, enum: [recommended, newest, price_asc, price_desc, name], default: recommended }
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: category, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: The products, filters and sort choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  sorts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        value: { type: string, examples: [price_asc] }
+                        label: { type: string, examples: ["Price per month: low to high"] }
+                  products:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        code: { type: string }
+                        price:
+                          oneOf:
+                            - { $ref: "#/components/schemas/StoreCardPrice" }
+                            - { type: "null" }
+                        card_highlights:
+                          description: "QA round 1 (BUG-003). At most 3: the product page's feature-card titles, else its highlights."
+                          type: array
+                          maxItems: 3
+                          items: { type: string }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /public/store:
+    get:
+      summary: The public Store (store.workeasy360.com)
+      security: []
+      parameters:
+        - name: sort
+          in: query
+          required: false
+          schema: { type: string, enum: [recommended, newest, price_asc, price_desc, name] }
+      responses:
+        "200":
+          description: Same card price shape as the organization Store, including per_month_minor.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /orgs/{org_slug}/orders/{order_id}:
+    get:
+      summary: One order
+      description: |
+        QA OBS-02 (clarification, no change): on an order, requires_payment is true only
+        while status is pending_payment. amount_due_minor keeps the amount the order was for.
+      parameters:
+        - { $ref: "#/components/parameters/OrgSlug" }
+        - { name: order_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  status: { type: string }
+                  requires_payment: { type: boolean }
+                  amount_due_minor: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: No such order in this organization. }
+  /admin/products/{product_id}:
+    get:
+      summary: Super Admin product page
+      parameters:
+        - { name: product_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The product, its readiness checklist and (QA round 1) its plan warnings.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  product:
+                    type: object
+                    additionalProperties: true
+                    properties:
+                      readiness: { type: array, items: { type: object, additionalProperties: true } }
+                      warnings:
+                        description: "QA round 1 (BUG-001/002). Never blocks publishing; not part of readiness."
+                        type: array
+                        items: { $ref: "#/components/schemas/PlanWarning" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }

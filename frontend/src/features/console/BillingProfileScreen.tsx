@@ -16,7 +16,7 @@ import styles from "./wallets/Wallets.module.css";
  * are made out to and where - business name, billing address, tax details and the
  * billing email. Read with `platform.billing.view`; changed in a popup by owners and
  * billing managers (`platform.billing.manage`). The billing currency, how invoices
- * are collected and the price region are Workeasy360's to set and never edited here.
+ * are collected and the price region are WorkEasy360's to set and never edited here.
  */
 
 const FIELDS: { key: keyof BillingProfileChanges; label: string; autoComplete?: string; span?: boolean; max: number; hint?: string }[] = [
@@ -33,7 +33,7 @@ const FIELDS: { key: keyof BillingProfileChanges; label: string; autoComplete?: 
 
 const COLLECTION: Record<string, string> = {
   automatic: "Paid online",
-  invoice: "Invoiced by Workeasy360",
+  invoice: "Invoiced by WorkEasy360",
   partner_billed: "Billed through your partner",
   partner_wallet: "Paid by your partner",
 };
@@ -200,7 +200,7 @@ export function BillingProfileScreen() {
         </Card>
       </div>
       {!canManage && <ContactOrgAdmin what="the billing profile" />}
-      <p className={styles.muted}>The billing currency and how invoices are collected are set by Workeasy360. Ask support to change them.</p>
+      <p className={styles.muted}>The billing currency and how invoices are collected are set by WorkEasy360. Ask support to change them.</p>
     </Page>
   );
 }

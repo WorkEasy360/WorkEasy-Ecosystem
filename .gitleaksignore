@@ -1,0 +1,9 @@
+# gitleaks: individual findings triaged by hand. Each line is one finding's
+# fingerprint (commit:file:rule:line), so nothing else in that commit or file
+# is exempt. Broader rules belong in .gitleaks.toml's allowlist.
+#
+# Triaged 2026-12-04 (PR #26). Not a credential: generic-api-key matched the
+# usage-meter name (AI tokens) in a Django filter in the scratch-only QA seed
+# script. The next commit rewrote the line to use
+# UsageRate.Meter.AI_TOKENS; this entry covers the original in history.
+0ed15d8014526a26a0fdb6569ebec5dcd9a21141:scripts/qa_round1_check/qa_seed.py:generic-api-key:88

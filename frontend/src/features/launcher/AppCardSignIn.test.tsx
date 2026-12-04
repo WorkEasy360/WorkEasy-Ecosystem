@@ -44,7 +44,7 @@ describe("a product card's sign-in (ADR-044)", () => {
   it("names the product on its Open button and says what opening it does", async () => {
     const { container } = render(<AppCard orgSlug="acme" app={app(enabled("auto_sso"))} />);
     expect(screen.getByRole("button", { name: "Sign in to Easy CRM" })).toBeInTheDocument();
-    expect(screen.getByText("Opens directly with your Workeasy360 account")).toBeInTheDocument();
+    expect(screen.getByText("Opens directly with your WorkEasy360 account")).toBeInTheDocument();
     await expectNoViolations(container);
     // Where to change it is in the card's "⋯" menu (2026-12-03).
     fireEvent.click(screen.getByRole("button", { name: "More actions for Easy CRM" }));
@@ -89,7 +89,7 @@ describe("a product card's sign-in (ADR-044)", () => {
 
   it("says nothing about sign-in on a card that cannot be opened", () => {
     render(<AppCard orgSlug="acme" app={app(enabled("auto_sso"), { state: "no_entitlement", can_launch: false })} />);
-    expect(screen.queryByText("Opens directly with your Workeasy360 account")).not.toBeInTheDocument();
+    expect(screen.queryByText("Opens directly with your WorkEasy360 account")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
   });
 });

@@ -113,7 +113,7 @@ function StatusBanner({ app }: { app: PartnerKycApplication }) {
           <strong>To correct:</strong> {flaggedLabels(app).join(", ")}.
         </p>
       )}
-      {app.status === "rejected" && <p>Next step: raise a ticket under Help → Support Tickets to ask Workeasy360 what you can do.</p>}
+      {app.status === "rejected" && <p>Next step: raise a ticket under Help → Support Tickets to ask WorkEasy360 what you can do.</p>}
     </Alert>
   );
 }

@@ -197,7 +197,7 @@ def test_creating_for_an_existing_address_is_refused_and_changes_nothing(
     assert any(
         p["field"] == "administrator.email"
         and p["message"]
-        == "This email already belongs to an existing Workeasy360 account."
+        == "This email already belongs to an existing WorkEasy360 account."
         for p in response.json()["problems"]
     )
     existing.refresh_from_db()

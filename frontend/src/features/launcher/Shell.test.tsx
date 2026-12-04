@@ -63,7 +63,7 @@ describe("the organization shell (2026-10 audit: no session -> access waterfall)
 
     await waitFor(() => expect(seen).toContain("/api/v1/orgs/acme/access"));
     // Still waiting on the session: nothing below the shell has rendered.
-    expect(screen.getByText("Loading Workeasy360…")).toBeInTheDocument();
+    expect(screen.getByText("Loading WorkEasy360…")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Dashboard" })).toBeNull();
 
     releaseSession();
@@ -167,7 +167,7 @@ describe("a white-label customer's console", () => {
 
   it("draws nothing extra for an organization with no white-label partner", async () => {
     await openShell(null);
-    expect(within(screen.getByRole("banner")).getByText("Workeasy360")).toBeInTheDocument();
+    expect(within(screen.getByRole("banner")).getByText("WorkEasy360")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Visit our website" })).not.toBeInTheDocument();
     expect(screen.queryByText("Need help?")).not.toBeInTheDocument();
   });

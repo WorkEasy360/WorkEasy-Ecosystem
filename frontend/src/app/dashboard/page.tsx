@@ -12,7 +12,7 @@ import { usePortalRouter } from "@/lib/portalRouter";
 /**
  * `/dashboard` - where everyone lands after signing in (Phase 9). It decides
  * *which* dashboard, never what anyone may do there (every page re-checks):
- * Workeasy360 staff to the Super Admin console; one organization straight to
+ * WorkEasy360 staff to the Super Admin console; one organization straight to
  * its dashboard (which also opens a checkout the person started before
  * signing up); several to the chooser; none to creating the first one - or,
  * for someone who only works for a partner, the partner portal.
@@ -66,7 +66,7 @@ function DashboardEntry() {
   if (query.status === "error") {
     return (
       <StatusScreen role="alert">
-        <p>Workeasy360 could not be reached right now. Please try again shortly.</p>
+        <p>WorkEasy360 could not be reached right now. Please try again shortly.</p>
       </StatusScreen>
     );
   }

@@ -109,7 +109,7 @@ export function TestCheckout() {
         </p>
         <h1 className={styles.gateTitle}>Test payment</h1>
         <p>
-          This page stands in for a payment provider&apos;s checkout while Workeasy360 runs in development. No card is
+          This page stands in for a payment provider&apos;s checkout while WorkEasy360 runs in development. No card is
           charged and no money moves.
         </p>
         {!ready && <p aria-live="polite">Loading…</p>}
@@ -160,7 +160,7 @@ export function TestCheckout() {
           </p>
         ) : (
           <p>
-            <Link href="/">Return to Workeasy360</Link> and open your organization&apos;s billing page to see the result.
+            <Link href="/">Return to WorkEasy360</Link> and open your organization&apos;s billing page to see the result.
           </p>
         )}
       </div>

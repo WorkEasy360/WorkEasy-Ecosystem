@@ -505,8 +505,9 @@ describe("Business Details", () => {
     const newer = { ...PROFILE, version: 4, business: { ...PROFILE.business, phone: "+44 20 7946 9999" } };
     const calls = mockApi(
       routes({
-        // The Profile tab's two editors each read the profile; both re-read it on Reload.
-        [`GET ${BASE}/profile`]: [ok(PROFILE), ok(PROFILE), ok(newer)],
+        // The Profile tab's two editors each read the profile, and both re-read it on
+        // Reload: asked at the same moment, each pair is one request (QA BUG-007).
+        [`GET ${BASE}/profile`]: [ok(PROFILE), ok(newer)],
         [`PUT ${BASE}/profile`]: [{ status: 409, body: { code: "concurrent_modification", detail: "Partner was at version 4, not 3. Re-read it and retry." } }],
       }),
     );
@@ -528,7 +529,7 @@ describe("Business Details", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("https://acme.example")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
-    expect(calls.filter((c) => c.key === `GET ${BASE}/profile`)).toHaveLength(4);
+    expect(calls.filter((c) => c.key === `GET ${BASE}/profile`)).toHaveLength(2);
   });
 
   it("is read-only without the manage permission: the values as text, no inputs", async () => {
@@ -597,7 +598,7 @@ describe("Contacts", () => {
     expect(screen.getByLabelText(/^Primary contact email/)).toBeRequired();
     expect(screen.getByLabelText(/^Primary contact phone/)).not.toBeRequired();
     // What a contact is, and is not.
-    expect(screen.getAllByText(/not Workeasy360 accounts and cannot sign in|not an account, and cannot sign in/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/not WorkEasy360 accounts and cannot sign in|not an account, and cannot sign in/).length).toBeGreaterThan(0);
     expect(screen.getByText(/never shown on a partner portal or to another partner/)).toBeInTheDocument();
     await expectNoViolations(container);
     await expectNoViolations(popup);

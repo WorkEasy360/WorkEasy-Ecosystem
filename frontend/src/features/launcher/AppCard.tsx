@@ -40,7 +40,7 @@ const STATE_COPY: Record<AppDirectoryEntry["state"], { badge: string; tone: stri
   product_unavailable: {
     badge: "Coming soon",
     tone: "w360-badge-neutral",
-    hint: "This product isn't available on Workeasy360 yet.",
+    hint: "This product isn't available on WorkEasy360 yet.",
   },
 };
 

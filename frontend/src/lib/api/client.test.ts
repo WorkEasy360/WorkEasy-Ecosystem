@@ -60,6 +60,52 @@ describe("apiFetch", () => {
   });
 });
 
+describe("identical GETs in flight share one request (QA BUG-007)", () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("two callers asking at once get one request and their own copies", async () => {
+    global.fetch = vi.fn().mockImplementation(async () => jsonResponse(200, { results: [{ id: "n1" }] }));
+    const [a, b] = await Promise.all([
+      apiFetch<{ results: { id: string }[] }>("/api/v1/orgs/acme/notifications"),
+      apiFetch<{ results: { id: string }[] }>("/api/v1/orgs/acme/notifications"),
+    ]);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(a).toEqual(b);
+    a.results.push({ id: "changed" });
+    expect(b.results).toHaveLength(1);
+  });
+
+  it("never serves a finished answer again: the next call asks the server", async () => {
+    global.fetch = vi.fn().mockImplementation(async () => jsonResponse(200, { n: 1 }));
+    await apiFetch("/api/v1/orgs/acme/notifications");
+    await apiFetch("/api/v1/orgs/acme/notifications");
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("never shares across organizations, queries, writes or abortable calls", async () => {
+    global.fetch = vi.fn().mockImplementation(async () => jsonResponse(200, {}));
+    await Promise.all([
+      apiFetch("/api/v1/orgs/acme/notifications"),
+      apiFetch("/api/v1/orgs/beta/notifications"),
+      apiFetch("/api/v1/orgs/acme/notifications", { query: { page: 2 } }),
+      apiFetch("/api/v1/orgs/acme/notifications", { method: "POST", body: "{}" }),
+      apiFetch("/api/v1/orgs/acme/notifications", { signal: new AbortController().signal }),
+    ]);
+    expect(global.fetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("a shared failure reaches every caller as an ApiError", async () => {
+    global.fetch = vi.fn().mockImplementation(async () => jsonResponse(403, { code: "forbidden" }));
+    const calls = [apiFetch("/api/v1/orgs/acme/wallets"), apiFetch("/api/v1/orgs/acme/wallets")];
+    for (const call of calls) await expect(call).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("getCsrfToken", () => {
   afterEach(() => {
     document.cookie = "w360_csrf=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";

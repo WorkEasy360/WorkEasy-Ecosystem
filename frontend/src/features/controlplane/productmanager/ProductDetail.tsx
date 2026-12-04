@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { adminApi, productMediaUrl, type ConsoleProduct, type ManagedProduct, type ProductActivityRow, type ReadinessItem } from "@/lib/api/controlPlane";
+import { adminApi, productMediaUrl, type ConsoleProduct, type ManagedProduct, type ProductActivityRow, type PlanWarning, type ReadinessItem } from "@/lib/api/controlPlane";
 import { can, useAdmin } from "../ControlShell";
 import { LoadGate, MoreButton, ReasonAction, describeError, useAction, useLoad, usePaged, when } from "../ui";
 import {
@@ -76,7 +76,7 @@ function Checklist({ items }: { items: ReadinessItem[] }) {
   );
 }
 
-function Overview({ product: p, readiness }: { product: ConsoleProduct; readiness: ReadinessItem[] }) {
+function Overview({ product: p, readiness, warnings = [] }: { product: ConsoleProduct; readiness: ReadinessItem[]; warnings?: PlanWarning[] }) {
   const missing = readiness.filter((i) => !i.ok).length;
   return (
     <div className={styles.twoCol}>
@@ -114,6 +114,17 @@ function Overview({ product: p, readiness }: { product: ConsoleProduct; readines
           </Alert>
         )}
         <Checklist items={readiness} />
+        {warnings.length > 0 && (
+          // QA round 1 (BUG-001, BUG-002): worth a second look before customers see
+          // it, but a valid pricing choice may want it - never a reason not to publish.
+          <Alert tone="warning" title={`Plans worth a second look (${warnings.length})`}>
+            <ul className={styles.note} aria-label="Plan warnings">
+              {warnings.map((w) => (
+                <li key={`${w.key}:${w.plan_code}:${w.message}`}>{w.message}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
         {!p.channels.direct.ready && (
           <Alert tone="warning">
             <p className={styles.note}>Plans/Pricing required before final Store sale activation.</p>
@@ -275,7 +286,7 @@ export function ProductDetail({ productId }: { productId: string }) {
                 </Alert>
               )}
               <Tabs label="Product sections" tabs={tabs} selected={tab} onSelect={setTab}>
-                {tab === "overview" && <Overview product={p} readiness={p.readiness} />}
+                {tab === "overview" && <Overview product={p} readiness={p.readiness} warnings={p.warnings} />}
                 {tab === "listing" && (
                   <ListingTab
                     product={p}

@@ -77,8 +77,10 @@ PLAN_TYPES: dict[str, str] = {
 SORTS: dict[str, str] = {
     "recommended": "Recommended",
     "newest": "Newest",
-    "price_asc": "Price: low to high",
-    "price_desc": "Price: high to low",
+    # QA BUG-006 (2026-12-04): compared per month, so a quarterly and a yearly
+    # starting price rank fairly; the label says so.
+    "price_asc": "Price per month: low to high",
+    "price_desc": "Price per month: high to low",
     "name": "Name: A to Z",
 }
 
@@ -192,6 +194,8 @@ def price_from(
         "currency": best["currency"],
         "interval": best["interval"],
         "plan_name": plan["name"],
+        # The same price per month (QA BUG-006): what "Price per month" sorts on.
+        "per_month_minor": per_month_minor(best["amount_minor"], best["interval"]),
         # ADR-056: the price before a promotional discount, when there is one.
         "list_amount_minor": best.get("list_amount_minor")
         if best.get("discount_bp")
@@ -360,6 +364,27 @@ def _card(
     }
 
 
+def _monthly_equivalent(card: dict[str, Any]) -> int:
+    """A card's "from" price per month, for sorting (QA BUG-006: ₹2,999 a quarter
+    used to sort below ₹9,999 a year). The price's own figure when it has one; else
+    worked out from its interval, so an older card sorts the same way."""
+    price = card["price"]
+    if price.get("per_month_minor") is not None:
+        return int(price["per_month_minor"])
+    return per_month_minor(price["amount_minor"], price.get("interval"))
+
+
+def per_month_minor(amount_minor: int, interval: str | None) -> int:
+    """``amount_minor`` spread over its interval's months, rounded to the nearest
+    minor unit: integer arithmetic only. A one-time or unknown interval counts as
+    one month."""
+    try:
+        months = BillingInterval(interval or "").months or 1
+    except ValueError:
+        months = 1
+    return (int(amount_minor) + months // 2) // months
+
+
 def _sorted(cards: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
     by_name = sorted(cards, key=lambda c: (c["title"].lower(), c["code"]))
     if sort == "name":
@@ -373,9 +398,7 @@ def _sorted(cards: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
     if sort in ("price_asc", "price_desc"):
         priced = [c for c in by_name if c["price"]]
         unpriced = [c for c in by_name if not c["price"]]
-        priced.sort(
-            key=lambda c: c["price"]["amount_minor"], reverse=sort == "price_desc"
-        )
+        priced.sort(key=_monthly_equivalent, reverse=sort == "price_desc")
         return priced + unpriced  # no price sorts last either way
     return sorted(by_name, key=lambda c: c["sort_order"])
 

@@ -11,11 +11,11 @@ import { apiFetch } from "./client";
 
 /** A stored preference. `inherit` exists only per product ("use my default"). */
 /** `ask_once` (the default since ADR-066): asked the first time a product is
- * opened in a Workeasy360 sign-in, then no question for the rest of it. */
+ * opened in a WorkEasy360 sign-in, then no question for the rest of it. */
 export type SignInPreferenceValue = "inherit" | "ask_once" | "auto_sso" | "ask" | "product_login";
 /** What actually happens for a product (never `inherit`). */
 export type EffectiveSignIn = Exclude<SignInPreferenceValue, "inherit">;
-/** Whether Workeasy360 sign-in works for a product, as the server sees it. */
+/** Whether WorkEasy360 sign-in works for a product, as the server sees it. */
 export type SsoState = "enabled" | "integration_required" | "disabled";
 /** How the product itself lets people in (its registration). */
 export type ProductSignInMode = "sso_only" | "sso_optional" | "local_only";

@@ -40,7 +40,7 @@ export default function RouteError({
         textAlign: "center",
       }}
     >
-      <p>Something went wrong loading Workeasy360.</p>
+      <p>Something went wrong loading WorkEasy360.</p>
       <button className="w360-btn w360-btn-secondary" onClick={() => reset()}>
         Try again
       </button>

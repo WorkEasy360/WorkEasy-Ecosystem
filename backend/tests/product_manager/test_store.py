@@ -54,6 +54,8 @@ def test_every_product_is_a_card_priced_from_the_direct_books(viewer):
         "currency": "GBP",
         "interval": "monthly",
         "plan_name": "CRM Starter",
+        # QA BUG-006: the same price per month, what price sorting compares.
+        "per_month_minor": 1499,
         # ADR-056: no promotional discount on this price.
         "list_amount_minor": None,
         "discount_bp": 0,

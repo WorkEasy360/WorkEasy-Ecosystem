@@ -39,7 +39,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Digits, spaces and + ( ) - . only, with at least five digits: the server's rule. */
 const PHONE_PATTERN = /^\+?[0-9][0-9 ()\-.]{3,30}$/;
 
-export const EXISTING_ACCOUNT = "This email already belongs to an existing Workeasy360 account.";
+export const EXISTING_ACCOUNT = "This email already belongs to an existing WorkEasy360 account.";
 
 /** The server's refusal of a name a live partner already has starts this way. */
 export const SAME_NAME_PREFIX = "A partner named ";

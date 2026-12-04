@@ -286,7 +286,7 @@ const NAV = [
 ];
 
 /**
- * The public site's frame (Phase 9): the Workeasy360 logo, a Products menu
+ * The public site's frame (Phase 9): the WorkEasy360 logo, a Products menu
  * built from the catalog (never a hard-coded list), Services, Pricing and
  * Contact; on the right Sign in / Sign up / Get started - or, for someone
  * already signed in, their dashboard. A page may bring its own `header` (the
@@ -305,7 +305,7 @@ export function SiteShell({ children, header }: { children: React.ReactNode; hea
       {header ?? (
       <header className={`${styles.header} ${navOpen ? styles.navOpen : ""}`}>
         <div className={styles.headerInner}>
-          <Link href="/" className={styles.logo} aria-label="Workeasy360 home">
+          <Link href="/" className={styles.logo} aria-label="WorkEasy360 home">
             <Logo compact />
           </Link>
           <button
@@ -379,7 +379,7 @@ export function SiteShell({ children, header }: { children: React.ReactNode; hea
             </li>
           </ul>
         </div>
-        <p className={styles.footerLegal}>© {new Date().getFullYear()} Workeasy360. All rights reserved.</p>
+        <p className={styles.footerLegal}>© {new Date().getFullYear()} WorkEasy360. All rights reserved.</p>
       </footer>
     </div>
   );

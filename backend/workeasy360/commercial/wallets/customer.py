@@ -219,9 +219,16 @@ def _ai_credits(ctx: TenantContext, now: datetime) -> dict[str, Any]:
         "balance": wallet.balance if wallet else 0,
         "low_balance_threshold": wallet.low_balance_threshold if wallet else None,
         "is_low": wallet.is_low if wallet else False,
-        # The free allowance is counted in AI tokens, the unit products report.
+        # The free allowance is counted in AI tokens, the unit products report;
+        # the balance and purchases in credits. The two are never added together:
+        # no conversion between them is approved (QA BUG-004).
         "included_per_month": included,
         "used_this_month": int(tokens or 0),
+        "remaining_allowance": (
+            max(0, included - int(tokens or 0)) if included is not None else None
+        ),
+        "allowance_unit": "ai_tokens",
+        "credit_unit": "credits",
         "credits_spent_this_month": int(spent),
         "purchased_total": int(purchased),
         # Purchased credits do not expire; the free monthly allowance starts again.

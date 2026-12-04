@@ -17,7 +17,7 @@
  */
 
 import { apiFetch, apiUpload } from "./client";
-import type { DayRangeQuery } from "./types";
+import type { DayRangeQuery, StoreCardPrice } from "./types";
 import type { InvitationDelivery } from "./partnerConsole";
 import type { PublicStoreProductPage } from "./public";
 
@@ -590,6 +590,16 @@ export interface ProductMediaRow {
   sort_order: number;
 }
 
+/** A commercial warning beside the publish checklist (QA round 1): worth a second
+ * look, never blocking publication. `trial_named_free_plan`: a plan named "Trial"
+ * sold as an ordinary, never-ending plan; `fewer_seats_for_more` /
+ * `fewer_features_for_more`: a pricier plan giving less than a cheaper one. */
+export interface PlanWarning {
+  key: "trial_named_free_plan" | "fewer_seats_for_more" | "fewer_features_for_more" | (string & {});
+  plan_code: string;
+  message: string;
+}
+
 export interface ReadinessItem {
   key: string;
   label: string;
@@ -718,7 +728,7 @@ export interface StoreCard {
   listing: string;
   store_status: "live" | "coming_soon" | "not_listed";
   ribbon: { kind: "archived" | "coming_soon" | "draft" | "hidden" | "new" | "trial"; label: string } | null;
-  price: { amount_minor: number; currency: string; interval: string; plan_name: string; list_amount_minor?: number | null; discount_bp?: number } | null;
+  price: StoreCardPrice | null;
   /** ADR-056 merchandising: collections (featured, popular, new), tags, subcategory. */
   badges?: string[];
   tags?: string[];
@@ -764,7 +774,7 @@ export interface StoreQuery {
 
 /** One product whole (ADR-051): the console's view plus its publish checklist. */
 export interface ManagedProduct {
-  product: ConsoleProduct & { readiness: ReadinessItem[] };
+  product: ConsoleProduct & { readiness: ReadinessItem[]; warnings?: PlanWarning[] };
   /** The Super Admin's screenshot limit (Settings). Absent from an older server. */
   max_screenshots?: number;
   categories: string[];

@@ -26,7 +26,7 @@ export default function StandaloneSignInPreferencesPage() {
     <main id="w360-main" className="w360-container" style={{ paddingBlock: "var(--w360-space-7)", maxWidth: 760 }}>
       <SignInPreferencesScreen />
       <p style={{ marginTop: "var(--w360-space-6)" }}>
-        <a href="/dashboard">Back to Workeasy360</a>
+        <a href="/dashboard">Back to WorkEasy360</a>
       </p>
     </main>
   );

@@ -30,7 +30,7 @@ import { Panel } from "./consoleUi";
  * product asks for (handled in My Products).
  *
  * One desk, whoever answers it. An organization a partner looks after asks that partner
- * (`/orgs/<slug>/provider-tickets`); any other asks Workeasy360 (`/support-tickets`).
+ * (`/orgs/<slug>/provider-tickets`); any other asks WorkEasy360 (`/support-tickets`).
  * The server says which: it knows the organization's live partner link. The
  * organization comes from the address and is verified by the server; there is nothing
  * here that could name another.
@@ -53,7 +53,7 @@ export interface DeskTicket {
 
 /** Who answers this organization's tickets, and its tickets. */
 export interface SupportDesk {
-  /** "partner": the organization's partner runs its desk; "platform": Workeasy360 does. */
+  /** "partner": the organization's partner runs its desk; "platform": WorkEasy360 does. */
   kind: "partner" | "platform";
   /** Who answers, as the customer reads it. */
   provider: string;
@@ -78,7 +78,7 @@ function countsOf(items: DeskTicket[], counts: Record<string, number> | undefine
   return out;
 }
 
-/** The organization's desk: its partner's when it has one, else Workeasy360's. */
+/** The organization's desk: its partner's when it has one, else WorkEasy360's. */
 export function useSupportDesk(slug: string): [Load<SupportDesk>, () => void] {
   return useLoad(async (): Promise<SupportDesk> => {
     const partner = await consoleApi.supportTickets(slug);
@@ -450,7 +450,7 @@ export function SupportTickets({
   );
 }
 
-/** Tickets to Workeasy360 or to the organization's partner - whichever answers it. */
+/** Tickets to WorkEasy360 or to the organization's partner - whichever answers it. */
 export function SupportDeskPanel({ slug }: { slug: string }) {
   const [load, reload] = useSupportDesk(slug);
   return (
@@ -460,7 +460,7 @@ export function SupportDeskPanel({ slug }: { slug: string }) {
   );
 }
 
-/** Tickets to Workeasy360 (kept for callers that name the platform desk). */
+/** Tickets to WorkEasy360 (kept for callers that name the platform desk). */
 export function PlatformSupport({ slug }: { slug: string }) {
   return <SupportDeskPanel slug={slug} />;
 }

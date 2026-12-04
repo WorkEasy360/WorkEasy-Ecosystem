@@ -164,7 +164,7 @@ function Equip({ partnerId, row, onDone, onClose }: { partnerId: string; row: Su
   return (
     <FormDialog
       title={`Products & access: ${row.name}`}
-      intro="Anything money-related (commission, payouts) and custom domains are Workeasy360's to enable. Only powers you hold yourself can be given."
+      intro="Anything money-related (commission, payouts) and custom domains are WorkEasy360's to enable. Only powers you hold yourself can be given."
       submitLabel="Save"
       canSubmit={load.status === "ready"}
       onSubmit={async () => {
@@ -468,7 +468,7 @@ export function AffiliateSettings() {
   const [load] = useLoad(() => panelApi.affiliates(id), [id]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Affiliate settings" lead="How the programme works for you. The window and the rates are set by Workeasy360." />
+      <PageHeader title="Affiliate settings" lead="How the programme works for you. The window and the rates are set by WorkEasy360." />
       <AffiliateNav />
       <LoadGate load={load} what="the programme">
         {(d) => (
@@ -526,7 +526,7 @@ export function Team() {
     <div className={styles.page}>
       <PageHeader
         title="Team Members"
-        lead="The people who work for your partner account. Removing someone ends their access to this partner at once; it never deletes their Workeasy360 identity."
+        lead="The people who work for your partner account. Removing someone ends their access to this partner at once; it never deletes their WorkEasy360 identity."
         actions={<Link href={`${base}/roles`}>Role &amp; permissions</Link>}
       />
       {feedback}

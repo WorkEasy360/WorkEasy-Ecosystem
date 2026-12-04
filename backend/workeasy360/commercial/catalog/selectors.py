@@ -409,6 +409,28 @@ def trial_row(product: Any) -> dict[str, Any] | None:
     }
 
 
+#: How many lines a Store card lists.
+CARD_HIGHLIGHTS = 3
+
+
+def card_highlights(content: dict[str, Any]) -> list[str]:
+    """The lines a Store card lists, from the same source, in the same order of
+    preference, as the product page's "What you get": the feature cards' titles
+    when the product has any, else its key highlights. One answer, so a card can
+    never list another product's features while its page lists the right ones (QA
+    BUG-003, 2026-12-04: the WorkEasy Projects card showed stale HRMS highlights
+    that its page's feature cards hid)."""
+    cards = [
+        str(c.get("title") or "").strip()
+        for c in content.get("feature_cards") or []
+        if isinstance(c, dict)
+    ]
+    lines = [t for t in cards if t] or [
+        str(h).strip() for h in content.get("highlights") or [] if str(h).strip()
+    ]
+    return lines[:CARD_HIGHLIGHTS]
+
+
 def merchandising(product: Any) -> dict[str, Any]:
     """A product's ADR-056 store content: subcategory, tags, its three bullet
     lists and the hand-set badges. Presentation only."""
@@ -1185,6 +1207,50 @@ def public_features(product_codes: list[str]) -> dict[str, list[dict[str, str]]]
     ):
         out[f.product.code].append(
             {"key": f.key, "name": f.name, "description": f.description}
+        )
+    return out
+
+
+def standard_plans_in_force(product_id: UUID, *, at: datetime) -> list[dict[str, Any]]:
+    """A product's standard, unretired plans with the version a customer buys at
+    ``at`` (else the newest, for a plan with none in force yet): what the Super
+    Admin's plan warnings compare (QA round 1, 2026-12-04)."""
+    from workeasy360.commercial.catalog.models import Plan, PlanVersion
+    from workeasy360.contracts.enums import CatalogStatus, PlanKind
+
+    plans = list(
+        Plan.objects.filter(
+            product_id=product_id,
+            addon_for__isnull=True,
+            kind=PlanKind.STANDARD.value,
+        ).exclude(status=CatalogStatus.RETIRED.value)
+    )
+    if not plans:
+        return []
+    chosen: dict[Any, tuple[Any, bool]] = {}
+    for row in PlanVersion.objects.filter(plan__in=plans).order_by("plan_id", "-version"):
+        in_force = (
+            row.published_at is not None
+            and row.effective_from <= at
+            and (row.effective_to is None or row.effective_to > at)
+        )
+        held = chosen.get(row.plan_id)
+        if held is None or (in_force and not held[1]):
+            chosen[row.plan_id] = (row, in_force)
+    out = []
+    for plan in plans:
+        if plan.id not in chosen:
+            continue
+        version = chosen[plan.id][0]
+        out.append(
+            {
+                "code": plan.code,
+                "name": plan.name,
+                "billing_type": plan.billing_type,
+                "plan_version_id": version.id,
+                "trial_days": version.trial_days,
+                "included_seats": version.included_seats,
+            }
         )
     return out
 

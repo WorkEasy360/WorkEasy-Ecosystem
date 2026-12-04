@@ -245,10 +245,29 @@ def retry(event_id: UUID) -> UsageEvent:
     return locked
 
 
+def allowance_left(
+    organization_id: UUID, meter: str, moment: datetime | None = None
+) -> int | None:
+    """What is left of this month's free allowance of ``meter``, in the meter's own
+    unit (AI tokens for AI). ``None`` when no rate is set: the meter is then not
+    charged at all. The same sum ``_decide`` uses, so a call the gate lets through is
+    one ``_decide`` records as included."""
+    rate = live_rate(meter, "")
+    if rate is None:
+        return None
+    moment = moment or timezone.now()
+    free = rate.included_units + _plan_allowance(organization_id, meter)
+    return max(0, free - _units_used_this_month(organization_id, meter, moment))
+
+
 def credits_block_ai(organization_id: UUID) -> bool:
-    """Whether this organization should be refused an AI call now: a rate is set and
-    it holds no credits. With no rate AI is not being charged, so nothing is refused."""
-    if live_rate(UsageRate.Meter.AI_TOKENS.value, "") is None:
+    """Whether this organization should be refused an AI call now: a rate is set,
+    nothing is left of this month's free allowance, and it holds no credits. With no
+    rate AI is not being charged, so nothing is refused. (QA BUG-004, 2026-12-04: the
+    allowance used to be ignored here, so an organization with its whole monthly
+    allowance unused and no purchased credits was refused every AI call.)"""
+    left = allowance_left(organization_id, UsageRate.Meter.AI_TOKENS.value)
+    if left is None or left > 0:
         return False
     wallet = Wallet.objects.filter(
         owner_type=Wallet.OwnerType.ORGANIZATION,

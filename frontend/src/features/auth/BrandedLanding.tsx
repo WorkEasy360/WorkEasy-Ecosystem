@@ -8,7 +8,7 @@ import brandStyles from "@/features/controlplane/ControlPlane.module.css";
  * A partner's custom domain (Phase 12, D-035 decision B - ADR-039).
  *
  * Authentication is deliberately **not** offered here. The domain shows the
- * partner's brand and hands the visitor to the canonical Workeasy360 sign-in
+ * partner's brand and hands the visitor to the canonical WorkEasy360 sign-in
  * page, which presents the same brand; after signing in they are on the
  * canonical host, where their organization's console is branded through its
  * live partner link. So no session cookie, CSRF trust, OIDC redirect or logout
@@ -22,7 +22,7 @@ import brandStyles from "@/features/controlplane/ControlPlane.module.css";
 export function BrandedLanding({ handoffUrl }: { handoffUrl: string }) {
   const brand = useBranding();
 
-  const name = brand?.brand_name ?? "Workeasy360";
+  const name = brand?.brand_name ?? "WorkEasy360";
   return (
     <main
       id="w360-main"
@@ -43,14 +43,14 @@ export function BrandedLanding({ handoffUrl }: { handoffUrl: string }) {
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>{name}</h1>
         <SignInWelcome brand={brand} />
         <p style={{ color: "var(--w360-text-muted)", marginTop: "var(--w360-space-2)" }}>
-          Sign in with your Workeasy360 account to reach your products.
+          Sign in with your WorkEasy360 account to reach your products.
         </p>
         <div className="w360-card" style={{ padding: "var(--w360-space-6)", marginTop: "var(--w360-space-5)" }}>
           <a className="w360-btn w360-btn-primary" href={handoffUrl} style={{ display: "inline-block" }}>
             Continue to sign in
           </a>
           <p style={{ color: "var(--w360-text-muted)", fontSize: 13, marginTop: "var(--w360-space-4)", marginBottom: 0 }}>
-            Sign-in happens on the secure Workeasy360 page, where {name} is shown too.
+            Sign-in happens on the secure WorkEasy360 page, where {name} is shown too.
           </p>
         </div>
         {/* Support details when the partner chose to show them, and its website: plain text and safe links only. */}

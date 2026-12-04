@@ -34,7 +34,7 @@ const STEPS = [
   },
   {
     title: "Active partner",
-    text: "Once the KYC application is approved and a Workeasy360 Admin activates the account, the partner's affiliate or reseller rights begin.",
+    text: "Once the KYC application is approved and a WorkEasy360 Admin activates the account, the partner's affiliate or reseller rights begin.",
   },
 ];
 
@@ -61,12 +61,12 @@ const FEATURES = [
   },
   {
     title: "Products you may offer",
-    text: "The products Workeasy360 lets you promote or sell, with your partner prices.",
+    text: "The products WorkEasy360 lets you promote or sell, with your partner prices.",
     example: "Example: Easy CRM, EasyBook",
   },
   {
     title: "Support and notifications",
-    text: "Raise tickets with the Workeasy360 team and see what needs your attention.",
+    text: "Raise tickets with the WorkEasy360 team and see what needs your attention.",
     example: "Example: 1 open ticket",
   },
 ];
@@ -75,7 +75,7 @@ export function GuestPreviewScreen() {
   return (
     <main id="w360-main" className={styles.page}>
       <header className={styles.top}>
-        <Link href="/" className={styles.logo} aria-label="Workeasy360 home">
+        <Link href="/" className={styles.logo} aria-label="WorkEasy360 home">
           <Logo size="lg" />
         </Link>
         <Link href="/login" className="w360-btn w360-btn-secondary">
@@ -86,7 +86,7 @@ export function GuestPreviewScreen() {
       <section className={styles.banner} role="note" aria-labelledby="guest-title">
         <p className={styles.badge}>Guest preview · example data only</p>
         <h1 id="guest-title" className={styles.title}>
-          The Workeasy360 partner portal
+          The WorkEasy360 partner portal
         </h1>
         <p className={styles.lead}>
           A read-only tour for visitors. Nothing on this page is a real partner, customer, wallet or payout, and nothing here can be

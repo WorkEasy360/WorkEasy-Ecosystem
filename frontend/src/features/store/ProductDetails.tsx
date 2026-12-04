@@ -6,6 +6,7 @@ import { Icon } from "@/components/sidebar/icons";
 import type { PublicStoreProductPage, PublicTax } from "@/lib/api/public";
 import { storeHostApi, type StoreRate } from "@/lib/api/storeHost";
 import { LoadGate, useLoad } from "@/features/controlplane/ui";
+import { usePageTitle } from "@/features/controlplane/kit";
 import { MarkdownLite } from "@/features/console/MarkdownLite";
 import { comparisonCell } from "@/features/storefront/PlanComparison";
 import { shelfPrice, taxNote } from "@/features/storefront/StoreBrowser";
@@ -1079,6 +1080,9 @@ export function StoreProductPage({ data, preview: previewProp = false }: { data:
   useEffect(() => {
     if (!preview && surface.kind === "public") document.title = `${p.title} - WorkEasy360 Store`;
   }, [p.title, preview, surface.kind]);
+  // Inside User Admin the console's own form, "WorkEasy Projects · WorkEasy360"
+  // (QA BUG-008: the in-app product page kept the generic "WorkEasy360").
+  usePageTitle(!preview && surface.kind === "console" ? p.title : null);
 
   // "#plans" (a card's Buy Now): bring the purchase panel into view.
   useEffect(() => {

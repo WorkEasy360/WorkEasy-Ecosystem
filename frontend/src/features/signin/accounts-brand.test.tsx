@@ -82,8 +82,8 @@ describe("WorkEasy360 Accounts", () => {
     const mark = container.querySelector("[data-accounts-brand]");
     expect(mark).not.toBeNull();
     // The logo's images are decorative; its name is text (visually hidden).
-    expect(mark!.querySelector(".w360-visually-hidden")?.textContent).toBe("Workeasy360");
-    expect(mark!.textContent).toBe("Workeasy360Accounts");
+    expect(mark!.querySelector(".w360-visually-hidden")?.textContent).toBe("WorkEasy360");
+    expect(mark!.textContent).toBe("WorkEasy360Accounts");
     expect([...mark!.querySelectorAll("img")].every((img) => img.getAttribute("alt") === "")).toBe(true);
   });
 

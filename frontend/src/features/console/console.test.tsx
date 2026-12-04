@@ -864,7 +864,7 @@ describe("subscription & billing", () => {
     expect(open).toBeDisabled();
     fireEvent.change(currency, { target: { value: "JPY" } });
     fireEvent.change(within(popup).getByLabelText("Billing email (optional)"), { target: { value: "ap@acme.test" } });
-    // Phase 9: no region field - collection mode and region are Workeasy360's.
+    // Phase 9: no region field - collection mode and region are WorkEasy360's.
     expect(screen.queryByLabelText("Billing region (optional)")).not.toBeInTheDocument();
     fireEvent.click(open);
     expect(await screen.findByText(/billed in JPY/)).toBeInTheDocument();
@@ -1958,7 +1958,7 @@ describe("the development test checkout", () => {
       organization_id: "o1",
       outcome: "succeeded",
     });
-    expect(screen.getByRole("link", { name: "Return to Workeasy360" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Return to WorkEasy360" })).toHaveAttribute("href", "/");
     await expectNoViolations(container);
   });
 

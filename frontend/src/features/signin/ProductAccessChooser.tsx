@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { initialsFor } from "@/lib/initials";
 import { useSearchParams } from "next/navigation";
 import { ProductIcon, productIconKnown } from "@/components/ProductIcon";
 import { StatusScreen } from "@/components/StatusScreen";
@@ -349,7 +350,5 @@ export function ProductAccessChooser() {
 
 /** Up to two initials for the account badge ("Rahul Sharma" -> "RS"). */
 function initials(name: string): string {
-  const words = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? "?").slice(0, 2);
-  return letters.toUpperCase();
+  return initialsFor(name);
 }

@@ -35,7 +35,7 @@ export function PartnerDashboard({ extra }: { extra?: React.ReactNode } = {}) {
     <div className={styles.page}>
       <PageHeader
         title={`Welcome, ${partner?.display_name ?? ""}`}
-        lead="Your customers, sales and earnings at a glance. Every figure is calculated by Workeasy360 from your ledger."
+        lead="Your customers, sales and earnings at a glance. Every figure is calculated by WorkEasy360 from your ledger."
         actions={
           <div className={styles.range}>
             <fieldset>

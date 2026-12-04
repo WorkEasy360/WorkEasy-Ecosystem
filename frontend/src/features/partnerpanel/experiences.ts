@@ -131,7 +131,7 @@ const dashboard = (): WorkspaceEntry =>
   ]);
 
 /** 2. Products & Referrals: what the partner may promote or sell, its links and
- * their results, and the material Workeasy360 approved for selling. */
+ * their results, and the material WorkEasy360 approved for selling. */
 const productsAndReferrals = (key: ExperienceKey): WorkspaceEntry =>
   tabbed(
     {
@@ -236,7 +236,7 @@ const earnings = (): WorkspaceEntry =>
     ],
   );
 
-/** 7. Help: tickets to Workeasy360 (commission disputes and product access too),
+/** 7. Help: tickets to WorkEasy360 (commission disputes and product access too),
  * help content, and a seller's desk for its own customers. */
 const help = (): WorkspaceEntry =>
   tabbed({ key: "help", label: "Help", icon: "help", onboarding: true, needs: (can) => can("dashboard.view") }, [
@@ -360,7 +360,7 @@ export const WORKSPACES: Record<ExperienceKey, WorkspaceDef> = {
     slug: "affiliate",
     label: "Affiliate",
     level: { number: 1, name: "Affiliate Partner" },
-    lead: "Promote Workeasy360 and earn commission.",
+    lead: "Promote WorkEasy360 and earn commission.",
     aliases: {
       ...SHARED_ALIASES,
       "referral-link": "referral-links",
@@ -377,7 +377,7 @@ export const WORKSPACES: Record<ExperienceKey, WorkspaceDef> = {
     slug: "reseller",
     label: "Reseller",
     level: { number: 2, name: "Reseller Partner" },
-    lead: "Sell Workeasy360 products to your customers.",
+    lead: "Sell WorkEasy360 products to your customers.",
     aliases: SELLER_ALIASES,
     groups: unifiedGroups("reseller"),
   },
@@ -386,7 +386,7 @@ export const WORKSPACES: Record<ExperienceKey, WorkspaceDef> = {
     slug: "white-label",
     label: "White-label",
     level: { number: 3, name: "White Label Partner" },
-    lead: "Run Workeasy360 under your own brand.",
+    lead: "Run WorkEasy360 under your own brand.",
     aliases: {
       ...SELLER_ALIASES,
       brand: "brand-settings",

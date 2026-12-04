@@ -157,7 +157,7 @@ def test_an_existing_email_is_never_overwritten_and_can_be_linked(
     response = send(admin, CREATE, make_body("reseller", email="taken@example.com"))
     assert response.status_code == 400
     assert any(
-        p["message"] == "This email already belongs to an existing Workeasy360 account."
+        p["message"] == "This email already belongs to an existing WorkEasy360 account."
         for p in response.json()["problems"]
     )
     existing.refresh_from_db()

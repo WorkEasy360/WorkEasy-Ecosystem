@@ -1268,3 +1268,97 @@ def publish_checklist(
         }
         for key, label in PUBLISH_REQUIREMENTS
     ]
+
+
+# --- commercial warnings (QA round 1, 2026-12-04) -----------------------------------
+#
+# Things worth a second look before customers see them, which a valid pricing
+# strategy may still want: shown beside the publish checklist, never blocking it.
+# Pure functions over plain facts, so the rules are tested without a database.
+
+_TRIAL_WORD = re.compile(r"\btrial\b", re.IGNORECASE)
+
+
+def _seats(value: int | None) -> float:
+    """``None`` is unlimited seats."""
+    return float("inf") if value is None else float(value)
+
+
+def plan_warnings(plans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Warnings about a product's standard plans. Each plan is a dict with
+    ``code``, ``name``, ``billing_type`` (paid / free_trial), ``trial_days``,
+    ``per_month_minor`` (its cheapest price per month in one currency, ``None``
+    for a plan with no price, ``0`` for a free one), ``included_seats`` (``None``:
+    unlimited) and ``features`` (the keys it includes).
+
+    * ``trial_named_free_plan`` (QA BUG-001): a plan whose name says "trial" but
+      is sold as an ordinary plan - no trial days, not a free-trial plan - gives
+      customers a permanent plan that renews and never ends, while the Store,
+      the dashboard and the subscription all call it what it is: not a trial.
+    * ``fewer_seats_for_more`` / ``fewer_features_for_more`` (QA BUG-002): a plan
+      that costs more per month than another of the same product but includes
+      fewer users, or lacks features the cheaper one includes.
+    """
+    warnings: list[dict[str, Any]] = []
+    for plan in plans:
+        if (
+            _TRIAL_WORD.search(plan["name"] or "")
+            and plan["billing_type"] != "free_trial"
+            and not plan.get("trial_days")
+        ):
+            warnings.append(
+                {
+                    "key": "trial_named_free_plan",
+                    "plan_code": plan["code"],
+                    "message": (
+                        f"“{plan['name']}” is sold as an ordinary plan, not a "
+                        "trial: customers keep it with no end date and it renews. To "
+                        "sell a time-limited trial, make it a free-trial plan with trial "
+                        "days, or turn on the product's free trial."
+                    ),
+                }
+            )
+    # A real trial (a free-trial plan, or trial days) often shows everything: it
+    # is not a rung of the ladder. A ₹0 ordinary plan - whatever its name - is.
+    priced = [
+        p
+        for p in plans
+        if p.get("per_month_minor") is not None
+        and p["billing_type"] != "free_trial"
+        and not p.get("trial_days")
+    ]
+    for dear in priced:
+        for cheap in priced:
+            if dear["per_month_minor"] <= cheap["per_month_minor"]:
+                continue
+            if _seats(dear["included_seats"]) < _seats(cheap["included_seats"]):
+                warnings.append(
+                    {
+                        "key": "fewer_seats_for_more",
+                        "plan_code": dear["code"],
+                        "message": (
+                            f"“{dear['name']}” costs more per month than "
+                            f"“{cheap['name']}” but includes fewer users "
+                            f"({_seat_words(dear['included_seats'])} against "
+                            f"{_seat_words(cheap['included_seats'])})."
+                        ),
+                    }
+                )
+            missing = sorted(set(cheap["features"]) - set(dear["features"]))
+            if missing:
+                warnings.append(
+                    {
+                        "key": "fewer_features_for_more",
+                        "plan_code": dear["code"],
+                        "message": (
+                            f"“{dear['name']}” costs more per month than "
+                            f"“{cheap['name']}” but does not include: "
+                            f"{', '.join(missing)}."
+                        ),
+                    }
+                )
+    return warnings
+
+
+def _seat_words(value: int | None) -> str:
+    return "unlimited" if value is None else str(value)

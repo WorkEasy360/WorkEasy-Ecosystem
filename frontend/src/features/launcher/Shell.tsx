@@ -134,7 +134,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   // visitor sees this screen while the redirect above runs, never the
   // access call's "not a member" answer.
   if (session.status !== "ready" || signedOut || org.status === "loading") {
-    return <StatusScreen>Loading Workeasy360…</StatusScreen>;
+    return <StatusScreen>Loading WorkEasy360…</StatusScreen>;
   }
   if (org.status === "policy") {
     return <PolicyGate reason={org.reason} onResolved={reload} />;
@@ -155,7 +155,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return (
       <StatusScreen role="alert">
         <div>
-          <p>Workeasy360 could not be reached right now.</p>
+          <p>WorkEasy360 could not be reached right now.</p>
           <button className="w360-btn w360-btn-secondary" onClick={() => window.location.reload()}>
             Retry
           </button>

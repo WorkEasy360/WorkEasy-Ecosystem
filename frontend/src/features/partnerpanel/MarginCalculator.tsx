@@ -14,7 +14,7 @@ import styles from "./PartnerPanel.module.css";
  * **The per-seat figures are the server's** - the same pricing engine the
  * Pricing & Margins page shows (`/plans`); this page only multiplies them by
  * the seats chosen, as an estimate. What a customer is charged, and what you
- * earn, is worked out by Workeasy360 when the order is placed.
+ * earn, is worked out by WorkEasy360 when the order is placed.
  */
 export function MarginCalculator() {
   const { id } = usePanel();
@@ -23,7 +23,7 @@ export function MarginCalculator() {
     <div className={styles.page}>
       <PageHeader
         title="Margin calculator"
-        lead="Estimate what a sale earns you. Prices and margins are Workeasy360's figures for your account; the final amounts are calculated when the order is placed."
+        lead="Estimate what a sale earns you. Prices and margins are WorkEasy360's figures for your account; the final amounts are calculated when the order is placed."
       />
       <LoadGate load={load} what="your plans">
         {(d) => (d.plans.length === 0 ? <EmptyState title="No plans to price yet" icon="tag" /> : <Calculator plans={d.plans} currency={d.currency} />)}

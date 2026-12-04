@@ -130,7 +130,7 @@ function CustomerProductsView({ orgId }: { orgId: string }) {
                       <Status value={p.setup.status} label={SETUP_LABEL[p.setup.status] ?? p.setup.status} />
                       {p.setup.submitted_at && <span className={styles.muted}> Submitted {when(p.setup.submitted_at)}.</span>}
                     </p>
-                    {p.setup.decision_reason && <p>Workeasy360 asked: {p.setup.decision_reason}</p>}
+                    {p.setup.decision_reason && <p>WorkEasy360 asked: {p.setup.decision_reason}</p>}
                     {p.setup.requirements.length > 0 && (
                       <ul className={styles.list}>
                         {p.setup.requirements.map((r) => (
@@ -287,7 +287,7 @@ export function PlanActivation() {
           <LoadGate load={plans} what="the plans you may sell">
             {() =>
               products.length === 0 ? (
-                <p>No product is approved for you to sell yet. Ask Workeasy360 for one under Products & Referrals → Product Store.</p>
+                <p>No product is approved for you to sell yet. Ask WorkEasy360 for one under Products & Referrals → Product Store.</p>
               ) : (
                 <div className={styles.formRow}>
                   <div className="w360-field">
@@ -439,7 +439,7 @@ export function PlanActivation() {
               </dl>
               <p className={styles.muted}>
                 The plan renews automatically from your wallet at the end of each period, at your purchase price then. Your customer is not invoiced by
-                Workeasy360.
+                WorkEasy360.
               </p>
               {quote.wallet.sufficient ? (
                 <p>

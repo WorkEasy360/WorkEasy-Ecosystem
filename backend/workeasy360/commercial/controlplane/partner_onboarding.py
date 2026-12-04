@@ -144,7 +144,7 @@ _COUNTRY_CURRENCY: Final = {
 }
 
 _EXISTING_ACCOUNT: Final = (
-    "This email already belongs to an existing Workeasy360 account."
+    "This email already belongs to an existing WorkEasy360 account."
 )
 _CANNOT_LINK: Final = "That account cannot be added."
 _STAFF_ACCOUNT: Final = (

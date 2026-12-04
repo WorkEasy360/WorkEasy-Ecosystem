@@ -27,7 +27,7 @@ export function PlatformWalletPage() {
     <div className={styles.page}>
       <PageHeader
         title="Platform Wallet"
-        lead="Your prepaid balance with Workeasy360. It pays for your customers' plans at your approved purchase price. Your earnings are kept apart, under Earnings & Payouts."
+        lead="Your prepaid balance with WorkEasy360. It pays for your customers' plans at your approved purchase price. Your earnings are kept apart, under Earnings & Payouts."
       />
       <ReturnNotice onSeen={reload} />
       <LoadGate load={load} what="your Platform Wallet">
@@ -99,7 +99,7 @@ function WalletBody({ w, reload }: { w: WalletData; reload: () => void }) {
         </div>
         {w.top_up.allowed ? (
           <p className={styles.muted}>
-            Pay online through Workeasy360&apos;s payment provider. {w.top_up.offline_note}
+            Pay online through WorkEasy360&apos;s payment provider. {w.top_up.offline_note}
           </p>
         ) : (
           <p className={styles.muted}>

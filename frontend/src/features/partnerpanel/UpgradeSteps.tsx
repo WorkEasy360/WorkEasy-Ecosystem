@@ -208,7 +208,7 @@ export function ProductsStep({
           ))
         )}
       </fieldset>
-      <p className={styles.muted}>Workeasy360 confirms which products you may sell when it reviews the request.</p>
+      <p className={styles.muted}>WorkEasy360 confirms which products you may sell when it reviews the request.</p>
       <Actions {...props} disabled={chosen.length === 0} />
     </form>
   );
@@ -232,7 +232,7 @@ export function PricingStep({ request, ...props }: StepFormProps & { request: Up
         <legend>How would you like to be priced?</legend>
         <label>
           <input type="radio" name="pricing" checked={preference === "standard"} onChange={() => setPreference("standard")} />
-          <span>Standard Workeasy360 prices</span>
+          <span>Standard WorkEasy360 prices</span>
         </label>
         <label>
           <input type="radio" name="pricing" checked={preference === "negotiated"} onChange={() => setPreference("negotiated")} />
@@ -241,7 +241,7 @@ export function PricingStep({ request, ...props }: StepFormProps & { request: Up
       </fieldset>
       <TextAreaField label="Notes for the review" value={notes} onChange={setNotes} maxLength={500} rows={4} />
       <p className={styles.muted}>
-        Prices and commission are set by Workeasy360 when it approves the request. This only tells the reviewer what you are looking for.
+        Prices and commission are set by WorkEasy360 when it approves the request. This only tells the reviewer what you are looking for.
       </p>
       <Actions {...props} />
     </form>
@@ -281,7 +281,7 @@ export function CommercialStep({ request, ...props }: StepFormProps & { request:
         <TextAreaField label="Anything else the reviewer should know" value={notes} onChange={setNotes} maxLength={500} rows={3} />
       </fieldset>
       <p className={styles.muted}>
-        Any set-up fee or subscription for this upgrade is set by Workeasy360 and agreed with you before it is approved. Nothing is charged
+        Any set-up fee or subscription for this upgrade is set by WorkEasy360 and agreed with you before it is approved. Nothing is charged
         here.
       </p>
       <Actions {...props} />
@@ -307,7 +307,7 @@ export function DomainStep({ request, ...props }: StepFormProps & { request: Upg
           label="Domain you want to use"
           value={hostname}
           onChange={setHostname}
-          hint="For example app.yourcompany.com. Optional - your brand works on the Workeasy360 address without one."
+          hint="For example app.yourcompany.com. Optional - your brand works on the WorkEasy360 address without one."
           maxLength={253}
         />
         <p className={styles.muted}>

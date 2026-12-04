@@ -12,7 +12,7 @@ import styles from "./PartnerPanel.module.css";
  * Earnings & Payouts (2026-11-03): what has been earned, where payouts go, and asking for
  * one. Every amount is the server's - the browser sends none: a withdrawal asks
  * for the whole available balance, and the server works out the TDS. Payout
- * details are verified by Workeasy360 staff before the first withdrawal; the
+ * details are verified by WorkEasy360 staff before the first withdrawal; the
  * account number and PAN are stored encrypted and shown back as their last
  * four characters only.
  */
@@ -23,7 +23,7 @@ export function Wallet() {
     <div className={styles.page}>
       <PageHeader
         title="Earnings & payouts"
-        lead="Your commission balance, where we pay it and your withdrawal requests. Amounts are worked out by Workeasy360 from your ledger."
+        lead="Your commission balance, where we pay it and your withdrawal requests. Amounts are worked out by WorkEasy360 from your ledger."
       />
       <LoadGate load={load} what="your wallet">
         {(w) => <WalletBody w={w} reload={reload} active={active} />}
@@ -74,7 +74,7 @@ function WalletBody({ w, reload, active }: { w: WalletData; reload: () => void; 
           </div>
         </dl>
         <p className={styles.muted}>
-          Minimum withdrawal: {money(w.rules.minimum_minor, w.currency)}. A withdrawal requests your whole available balance; Workeasy360 prepares
+          Minimum withdrawal: {money(w.rules.minimum_minor, w.currency)}. A withdrawal requests your whole available balance; WorkEasy360 prepares
           the payout, a second person approves it, and it is sent to your verified account.
         </p>
         {w.can_manage ? (
@@ -85,7 +85,7 @@ function WalletBody({ w, reload, active }: { w: WalletData; reload: () => void; 
                 type="button"
                 className="w360-btn w360-btn-primary"
                 disabled={!w.can_request || busy || !active}
-                onClick={() => act(() => panelApi.requestWithdrawal(id), "Withdrawal requested. Workeasy360 will process it.")}
+                onClick={() => act(() => panelApi.requestWithdrawal(id), "Withdrawal requested. WorkEasy360 will process it.")}
               >
                 Request withdrawal
               </button>
@@ -229,12 +229,12 @@ function MethodForm({
   return (
     <FormDialog
       title={current ? "Change payout details" : "Add payout details"}
-      intro="The account number and PAN are stored encrypted. Saving sends the details to Workeasy360 for verification before the next withdrawal."
+      intro="The account number and PAN are stored encrypted. Saving sends the details to WorkEasy360 for verification before the next withdrawal."
       submitLabel="Save payout details"
       onSubmit={async () => {
         checks.check();
         await panelApi.savePayoutMethod(id, form);
-        return "Payout details saved. Workeasy360 will verify them.";
+        return "Payout details saved. WorkEasy360 will verify them.";
       }}
       onDone={onDone}
       onClose={onClose}

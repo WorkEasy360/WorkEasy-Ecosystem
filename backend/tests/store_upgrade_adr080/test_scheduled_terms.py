@@ -17,7 +17,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from tests.extension.conftest import place_order, url
+from tests.extension.conftest import place_order, staff_login, url  # noqa: F401 (fixture)
 from tests.purchase_access.conftest import buy, in_scope, pay, version_of
 
 pytestmark = pytest.mark.django_db
@@ -406,3 +406,106 @@ def test_the_migration_scopes_an_existing_single_product_subscription(shop, stor
             )
         )
     assert scopes == ["crm"]
+
+
+def test_the_dashboard_lists_every_subscription_not_only_the_first(shop, store_plans):
+    """QA OBS-01 (2026-12-04): an organization with four subscriptions got one in
+    the dashboard's ``subscription``. ``subscriptions`` now lists each one and
+    ``subscription_counts`` counts them; ``subscription`` stays for older readers."""
+    buy(shop, "crm_professional")
+    placed = place_order(
+        shop["client"],
+        shop["slug"],
+        plan_version_id=version_of(shop, "books_professional"),
+        billing_interval="annual",
+    )
+    pay(shop["client"], shop["slug"], shop["id"], placed.json())
+    body = shop["client"].get(url(shop["slug"], "dashboard") + "?window=30").json()
+    assert sorted(p for s in body["subscriptions"] for p in s["products"]) == [
+        "books",
+        "crm",
+    ]
+    assert body["subscription_counts"]["total"] == 2
+    assert body["subscription_counts"]["active"] == 2
+    first = body["subscription"]
+    assert first is not None and first["id"] == body["subscriptions"][0]["id"]
+    assert set(first) >= {
+        "status",
+        "billing_interval",
+        "current_period_end",
+        "trial_ends_at",
+        "products",
+    }
+
+
+@pytest.mark.parametrize("window", ["-5", "0", "100000", "abc", ""])
+def test_the_dashboard_window_is_kept_within_a_year(shop, window):
+    response = shop["client"].get(url(shop["slug"], "dashboard") + f"?window={window}")
+    assert response.status_code == 200, response.content
+
+
+def test_a_trial_named_free_plan_is_reported_and_left_as_it_is(shop, store_plans):
+    """QA BUG-001 (2026-12-04): production's "Trial Plan" is an ordinary ₹0 plan.
+    Bought, it is an active subscription with no trial end, renewing - correct for
+    what was sold. The report lists it for the owner's decision; nothing changes."""
+    from django.core.management import call_command
+
+    from workeasy360.commercial.subscriptions.trial_named_plans import (
+        trial_named_holdings,
+    )
+
+    free = place_order(
+        shop["client"],
+        shop["slug"],
+        plan_version_id=version_of(shop, "crm_free"),
+        billing_interval="monthly",
+    )
+    assert free.json()["status"] == "fulfilled" and free.json()["is_trial"] is False
+    (crm,) = [s for s in subscriptions(shop["id"]) if s.product_code == "crm"]
+    assert (crm.status, crm.trial_ends_at, crm.renewal_policy) == (
+        "active",
+        None,
+        "auto_renew",
+    )
+
+    rows = [r for r in trial_named_holdings() if r["organization_id"] == str(shop["id"])]
+    assert [(r["product_code"], r["plan_code"], r["plan_name"]) for r in rows] == [
+        ("crm", "crm_free", "CRM Trial Plan")
+    ]
+    call_command("report_trial_named_plans")
+    (after,) = [s for s in subscriptions(shop["id"]) if s.product_code == "crm"]
+    assert (after.status, after.trial_ends_at, after.current_period_end) == (
+        "active",
+        None,
+        crm.current_period_end,
+    )
+
+    # A paid plan is not a trial-named plan: not listed.
+    buy(shop, "books_professional")
+    assert {
+        r["product_code"]
+        for r in trial_named_holdings()
+        if r["organization_id"] == str(shop["id"])
+    } == {"crm"}
+
+
+def test_the_super_admin_sees_the_trial_named_plan_warning(
+    shop,
+    store_plans,
+    staff_login,  # noqa: F811 (fixture)
+):
+    """QA BUG-001/002: the product page beside its publish checklist says the
+    "CRM Trial Plan" is sold as an ordinary plan - a warning, not a blocker."""
+    client, _user = staff_login("platform.staff_catalog.view")
+    crm_id = shop["catalog"]["products"]["crm"].id
+    response = client.get(f"/api/v1/admin/products/{crm_id}")
+    assert response.status_code == 200, response.content
+    product = response.json()["product"]
+    warnings = {(w["key"], w["plan_code"]) for w in product["warnings"]}
+    assert ("trial_named_free_plan", "crm_free") in warnings
+    message = next(
+        w["message"] for w in product["warnings"] if w["plan_code"] == "crm_free"
+    )
+    assert "“CRM Trial Plan” is sold as an ordinary plan" in message
+    # A warning never turns into a missing checklist item.
+    assert all(item["key"] != "trial_named_free_plan" for item in product["readiness"])
