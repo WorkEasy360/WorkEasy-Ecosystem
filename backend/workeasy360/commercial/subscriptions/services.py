@@ -401,6 +401,9 @@ def _create_plan_item(
         bundle_code=bundle_code,
         seat_pool=seat_pool,
         quantity=quantity,
+        # ADR-084: the seats agreed, resolved once, here, for every path that
+        # writes a line (orders, partners, staff, scheduled terms, bundles).
+        included_seats=plan.included_seats,
         added_at=added_at,
         price_id=UUID(snapshot["price_id"]) if snapshot else None,
         price_source=snapshot.get("price_source", ""),

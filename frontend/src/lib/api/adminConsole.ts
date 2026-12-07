@@ -49,9 +49,14 @@ export interface PlanVersionRow {
   published_at: string | null;
   effective_from: string;
   effective_to: string | null;
+  /** ADR-084: resolved - the product's default when the version inherits. */
   included_seats: number;
   max_seats: number | null;
   trial_days: number;
+  /** ADR-084 - absent from an older server ("plan" = the version's own number). */
+  seats_source?: "plan" | "product" | "product_free";
+  trial_seats_own?: number | null;
+  seat_assignment_own?: "" | "optional" | "required";
   features: Record<string, unknown>;
   prices: CatalogPrice[];
 }
@@ -117,7 +122,18 @@ export interface PriceBookRow {
 }
 
 export interface CatalogOverview {
-  products: { id: string; code: string; name: string; status: string; licensing_mode: string }[];
+  products: {
+    id: string;
+    code: string;
+    name: string;
+    status: string;
+    licensing_mode: string;
+    /** ADR-084 - absent from an older server. */
+    default_included_seats?: number;
+    default_trial_seats?: number;
+    default_free_plan_seats?: number;
+    seat_assignment?: "optional" | "required";
+  }[];
   plans: PlanRow[];
   bundles: BundleRow[];
   price_books: PriceBookRow[];
@@ -444,9 +460,12 @@ export const adminConsoleApi = {
     }),
   draftPlanVersion: (body: {
     plan_id: string;
-    included_seats: number;
+    /** ADR-084: null = follow the product's default seats. */
+    included_seats: number | null;
     max_seats: number | null;
     trial_days: number;
+    trial_seats?: number | null;
+    seat_assignment?: "" | "optional" | "required";
     features?: Record<string, unknown>;
     publish?: boolean;
   }) =>

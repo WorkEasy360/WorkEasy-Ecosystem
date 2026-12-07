@@ -1061,3 +1061,69 @@ def pending_owned_organizations(
                 }
             )
     return found
+
+
+def active_members_page(
+    ctx: TenantContext,
+    *,
+    search: str = "",
+    only_ids: Any = None,
+    exclude_ids: Any = None,
+    offset: int = 0,
+    limit: int = DEFAULT_PAGE_SIZE,
+) -> dict[str, Any]:
+    """Active members of the current organization for a product's access
+    screen (ADR-084): searched by email or name, optionally limited to - or
+    excluding - a set of membership ids (who holds a seat, who was removed),
+    ordered by email, offset-paged with the total. Two queries."""
+    from django.db.models import Q
+
+    from workeasy360.platform.organizations.models import Membership
+
+    limit = max(1, min(int(limit), MAX_PAGE_SIZE))
+    offset = max(0, int(offset))
+    queryset = Membership.objects.filter(status=MembershipStatus.ACTIVE.value)
+    term = (search or "").strip()[:MAX_SEARCH_LENGTH]
+    if term:
+        queryset = queryset.filter(
+            Q(user__email__icontains=term) | Q(user__full_name__icontains=term)
+        )
+    if only_ids is not None:
+        queryset = queryset.filter(id__in=list(only_ids))
+    if exclude_ids:
+        queryset = queryset.exclude(id__in=list(exclude_ids))
+    total = queryset.count()
+    rows = list(
+        queryset.select_related("user").order_by("user__email", "id")[
+            offset : offset + limit
+        ]
+    )
+    return {
+        "items": [
+            {
+                "membership_id": str(row.id),
+                "user_id": str(row.user_id),
+                "email": row.user.email,
+                "name": row.user.full_name,
+                "is_owner": row.is_owner,
+            }
+            for row in rows
+        ],
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+    }
+
+
+def active_membership_ids(ctx: TenantContext, membership_ids: Any) -> set[UUID]:
+    """Which of ``membership_ids`` are active members of the current
+    organization - one query, for a bulk action that must refuse an id from
+    anywhere else."""
+    from workeasy360.platform.organizations.models import Membership
+
+    wanted = [UUID(str(m)) for m in membership_ids]
+    return set(
+        Membership.objects.filter(
+            id__in=wanted, status=MembershipStatus.ACTIVE.value
+        ).values_list("id", flat=True)
+    )

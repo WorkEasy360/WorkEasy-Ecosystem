@@ -24,6 +24,7 @@ cache with optimistic checking cannot prevent it.
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -310,3 +311,282 @@ def over_limit_assignments(organization_id: UUID, *, pool_key: str = "") -> list
     if pool_key:
         queryset = queryset.filter(seat_grant__pool_key=pool_key)
     return list(queryset.select_related("seat_grant").order_by("over_limit_since", "id"))
+
+
+# --- ADR-084: optional assignment, blocks, breakdown and bulk -----------------
+
+#: Outcomes of ``claim_seat``.
+CLAIM_HELD = "held"
+CLAIM_CLAIMED = "claimed"
+CLAIM_NO_POOL = "no_pool"
+CLAIM_REQUIRED = "assignment_required"
+CLAIM_NOT_AUTHORIZED = "not_authorized"
+CLAIM_REMOVED = "access_removed"
+CLAIM_FULL = "seats_full"
+
+
+def pool_assignment(organization_id: UUID, *, pool_key: str) -> str:
+    """``optional`` or ``required`` for one pool: ``required`` as soon as any
+    source still granting seats says so (the stricter answer wins), else
+    ``optional``. A pool with no seats at all answers ``required`` - nothing
+    can be claimed from it."""
+    from workeasy360.platform.entitlements.models import SeatGrant
+    from workeasy360.platform.entitlements.seat_terms import (
+        ASSIGNMENT_OPTIONAL,
+        ASSIGNMENT_REQUIRED,
+    )
+
+    policies = set(
+        SeatGrant.objects.filter(
+            organization_id=organization_id, pool_key=pool_key, seats_total__gt=0
+        ).values_list("assignment", flat=True)
+    )
+    if not policies or ASSIGNMENT_REQUIRED in policies:
+        return ASSIGNMENT_REQUIRED
+    return ASSIGNMENT_OPTIONAL
+
+
+def pool_grants(organization_id: UUID, *, pool_key: str) -> tuple[int, int, str]:
+    """``(included, additional, assignment)`` for one pool, in one query: the
+    seats that come with what the organization holds, the seats bought on top,
+    and the assignment policy (``pool_assignment``'s rule: ``required`` when
+    any source still granting seats says so, or when there are no seats)."""
+    from django.db.models import Sum
+
+    from workeasy360.platform.entitlements.models import SeatGrant
+    from workeasy360.platform.entitlements.seat_terms import (
+        ASSIGNMENT_OPTIONAL,
+        ASSIGNMENT_REQUIRED,
+        SEAT_KIND_ADDITIONAL,
+    )
+
+    included = additional = 0
+    policies: set[str] = set()
+    for row in (
+        SeatGrant.objects.filter(organization_id=organization_id, pool_key=pool_key)
+        .values("seat_kind", "assignment")
+        .annotate(total=Sum("seats_total"))
+    ):
+        seats = int(row["total"] or 0)
+        if row["seat_kind"] == SEAT_KIND_ADDITIONAL:
+            additional += seats
+        else:
+            included += seats
+        if seats > 0:
+            policies.add(row["assignment"])
+    policy = (
+        ASSIGNMENT_REQUIRED
+        if not policies or ASSIGNMENT_REQUIRED in policies
+        else ASSIGNMENT_OPTIONAL
+    )
+    return included, additional, policy
+
+
+def held_with_flags(organization_id: UUID, *, pool_key: str) -> dict[UUID, bool]:
+    """Every member holding a seat in the pool, and whether that seat is over
+    the limit after a downgrade - one query."""
+    from workeasy360.platform.entitlements.models import SeatAssignment
+
+    return {
+        membership_id: over is not None
+        for membership_id, over in SeatAssignment.objects.filter(
+            organization_id=organization_id,
+            seat_grant__pool_key=pool_key,
+            released_at__isnull=True,
+        ).values_list("membership_id", "over_limit_since")
+    }
+
+
+def blocked_members(organization_id: UUID, *, pool_key: str) -> set[UUID]:
+    """Members an administrator removed from the product (``SeatAccessBlock``)."""
+    from workeasy360.platform.entitlements.models import SeatAccessBlock
+
+    return set(
+        SeatAccessBlock.objects.filter(
+            organization_id=organization_id, pool_key=pool_key
+        ).values_list("membership_id", flat=True)
+    )
+
+
+def block_access(
+    organization_id: UUID,
+    *,
+    pool_key: str,
+    membership_ids: list[UUID],
+    blocked_by_membership_id: UUID | None,
+) -> None:
+    """Record that these members' access was removed. Idempotent."""
+    from workeasy360.platform.entitlements.models import SeatAccessBlock
+
+    SeatAccessBlock.objects.bulk_create(
+        [
+            SeatAccessBlock(
+                organization_id=organization_id,
+                pool_key=pool_key,
+                membership_id=mid,
+                blocked_by_membership_id=blocked_by_membership_id,
+            )
+            for mid in membership_ids
+        ],
+        ignore_conflicts=True,
+    )
+
+
+def unblock_access(
+    organization_id: UUID, *, pool_key: str, membership_ids: list[UUID]
+) -> int:
+    from workeasy360.platform.entitlements.models import SeatAccessBlock
+
+    deleted, _ = SeatAccessBlock.objects.filter(
+        organization_id=organization_id,
+        pool_key=pool_key,
+        membership_id__in=membership_ids,
+    ).delete()
+    return deleted
+
+
+def claim_seat(
+    organization_id: UUID,
+    *,
+    pool_key: str,
+    membership_id: UUID,
+    authorized: bool,
+) -> str:
+    """A member takes a free seat for themselves, where the pool allows it.
+
+    Only under the ``optional`` policy, only for a member the caller found
+    ``authorized`` (``platform.product.use``), and never for one an
+    administrator removed. The seat itself comes from ``assign_seat``: the
+    same row locks and the same count, so two members claiming the last seat
+    at once cannot both get it, and a member signing in from three devices
+    holds one seat, not three. Returns one of the ``CLAIM_*`` outcomes.
+    """
+    from workeasy360.platform.entitlements.seat_terms import ASSIGNMENT_OPTIONAL
+
+    if membership_id in held_by(organization_id, pool_key=pool_key):
+        return CLAIM_HELD
+    if capacity(organization_id, pool_key=pool_key) <= 0:
+        return CLAIM_NO_POOL
+    if pool_assignment(organization_id, pool_key=pool_key) != ASSIGNMENT_OPTIONAL:
+        return CLAIM_REQUIRED
+    if not authorized:
+        return CLAIM_NOT_AUTHORIZED
+    if membership_id in blocked_members(organization_id, pool_key=pool_key):
+        return CLAIM_REMOVED
+    try:
+        assign_seat(
+            organization_id,
+            pool_key=pool_key,
+            membership_id=membership_id,
+            assigned_by_membership_id=membership_id,
+        )
+    except SeatLimitReached:
+        return CLAIM_FULL
+    metrics.increment("entitlement_seat_claimed_total")
+    return CLAIM_CLAIMED
+
+
+def could_claim(
+    organization_id: UUID, *, pool_key: str, membership_id: UUID, authorized: bool
+) -> bool:
+    """Read-only: whether ``claim_seat`` would seat this member right now (a
+    free seat exists, the policy is optional, the member is authorized and was
+    not removed). For screens; the claim itself re-checks under the lock."""
+    from workeasy360.platform.entitlements.seat_terms import ASSIGNMENT_OPTIONAL
+
+    if not authorized:
+        return False
+    if pool_assignment(organization_id, pool_key=pool_key) != ASSIGNMENT_OPTIONAL:
+        return False
+    if membership_id in blocked_members(organization_id, pool_key=pool_key):
+        return False
+    return assigned_count(organization_id, pool_key=pool_key) < capacity(
+        organization_id, pool_key=pool_key
+    )
+
+
+def assign_seats(
+    organization_id: UUID,
+    *,
+    pool_key: str,
+    membership_ids: list[UUID],
+    assigned_by_membership_id: UUID | None = None,
+) -> list[UUID]:
+    """Give several members a seat at once, **all or none**: under the same
+    row locks as ``assign_seat``, the batch is refused whole when it needs more
+    seats than are free, so a bulk action never leaves half the selection
+    seated. Members already seated are skipped. Returns the newly seated."""
+    from workeasy360.platform.entitlements.models import SeatAssignment, SeatGrant
+
+    wanted = list(dict.fromkeys(membership_ids))
+    with transaction.atomic():
+        grants = list(
+            SeatGrant.objects.select_for_update()
+            .filter(organization_id=organization_id, pool_key=pool_key)
+            .order_by("id")
+        )
+        total = sum(g.seats_total for g in grants)
+        held = set(
+            SeatAssignment.objects.filter(
+                organization_id=organization_id,
+                seat_grant__in=grants,
+                released_at__isnull=True,
+            ).values_list("membership_id", flat=True)
+        )
+        new = [mid for mid in wanted if mid not in held]
+        if not new:
+            return []
+        free = total - len(held)
+        if len(new) > free:
+            metrics.increment(SEAT_ASSIGNMENT_FAILURES, reason="pool_full")
+            raise SeatLimitReached(
+                f"{len(new)} member(s) selected but only {max(free, 0)} seat(s) are "
+                f"free in {pool_key!r}.",
+                pool=pool_key,
+                total=total,
+                available=max(free, 0),
+                requested=len(new),
+            )
+        used_by_grant: dict[Any, int] = {}
+        for gid in SeatAssignment.objects.filter(
+            organization_id=organization_id,
+            seat_grant__in=grants,
+            released_at__isnull=True,
+        ).values_list("seat_grant_id", flat=True):
+            used_by_grant[gid] = used_by_grant.get(gid, 0) + 1
+        rows = []
+        for mid in new:
+            target = next(g for g in grants if used_by_grant.get(g.id, 0) < g.seats_total)
+            used_by_grant[target.id] = used_by_grant.get(target.id, 0) + 1
+            rows.append(
+                SeatAssignment(
+                    organization_id=organization_id,
+                    seat_grant=target,
+                    membership_id=mid,
+                    assigned_by_id=assigned_by_membership_id,
+                )
+            )
+        SeatAssignment.objects.bulk_create(rows)
+    logger.info("entitlement.seat.assigned_bulk", pool_key=pool_key, count=len(new))
+    return new
+
+
+def release_seats(
+    organization_id: UUID, *, pool_key: str, membership_ids: list[UUID]
+) -> list[UUID]:
+    """Release several members' seats. Idempotent; returns whose were released."""
+    from workeasy360.platform.entitlements.models import SeatAssignment
+
+    rows = SeatAssignment.objects.filter(
+        organization_id=organization_id,
+        membership_id__in=list(membership_ids),
+        seat_grant__pool_key=pool_key,
+        released_at__isnull=True,
+    )
+    released = list(rows.values_list("membership_id", flat=True))
+    if released:
+        rows.update(released_at=timezone.now(), over_limit_since=None)
+        logger.info(
+            "entitlement.seat.released_bulk", pool_key=pool_key, count=len(released)
+        )
+    return released

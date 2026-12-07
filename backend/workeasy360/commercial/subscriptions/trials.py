@@ -109,10 +109,15 @@ def start_product_trial(
     if plan is None:
         raise TrialNotAllowed(reason="plan_not_eligible", product_code=code)
 
-    seats = plan.included_seats
-    if offer.seat_limit is not None:
-        seats = min(seats, offer.seat_limit)
-    seats = max(seats, 1)
+    # ADR-084: the trial's own seats - the plan's trial seats, else the
+    # product's trial default (a product-level trial seat limit set before
+    # ADR-084 is that default) - never capped by the plan's paid seats.
+    seats = plan.trial_seats
+    if plan.trial_seat_origin != "plan" and offer.seat_limit is not None:
+        seats = offer.seat_limit
+    seats = max(int(seats), 1)
+    # A plan's own trial length wins over the product's.
+    duration_days = plan.trial_days if plan.trial_days > 0 else offer.duration_days
 
     with transaction.atomic():
         claim = idempotency.claim(
@@ -145,11 +150,11 @@ def start_product_trial(
                     plan_version_id=plan.id,
                     plan_code=plan.plan_code,
                     seats=seats,
-                    duration_days=offer.duration_days,
+                    duration_days=duration_days,
                     source=source.value,
                     status=ProductTrialStatus.ACTIVE.value,
                     started_at=now,
-                    ends_at=now + timedelta(days=offer.duration_days),
+                    ends_at=now + timedelta(days=duration_days),
                     started_by_user_id=ctx.user_id,
                 )
         except IntegrityError:
@@ -167,7 +172,7 @@ def start_product_trial(
                 "plan": plan.plan_code,
                 "plan_version": plan.version,
                 "seats": seats,
-                "duration_days": offer.duration_days,
+                "duration_days": duration_days,
                 "ends_at": trial.ends_at.isoformat(),
                 "source": source.value,
             },

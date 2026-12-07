@@ -2207,6 +2207,110 @@ describe("my apps and product access", () => {
     await waitFor(() => expect(calls.some((c) => c.key === `GET ${ORG}/apps/desk/seats`)).toBe(true));
   });
 
+  it("ADR-084: shows included, purchased, total, assigned and free seats, searches, filters and assigns several members at once", async () => {
+    const overview = (patch: Record<string, unknown> = {}) => ({
+      status: 200,
+      body: {
+        product_code: "books",
+        display_name: "Books",
+        licensing_mode: "per_seat",
+        seats_total: 55,
+        seats_assigned: 2,
+        seats_included: 50,
+        seats_additional: 5,
+        seats_available: 53,
+        seats_over_limit: 0,
+        assignment: "optional",
+        members_total: 3,
+        offset: 0,
+        limit: 50,
+        filter: "all",
+        search: "",
+        members: [
+          { membership_id: "m1", email: "owner@acme.test", name: "Olive Owner", is_owner: true, held: true, access: "assigned", over_limit: false },
+          { membership_id: "m2", email: "bob@acme.test", name: "", is_owner: false, held: false, access: "none", over_limit: false },
+          { membership_id: "m3", email: "cy@acme.test", name: "Cy", is_owner: false, held: false, access: "removed", over_limit: false },
+        ],
+        next_cursor: null,
+        has_more: false,
+        ...patch,
+      },
+    });
+    const calls = mockApi({
+      [`GET ${ORG}/apps`]: [{ status: 200, body: { apps: [app("books", "Books", "active")] } }],
+      [`GET ${ORG}/apps/books/seats`]: [overview()],
+      [`POST ${ORG}/apps/books/seats/bulk`]: [{ status: 200, body: { product_code: "books", assigned: ["m2", "m3"], already_assigned: 0 } }],
+    });
+    const { container } = renderOrg(<ProductAccessScreen />, ["platform.seat.assign"]);
+    const stats = await screen.findByRole("group", { name: "Seats for Books" });
+    for (const [label, value] of [
+      ["Included", "50"],
+      ["Additional", "5"],
+      ["Total seats", "55"],
+      ["Assigned", "2"],
+      ["Available", "53"],
+    ]) {
+      expect(within(stats).getByText(label).parentElement).toHaveTextContent(value);
+    }
+    expect(screen.getByText("Manual seat assignment optional")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("Access removed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove access for Olive Owner" })).toBeInTheDocument();
+    await expectNoViolations(container);
+
+    // Filter and search go to the server.
+    fireEvent.click(within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: /Not assigned/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes("filter=unassigned"))).toBe(true));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search members" }), { target: { value: "bob" } });
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search members" }), { key: "Enter" });
+    await waitFor(() => expect(calls.some((c) => c.url.includes("q=bob"))).toBe(true));
+
+    // Bulk: select two members without access and assign them together.
+    fireEvent.click(await screen.findByLabelText("Select bob@acme.test"));
+    fireEvent.click(screen.getByLabelText("Select Cy"));
+    const bar = screen.getByRole("group", { name: "Selected members" });
+    expect(within(bar).getByRole("button", { name: /Remove access/ })).toBeDisabled();
+    fireEvent.click(within(bar).getByRole("button", { name: "Assign access (2)" }));
+    expect(await screen.findByText("Access assigned to 2 members.")).toBeInTheDocument();
+    expect(calls.find((c) => c.key === `POST ${ORG}/apps/books/seats/bulk`)?.body).toEqual({ action: "assign", membership_ids: ["m2", "m3"] });
+  });
+
+  it("ADR-084: when every seat is used it says so, and a refused bulk assignment changes nothing and says why", async () => {
+    mockApi({
+      [`GET ${ORG}/apps`]: [{ status: 200, body: { apps: [app("books", "Books", "active")] } }],
+      [`GET ${ORG}/apps/books/seats`]: [
+        {
+          status: 200,
+          body: {
+            product_code: "books",
+            display_name: "Books",
+            licensing_mode: "per_seat",
+            seats_total: 1,
+            seats_assigned: 1,
+            seats_included: 1,
+            seats_additional: 0,
+            seats_available: 0,
+            assignment: "required",
+            members_total: 2,
+            members: [
+              { membership_id: "m1", email: "owner@acme.test", held: true, access: "assigned" },
+              { membership_id: "m2", email: "bob@acme.test", held: false, access: "none" },
+            ],
+            next_cursor: null,
+            has_more: false,
+          },
+        },
+      ],
+      [`POST ${ORG}/apps/books/seats/bulk`]: [{ status: 402, body: { code: "seat_limit_reached", detail: "1 member(s) selected but only 0 seat(s) are free." } }],
+    });
+    renderOrg(<ProductAccessScreen />, ["platform.seat.assign"]);
+    expect(await screen.findByText(/All 1 seats are in use\. Remove access from someone, or add seats/)).toBeInTheDocument();
+    expect(screen.getByText("Manual seat assignment required")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Assign access to bob@acme.test" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Select every member on this page"));
+    fireEvent.click(within(screen.getByRole("group", { name: "Selected members" })).getByRole("button", { name: "Assign access (1)" }));
+    expect(await screen.findByText(/All 1 seats are in use\. Remove access from someone or add seats to give another member access\./)).toBeInTheDocument();
+  });
+
   it("the profile shows the shared identity", async () => {
     mockApi({
       "GET /api/v1/auth/session": [{ status: 200, body: { authenticated: true, user_id: "u1", email: "me@acme.test", name: "Me Admin" } }],

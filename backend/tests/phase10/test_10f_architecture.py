@@ -528,4 +528,14 @@ def test_phase_10_leaves_the_legacy_catalog_alone():
         # Super Admin edited is left alone. No schema change; reverse is a
         # no-op (tests/qa_round1/test_card_highlights.py).
         "0020_card_highlights_loose_fix.py",
+        # ADR-084: each product's seat defaults (50 / 50 / 50, assignment
+        # optional) and a plan version's seat source, trial seats and
+        # assignment policy - every column with a db_default, so the old
+        # release still inserts. Reverse drops them.
+        "0021_seat_policy.py",
+        # ADR-084: the accidental one-seat standard plan versions follow their
+        # product's default (seats_source only; the stored 1 stays for the
+        # reverse). Plans priced per user, capped, add-ons and plans named
+        # for one person are kept (catalog/seat_backfill.py).
+        "0022_correct_one_seat_plans.py",
     ]

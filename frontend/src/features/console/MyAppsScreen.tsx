@@ -28,7 +28,8 @@ export function MyAppsScreen() {
 }
 
 /** Product access: who holds a seat for each per-seat product the
- * organization owns. A product nobody has bought has no seats to assign. */
+ * organization owns (ADR-084: seat breakdown, search, filters, bulk assign and
+ * remove). A product nobody has bought has no seats to assign. */
 export function ProductAccessScreen() {
   const { slug } = useOrgAccess();
   const [load] = useLoad(async () => {
@@ -41,7 +42,7 @@ export function ProductAccessScreen() {
     <Page>
       <PageHeader
         title="Product Access & Seats"
-        lead="Choose who holds a seat for each per-seat product your organization owns."
+        lead="See the seats each product includes, and choose who has access - one member, or many at once."
       />
       <LoadGate load={load} what="products">
         {(apps) => {
@@ -73,7 +74,7 @@ export function ProductAccessScreen() {
                   </div>
                 </div>
               )}
-              <Card title={selected.display_name} description="Assign or release a seat for each member.">
+              <Card title={selected.display_name} description="Included, purchased and free seats, and who has access.">
                 <SeatTable key={selected.product_code} orgSlug={slug} productCode={selected.product_code} />
               </Card>
             </>

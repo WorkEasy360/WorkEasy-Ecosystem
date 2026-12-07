@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/client";
 import { DescriptionField } from "@/features/controlplane/widgets";
 import { Modal, useClosing } from "@/features/controlplane/Modal";
 import { describeError } from "@/features/controlplane/ui";
+import { Icon } from "@/components/sidebar/icons";
 import { CategoryField } from "../CategoryField";
 import { ImagePicker } from "../ImagePicker";
 import { VideoPicker } from "../VideoPicker";
@@ -15,6 +16,8 @@ import { ScreenshotManager } from "./ScreenshotManager";
 import { StorePagePreview } from "./StorePagePreview";
 import {
   LIMITS,
+  MAX_SEATS,
+  SEAT_ASSIGNMENT_NAME,
   blankDraft,
   check,
   effectiveSlug,
@@ -27,6 +30,7 @@ import {
   type ImageSlot,
   type Problems,
   type PublisherDraft,
+  type SeatAssignment,
 } from "./model";
 import { FaqEditor, FeatureCardsEditor } from "./ContentEditors";
 import styles from "./Publisher.module.css";
@@ -89,7 +93,7 @@ export function ProductPublisher({
           setState(full);
           setDraft(fromState(full, mediaUrl(full.product.id)));
         } else {
-          setDraft(blankDraft(result.books[0]?.id ?? ""));
+          setDraft(blankDraft(result.books[0]?.id ?? "", result.seat_defaults));
         }
       },
       (err) => live && setLoadError(describeError(err)),
@@ -334,6 +338,7 @@ export function ProductPublisher({
             [
               ["publisher-basic", "Basic information"],
               ["publisher-details", "Product details & media"],
+              ["publisher-seats", "Seats & access"],
               ["publisher-plans", "Plans & pricing"],
               ["publisher-advanced", "Advanced settings"],
             ] as const
@@ -368,9 +373,10 @@ export function ProductPublisher({
                 open={open.details}
                 onOpen={(details) => setOpen((o) => ({ ...o, details }))}
               />
+              <SeatsSection draft={draft} problems={problems} busy={busy !== null} edit={edit} />
               <section id="publisher-plans" className={styles.section} aria-labelledby="publisher-plans-title">
                 <h3 id="publisher-plans-title" className={styles.sectionTitle} tabIndex={-1}>
-                  <span className={styles.sectionNumber}>3</span> Plans &amp; pricing
+                  <span className={styles.sectionNumber}>4</span> Plans &amp; pricing
                 </h3>
                 <p className={styles.sectionLead}>
                   Each plan is saved as a plan of this product in Products &amp; Pricing &gt; Plans - one record, edited from either place.
@@ -381,6 +387,8 @@ export function ProductPublisher({
                   books={books}
                   problems={problems}
                   maxPlans={boot.max_plans}
+                  seatDefaults={draft.seats}
+                  productTrialDays={draft.trialDays}
                   productCode={state?.product.code ?? null}
                   canPrice={canPrice}
                   busy={busy !== null}
@@ -759,6 +767,127 @@ function DetailsSection({
   );
 }
 
+/**
+ * ADR-084: the product's seat defaults - what every plan of it includes unless
+ * the plan sets its own number. Defaults, never limits; included seats are
+ * never charged for. Compact, always visible (not under Advanced settings).
+ */
+function SeatsSection({
+  draft,
+  problems,
+  busy,
+  edit,
+}: {
+  draft: PublisherDraft;
+  problems: Problems;
+  busy: boolean;
+  edit: (patch: Partial<PublisherDraft>) => void;
+}) {
+  const id = useId();
+  const f = (name: string) => `${id}-${name}`;
+  const seats = draft.seats;
+  const set = (patch: Partial<PublisherDraft["seats"]>) => edit({ seats: { ...seats, ...patch } });
+  const trialPlans = draft.plans.filter((p) => p.trialEnabled).length;
+  const numberInput = (name: "included" | "trial" | "freePlan", key: string, label: string, hint: string, icon: string) => (
+    <div className={styles.seatField}>
+      <label className={styles.seatLabel} htmlFor={f(name)}>
+        <span className={styles.seatIcon} aria-hidden="true">
+          <Icon name={icon} size={16} />
+        </span>
+        {label}
+      </label>
+      <input
+        id={f(name)}
+        className="w360-input"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={MAX_SEATS}
+        value={seats[name]}
+        disabled={busy}
+        aria-invalid={problems[key] ? true : undefined}
+        aria-describedby={described(f(name), true, problems[key])}
+        onChange={(e) => set({ [name]: e.target.value })}
+      />
+      <p id={`${f(name)}-hint`} className="w360-hint">
+        {hint}
+      </p>
+      {problems[key] && (
+        <p id={`${f(name)}-error`} className="w360-error-text">
+          {problems[key]}
+        </p>
+      )}
+    </div>
+  );
+  return (
+    <section id="publisher-seats" className={styles.section} aria-labelledby={f("title")}>
+      <h3 id={f("title")} className={styles.sectionTitle} tabIndex={-1}>
+        <span className={styles.sectionNumber}>3</span> Seats &amp; access
+      </h3>
+      <p className={styles.sectionLead}>
+        Defaults for every plan of this product - a plan may set its own number. They are defaults, never limits, and included seats are never charged for.
+      </p>
+      <div className={styles.seatGrid}>
+        {numberInput("included", "seatsIncluded", "Default included seats", "Paid plans that don't set their own.", "users")}
+        {numberInput("trial", "seatsTrial", "Default free trial seats", "Seats during a free trial.", "clock")}
+        {numberInput("freePlan", "seatsFreePlan", "Default free plan seats", "Free plans that don't set their own.", "gift")}
+        <div className={`${styles.seatField} ${styles.seatWide}`}>
+          <span className={styles.seatLabel} id={f("assign")}>
+            <span className={styles.seatIcon} aria-hidden="true">
+              <Icon name="userPlus" size={16} />
+            </span>
+            Manual seat assignment
+          </span>
+          <div className={styles.segment} role="radiogroup" aria-labelledby={f("assign")} aria-describedby={`${f("assign")}-hint`}>
+            {(["optional", "required"] as SeatAssignment[]).map((value) => (
+              <button key={value} type="button" role="radio" aria-checked={seats.assignment === value} className={seats.assignment === value ? styles.segmentOn : ""} disabled={busy} onClick={() => set({ assignment: value })}>
+                {SEAT_ASSIGNMENT_NAME[value]}
+              </button>
+            ))}
+          </div>
+          <p id={`${f("assign")}-hint`} className="w360-hint">
+            {seats.assignment === "optional"
+              ? "Members with product access take a free seat when they first open it; admins can still assign and remove access."
+              : "Only members an organization admin assigns get a seat."}
+          </p>
+        </div>
+        <div className={styles.seatField}>
+          <label className={styles.seatLabel} htmlFor={f("tdays")}>
+            <span className={styles.seatIcon} aria-hidden="true">
+              <Icon name="calendar" size={16} />
+            </span>
+            Default free trial length
+          </label>
+          <div className={styles.unitInput}>
+            <input
+              id={f("tdays")}
+              className="w360-input"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={365}
+              value={draft.trialDays}
+              disabled={busy}
+              aria-invalid={problems.trialDays ? true : undefined}
+              aria-describedby={described(f("tdays"), true, problems.trialDays)}
+              onChange={(e) => edit({ trialDays: e.target.value })}
+            />
+            <span aria-hidden="true">days</span>
+          </div>
+          <p id={`${f("tdays")}-hint`} className="w360-hint">
+            {trialPlans === 0 ? "No plan offers a free trial yet - switch it on in a plan below." : `${trialPlans} plan${trialPlans === 1 ? " offers" : "s offer"} a free trial; a plan may set its own length.`}
+          </p>
+          {problems.trialDays && (
+            <p id={`${f("tdays")}-error`} className="w360-error-text">
+              {problems.trialDays}
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function AdvancedSection({
   draft,
   problems,
@@ -784,7 +913,7 @@ function AdvancedSection({
           <h3 id={f("title")} className={styles.sectionTitleInline}>
             Advanced settings
           </h3>
-          <span className="w360-hint">Store address, sign-in, availability and free trial</span>
+          <span className="w360-hint">Store address, sign-in and availability</span>
         </summary>
         <div className={styles.grid}>
           <Field label="Store address (slug)" htmlFor={f("slug")} error={problems.slug} hint={draft.slugLocked ? "Fixed: the product has been on sale under this address." : "Made from the product name; change it only if you must."}>
@@ -854,18 +983,6 @@ function AdvancedSection({
               </label>
             ))}
             <p className="w360-hint">Partners still need the product granted to them, as before.</p>
-          </fieldset>
-          <fieldset className={`${styles.group} ${styles.span2}`}>
-            <legend>Free trial</legend>
-            <label className={styles.check}>
-              <input type="checkbox" checked={draft.trialEnabled} disabled={busy} onChange={(e) => edit({ trialEnabled: e.target.checked })} />
-              <span>Offer a free trial</span>
-            </label>
-            {draft.trialEnabled && (
-              <Field label="Trial length (days)" htmlFor={f("tdays")} error={problems.trialDays} hint="Which plans the trial gives is set on the product's Availability tab.">
-                <input id={f("tdays")} className="w360-input" type="number" min={1} max={365} value={draft.trialDays} disabled={busy} onChange={(e) => edit({ trialDays: e.target.value })} />
-              </Field>
-            )}
           </fieldset>
         </div>
       </details>

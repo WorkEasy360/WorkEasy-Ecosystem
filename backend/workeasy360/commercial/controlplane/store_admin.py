@@ -527,9 +527,18 @@ def duplicate_plan(
             ctx,
             plan_id=plan.id,
             features=dict(terms["features"]) if terms else {},
-            included_seats=terms["included_seats"] if terms else 1,
+            # ADR-084: a copy follows the product's default exactly when the
+            # original does.
+            included_seats=(
+                terms["included_seats"]
+                if terms and terms["seats_source"] == "plan"
+                else None
+            ),
+            seats_source=terms["seats_source"] if terms else None,
             max_seats=terms["max_seats"] if terms else None,
             trial_days=terms["trial_days"] if terms else 0,
+            trial_seats=terms["trial_seats_own"] if terms else None,
+            seat_assignment=terms["seat_assignment_own"] if terms else "",
         )
         for price in prices:
             pricing.publish_price(

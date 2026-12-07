@@ -810,14 +810,18 @@ function Checkout({ ctx, returnPath }: { ctx: CheckoutContext; returnPath: strin
   const estimate = !quote && row && row.amount_minor !== null ? row.amount_minor * seats : null;
   const subtotal = quote ? (quote.requires_payment ? (quote.subtotal_minor ?? quote.amount_due_minor) - (quote.setup_fee_minor ?? 0) : 0) : (estimate ?? 0);
   const today = new Date();
-  const trialDays = card?.trial?.duration_days ?? plan?.trial_days ?? 0;
+  // ADR-084: a plan's own trial length overrides the product's (trials.py).
+  const trialDays = plan?.trial_days ? plan.trial_days : (card?.trial?.duration_days ?? 0);
   const ends = trial
     ? new Date(today.getTime() + trialDays * 86_400_000)
     : schedule
       ? new Date(schedule.ends_at)
       : addMonths(today, PERIOD_MONTHS[interval] ?? 1);
   const renews = !trial && plan?.renewal_rule !== "none";
-  const trialSeats = card?.trial?.seat_limit ?? plan?.included_seats ?? null;
+  // ADR-084: the plan's own trial seats, else the trial's seat limit, else the
+  // product's default trial seats - the order trials.py starts a trial with.
+  const trialSeats =
+    plan?.trial_seat_origin === "plan" && plan.trial_seats ? plan.trial_seats : (card?.trial?.seat_limit ?? plan?.trial_seats ?? plan?.included_seats ?? null);
 
   const payWord = option?.available && option.label ? ` with ${option.label}` : "";
   const label = trial

@@ -235,6 +235,10 @@ def _products_with_offers(
                 "included_seats",
                 "max_seats",
                 "trial_days",
+                # ADR-084: the seats a trial on this plan gives, and whether
+                # the plan set them ("plan") or follows the product default.
+                "trial_seats",
+                "trial_seat_origin",
                 "prices",
                 # ADR-065: the recommended plan, how it renews and the usage it
                 # includes - shown on the Store's plan cards.

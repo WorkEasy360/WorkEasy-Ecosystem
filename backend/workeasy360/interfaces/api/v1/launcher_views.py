@@ -189,10 +189,49 @@ def seat_overview_view(
     """Seat capacity and per-member assignment for one product (Task 13).
     Authorization lives in the selector (F-7)."""
     ctx = request.tenant_context  # type: ignore[attr-defined]
-    limit = min(int(request.GET.get("limit", 100)), 100)
+    try:
+        limit = max(1, min(int(request.GET.get("limit", 50)), 100))
+    except ValueError:
+        limit = 50
     cursor = request.GET.get("cursor") or None
-    overview = selectors.seat_overview(ctx, product_code, limit=limit, cursor=cursor)
+    overview = selectors.seat_overview(
+        ctx,
+        product_code,
+        limit=limit,
+        cursor=cursor,
+        # ADR-084: member search and the access filter.
+        search=str(request.GET.get("q") or "")[:100],
+        filter=str(request.GET.get("filter") or "all"),
+    )
     return JsonResponse(overview.as_dict())
+
+
+@require_http_methods(["POST"])
+def seat_bulk_view(
+    request: HttpRequest, org_slug: str, product_code: str
+) -> JsonResponse:
+    """Bulk assign or remove access (ADR-084): ``{"action": "assign" |
+    "release", "membership_ids": [...]}``. Assigning is all or none."""
+    from workeasy360.contracts.errors import SeatSelectionInvalid
+    from workeasy360.contracts.values import json_input
+
+    ctx = request.tenant_context  # type: ignore[attr-defined]
+    try:
+        body = json_input.loads(request.body or b"{}")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or body.get("action") not in ("assign", "release"):
+        raise SeatSelectionInvalid(
+            "Say whether to assign or release, and for which members.", field="action"
+        )
+    ids = body.get("membership_ids")
+    if body["action"] == "assign":
+        return JsonResponse(
+            services.assign_seats(ctx, product_code=product_code, membership_ids=ids)
+        )
+    return JsonResponse(
+        services.release_seats(ctx, product_code=product_code, membership_ids=ids)
+    )
 
 
 @require_http_methods(["POST", "DELETE"])

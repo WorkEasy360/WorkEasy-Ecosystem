@@ -25,6 +25,12 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from workeasy360.contracts.enums import EntitlementSourceKind, EntitlementStatus
+from workeasy360.platform.entitlements.seat_terms import (  # noqa: F401 - re-exported
+    ASSIGNMENT_OPTIONAL,
+    ASSIGNMENT_REQUIRED,
+    SEAT_KIND_ADDITIONAL,
+    SEAT_KIND_INCLUDED,
+)
 from workeasy360.platform.observability.logging import get_logger
 from workeasy360.platform.observability.metrics import metrics
 
@@ -71,6 +77,8 @@ class ComputedSeatPool:
     pool_key: str
     seats_total: int
     source_ref: str
+    seat_kind: str = SEAT_KIND_INCLUDED
+    assignment: str = ASSIGNMENT_OPTIONAL
 
 
 @dataclass(frozen=True, slots=True)
@@ -288,12 +296,14 @@ def _apply_seat_grants(org_id: UUID, computed: ComputedEntitlements) -> None:
                     pool_key=pool.pool_key,
                     source_ref=pool.source_ref,
                     seats_total=pool.seats_total,
+                    seat_kind=pool.seat_kind,
+                    assignment=pool.assignment,
                 )
                 for pool in computed.seats
             ],
             update_conflicts=True,
             unique_fields=["organization", "pool_key", "source_ref"],
-            update_fields=["seats_total", "updated_at"],
+            update_fields=["seats_total", "seat_kind", "assignment", "updated_at"],
         )
 
     stale = SeatGrant.unscoped.filter(organization_id=org_id).exclude(seats_total=0)

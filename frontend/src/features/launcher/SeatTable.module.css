@@ -1,0 +1,86 @@
+/* ADR-084: the organization's product access screen. */
+.policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--w360-space-2);
+  margin: 0;
+  font-size: 14px;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--w360-radius-md);
+  background: var(--w360-success-bg, var(--w360-bg-soft));
+  font-size: 14px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--w360-space-3);
+}
+
+.toolbar > :first-child {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--w360-space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--w360-brand);
+  border-radius: var(--w360-radius-md);
+  background: var(--w360-brand-soft);
+}
+
+.bulkBar strong {
+  margin-right: auto;
+  font-size: 14px;
+}
+
+.pickCol {
+  width: 44px;
+  text-align: center;
+}
+
+.pickCol input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--w360-brand);
+}
+
+.person {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--w360-space-2);
+}
+
+.pager > span {
+  margin-right: auto;
+}
+
+@media (max-width: 600px) {
+  .toolbar > :first-child {
+    max-width: none;
+  }
+
+  .bulkBar strong {
+    flex-basis: 100%;
+  }
+}

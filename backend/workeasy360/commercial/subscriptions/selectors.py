@@ -54,6 +54,8 @@ class SubscriptionItemDTO:
     #: component), and its interval - a free plan is a priced line at 0.
     total_amount_minor: int | None = None
     interval: str = ""
+    #: ADR-084: the seats per unit the line was agreed with (``None`` before).
+    included_seats: int | None = None
 
     def is_effective_at(self, moment: datetime) -> bool:
         if self.added_at > moment:
@@ -194,6 +196,7 @@ def _item_dto(row) -> SubscriptionItemDTO:
         is_derived=row.parent_item_id is not None,
         total_amount_minor=row.total_amount_minor,
         interval=row.interval,
+        included_seats=row.included_seats,
     )
 
 

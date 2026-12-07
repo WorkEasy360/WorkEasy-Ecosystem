@@ -8,7 +8,7 @@
  */
 
 import { toBasisPoints, toMajor, toMinor, formatBasisPoints } from "@/features/controlplane/amounts";
-import type { PublisherBootstrap, PublisherPlanRow, PublisherPriceBook, PublisherState } from "@/lib/api/controlPlane";
+import type { PublisherBootstrap, PublisherPlanRow, PublisherPriceBook, PublisherState, SeatDefaultsWire } from "@/lib/api/controlPlane";
 import { backchannelUriProblem, looksLikeHttps, looksLikeVideo, slugFrom, SLUG_PATTERN } from "../model";
 
 /** The billing periods a plan can be priced for (the server's `INTERVALS`). */
@@ -63,6 +63,51 @@ export const LIMITS = {
 } as const;
 
 export type PriceBook = PublisherPriceBook;
+
+/** ADR-084: how a member comes to hold a seat. */
+export type SeatAssignment = "optional" | "required";
+export const SEAT_ASSIGNMENT_NAME: Record<SeatAssignment, string> = { optional: "Optional", required: "Required" };
+/** A sanity bound on input (the server's `MAX_SEATS`), never a commercial limit. */
+export const MAX_SEATS = 100_000;
+/** The universal default when the server sends none (an older server). */
+export const UNIVERSAL_SEATS = 50;
+
+/** A product's seat defaults as the page edits them (text as typed). */
+export interface SeatDefaults {
+  included: string;
+  trial: string;
+  freePlan: string;
+  assignment: SeatAssignment;
+}
+
+export function seatDefaultsFrom(raw: Partial<SeatDefaultsWire> | null | undefined): SeatDefaults {
+  const n = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? String(v) : String(UNIVERSAL_SEATS));
+  return {
+    included: n(raw?.default_included_seats),
+    trial: n(raw?.default_trial_seats),
+    freePlan: n(raw?.default_free_plan_seats),
+    assignment: raw?.seat_assignment === "required" ? "required" : "optional",
+  };
+}
+
+/** A whole number from 1 to MAX_SEATS, or null. */
+export function seatCount(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= MAX_SEATS ? n : null;
+}
+
+/** What a plan card's seats resolve to, and where the number comes from - the
+ * server's `seat_policy.plan_seats`, for display only. */
+export function planSeatsShown(plan: PlanDraft, defaults: SeatDefaults): { seats: number | null; inherited: boolean; perUser: boolean } {
+  const perUser = plan.perUser && !plan.free;
+  if (plan.seatsCustom) return { seats: seatCount(plan.seats), inherited: false, perUser };
+  if (perUser) return { seats: 1, inherited: false, perUser };
+  const base = seatCount(plan.free ? defaults.freePlan : defaults.included);
+  const max = plan.maxSeats.trim() ? seatCount(plan.maxSeats) : null;
+  return { seats: base !== null && max !== null ? Math.min(base, max) : base, inherited: true, perUser };
+}
 export type { PublisherBootstrap, PublisherPlanRow, PublisherState };
 
 /** One plan card. Amounts are the text typed; `id` is null until saved. */
@@ -83,9 +128,19 @@ export interface PlanDraft {
   perUser: boolean;
   setupFee: string;
   discount: string;
+  /** ADR-084: false = the plan follows the product's default seats (shown, not typed). */
+  seatsCustom: boolean;
+  /** The plan's own included seats, when `seatsCustom`. */
   seats: string;
   maxSeats: string;
+  /** "" = the product's seat assignment policy. */
+  assignment: "" | SeatAssignment;
+  /** A free trial may start on this plan. */
+  trialEnabled: boolean;
+  /** Trial length; empty or 0 = the product's default trial length. */
   trialDays: string;
+  /** Trial seats; empty = the product's default trial seats. */
+  trialSeats: string;
   visible: boolean;
   recommended: boolean;
   /** Has a published version (it is, or was, sold). */
@@ -127,9 +182,13 @@ export function blankPlan(bookId: string, name = ""): PlanDraft {
     perUser: false,
     setupFee: "",
     discount: "",
-    seats: "1",
+    seatsCustom: false,
+    seats: "",
     maxSeats: "",
-    trialDays: "0",
+    assignment: "",
+    trialEnabled: false,
+    trialDays: "",
+    trialSeats: "",
     visible: true,
     recommended: false,
     published: false,
@@ -184,9 +243,14 @@ export function planFromRow(row: PublisherPlanRow, books: PriceBook[]): PlanDraf
     perUser: row.per_user,
     setupFee: row.setup_fee_minor ? toMajor(row.setup_fee_minor, currency) : "",
     discount: row.discount_bp ? formatBasisPoints(row.discount_bp).replace(/%$/, "") : "",
-    seats: String(row.included_seats),
+    // ADR-084: an older server sends no seats_source - its number is the plan's own.
+    seatsCustom: (row.seats_source ?? "plan") === "plan",
+    seats: (row.seats_source ?? "plan") === "plan" && row.included_seats !== null ? String(row.included_seats) : "",
     maxSeats: row.max_seats === null ? "" : String(row.max_seats),
-    trialDays: String(row.trial_days),
+    assignment: row.seat_assignment === "optional" || row.seat_assignment === "required" ? row.seat_assignment : "",
+    trialEnabled: Boolean(row.trial_enabled),
+    trialDays: row.trial_days ? String(row.trial_days) : "",
+    trialSeats: row.trial_seats ? String(row.trial_seats) : "",
     visible: row.visible,
     recommended: row.recommended,
     published: row.published,
@@ -262,15 +326,19 @@ export interface PublisherDraft {
   /** The product already has an integration: launch and sign-in are edited on its Integration tab. */
   hasIntegration: boolean;
   channels: { customer_store_enabled: boolean; reseller_enabled: boolean; affiliate_enabled: boolean; white_label_enabled: boolean };
+  /** Whether any plan offers a free trial (derived from the plan cards when saved). */
   trialEnabled: boolean;
+  /** The product's default trial length (days), used by a plan with none of its own. */
   trialDays: string;
+  /** ADR-084: the product's seat defaults and assignment policy. */
+  seats: SeatDefaults;
   plans: PlanDraft[];
   /** ADR-080. */
   featureCards: FeatureCardDraft[];
   faqs: FaqDraft[];
 }
 
-export function blankDraft(bookId: string): PublisherDraft {
+export function blankDraft(bookId: string, seatDefaults?: Partial<SeatDefaultsWire> | null): PublisherDraft {
   return {
     productId: null,
     name: "",
@@ -311,6 +379,7 @@ export function blankDraft(bookId: string): PublisherDraft {
     channels: { customer_store_enabled: true, reseller_enabled: false, affiliate_enabled: false, white_label_enabled: false },
     trialEnabled: false,
     trialDays: "14",
+    seats: seatDefaultsFrom(seatDefaults),
     plans: [blankPlan(bookId, "Starter")],
     featureCards: [],
     faqs: [],
@@ -376,10 +445,14 @@ export function check(draft: PublisherDraft, books: PriceBook[], { publish, take
     const problem = backchannelUriProblem(draft.backchannelUri, draft.redirectUri.trim() ? [draft.redirectUri] : []);
     if (problem) out.backchannelUri = problem;
   }
-  if (draft.trialEnabled) {
+  if (draft.trialEnabled || draft.plans.some((p) => p.trialEnabled)) {
     const days = Number(draft.trialDays);
     if (!Number.isInteger(days) || days < 1 || days > 365) out.trialDays = "A trial lasts 1 to 365 days.";
   }
+  const seatRange = `A whole number from 1 to ${MAX_SEATS.toLocaleString("en-IN")}.`;
+  if (seatCount(draft.seats.included) === null) out.seatsIncluded = seatRange;
+  if (seatCount(draft.seats.trial) === null) out.seatsTrial = seatRange;
+  if (seatCount(draft.seats.freePlan) === null) out.seatsFreePlan = seatRange;
   if (draft.featureCards.length > LIMITS.featureCards) out.featureCards = `At most ${LIMITS.featureCards} feature cards.`;
   draft.featureCards.forEach((c, i) => {
     if (!c.title.trim() && c.description.trim()) out[`featureCards.${i}`] = "Give the card a title.";
@@ -427,14 +500,15 @@ export function check(draft: PublisherDraft, books: PriceBook[], { publish, take
         if (bp === null || bp >= 10000) out[at("discount")] = "Enter a percentage below 100.";
       }
     } else if (!book) out[at("bookId")] = "Choose the currency.";
-    const seats = Number(plan.seats);
-    if (!Number.isInteger(seats) || seats < 1) out[at("seats")] = "At least 1.";
+    const seats = plan.seatsCustom ? seatCount(plan.seats) : null;
+    if (plan.seatsCustom && seats === null) out[at("seats")] = seatRange;
     if (plan.maxSeats.trim()) {
-      const max = Number(plan.maxSeats);
-      if (!Number.isInteger(max) || max < seats) out[at("maxSeats")] = "At least the seats included.";
+      const max = seatCount(plan.maxSeats);
+      if (max === null || (seats !== null && max < seats)) out[at("maxSeats")] = "At least the seats included.";
     }
-    const trial = Number(plan.trialDays || "0");
-    if (!Number.isInteger(trial) || trial < 0 || trial > 365) out[at("trialDays")] = "0 to 365 days.";
+    const trial = Number(plan.trialDays.trim() || "0");
+    if (!Number.isInteger(trial) || trial < 0 || trial > 365) out[at("trialDays")] = "0 to 365 days (empty for the product's default).";
+    if (plan.trialSeats.trim() && seatCount(plan.trialSeats) === null) out[at("trialSeats")] = seatRange;
     if (priced && plan.visible) sellable += 1;
   });
   if (draft.plans.filter((p) => p.recommended).length > 1) out.plans = "Only one plan can be Recommended.";
@@ -465,6 +539,11 @@ export function toRequest(draft: PublisherDraft, books: PriceBook[]): Record<str
       .map((c) => ({ title: c.title.trim(), description: c.description.trim(), icon: c.icon })),
     faqs: draft.faqs.filter((q) => q.question.trim() || q.answer.trim()).map((q) => ({ question: q.question.trim(), answer: q.answer.trim() })),
     ...draft.channels,
+    // ADR-084: the product's seat defaults (the server validates them again).
+    default_included_seats: seatCount(draft.seats.included) ?? UNIVERSAL_SEATS,
+    default_trial_seats: seatCount(draft.seats.trial) ?? UNIVERSAL_SEATS,
+    default_free_plan_seats: seatCount(draft.seats.freePlan) ?? UNIVERSAL_SEATS,
+    seat_assignment: draft.seats.assignment,
   };
   if (!draft.slugLocked) product.slug = effectiveSlug(draft);
   const body: Record<string, unknown> = { product, plans: draft.plans.map((plan) => planRequest(plan, books)) };
@@ -478,7 +557,11 @@ export function toRequest(draft: PublisherDraft, books: PriceBook[]): Record<str
       ...(draft.ssoEnabled && draft.backchannelUri.trim() ? { backchannel_logout_uri: draft.backchannelUri.trim() } : {}),
     };
   }
-  body.trial = { enabled: draft.trialEnabled, duration_days: draft.trialEnabled ? Number(draft.trialDays) : 14 };
+  // ADR-084: the trial is on while any plan card offers one; its length here is
+  // the product's default (a plan's own length overrides it).
+  const trialOn = draft.plans.some((p) => p.trialEnabled);
+  const days = Number(draft.trialDays);
+  body.trial = { enabled: trialOn, duration_days: Number.isInteger(days) && days >= 1 && days <= 365 ? days : 14 };
   return body;
 }
 
@@ -508,9 +591,13 @@ function planRequest(plan: PlanDraft, books: PriceBook[]): Record<string, unknow
     per_user: plan.perUser,
     setup_fee_minor: plan.setupFee.trim() ? (toMinor(plan.setupFee, currency) ?? 0) : 0,
     discount_bp: discount ?? 0,
-    included_seats: Number(plan.seats) || 1,
+    // ADR-084: null = follow the product's default seats.
+    included_seats: plan.seatsCustom ? seatCount(plan.seats) : null,
     max_seats: plan.maxSeats.trim() ? Number(plan.maxSeats) : null,
-    trial_days: Number(plan.trialDays || "0") || 0,
+    seat_assignment: plan.assignment,
+    trial_enabled: plan.trialEnabled,
+    trial_days: Number(plan.trialDays.trim() || "0") || 0,
+    trial_seats: plan.trialSeats.trim() ? seatCount(plan.trialSeats) : null,
     visible: plan.visible,
     recommended: plan.recommended,
   };
@@ -535,6 +622,10 @@ export function fieldKey(field: string | undefined | null): string | null {
     health_url: "healthUrl",
     highlights: "features",
     duration_days: "trialDays",
+    default_included_seats: "seatsIncluded",
+    default_trial_seats: "seatsTrial",
+    default_free_plan_seats: "seatsFreePlan",
+    seat_assignment: "seatAssignment",
     feature_cards: "featureCards",
     faqs: "faqs",
   };
@@ -545,6 +636,9 @@ export function fieldKey(field: string | undefined | null): string | null {
       .replace(/^included_seats$/, "seats")
       .replace(/^max_seats$/, "maxSeats")
       .replace(/^trial_days$/, "trialDays")
+      .replace(/^trial_seats$/, "trialSeats")
+      .replace(/^trial_enabled$/, "trialEnabled")
+      .replace(/^seat_assignment$/, "assignment")
       .replace(/^setup_fee_minor$/, "setupFee")
       .replace(/^discount_bp$/, "discount")
       .replace(/^description$/, "highlights");
@@ -620,6 +714,7 @@ export function fromState(state: PublisherState, mediaUrl: (mediaId: string) => 
     },
     trialEnabled: Boolean(p.channels?.trial?.enabled),
     trialDays: String(p.channels?.trial?.duration_days ?? 14),
+    seats: seatDefaultsFrom(p),
     plans: plans.length ? plans : [blankPlan(books[0]?.id ?? "", "Starter")],
     featureCards: (listing.feature_cards ?? []).map((c) => ({ key: contentKey(), title: c.title, description: c.description, icon: c.icon })),
     faqs: (listing.faqs ?? []).map((q) => ({ key: contentKey(), question: q.question, answer: q.answer })),
@@ -650,7 +745,11 @@ const FIELD_LABEL: Record<string, string> = {
   redirectUri: "Sign-in callback URL",
   backchannelUri: "Back-channel logout URL",
   healthUrl: "Health check URL",
-  trialDays: "Trial length",
+  trialDays: "Default trial length",
+  seatsIncluded: "Default included seats",
+  seatsTrial: "Default free trial seats",
+  seatsFreePlan: "Default free plan seats",
+  seatAssignment: "Manual seat assignment",
   plans: "Plans",
   // The server names its publish checklist "listing" (e.g. "Missing: WorkEasy360 sign-in verified").
   listing: "Publishing",
@@ -663,7 +762,9 @@ const PLAN_FIELD_LABEL: Record<string, string> = {
   prices: "billing periods",
   seats: "included seats",
   maxSeats: "seat limit",
-  trialDays: "trial days",
+  assignment: "seat assignment",
+  trialDays: "trial length",
+  trialSeats: "trial seats",
   setupFee: "set-up fee",
   discount: "discount",
 };
@@ -688,9 +789,10 @@ export function problemLabels(problems: Problems, plans: PlanDraft[]): string[] 
 
 /** The fields kept under Advanced settings and Advanced details (closed until
  * opened), and each plan's Advanced plan settings: a problem there opens them. */
-const ADVANCED_KEYS = new Set(["slug", "launchUrl", "redirectUri", "backchannelUri", "healthUrl", "trialDays"]);
+const ADVANCED_KEYS = new Set(["slug", "launchUrl", "redirectUri", "backchannelUri", "healthUrl"]);
 const DETAIL_KEYS = new Set(["marketingUrl", "documentationUrl", "supportUrl", "storeTitle", "storeSummary"]);
-const PLAN_ADVANCED_FIELDS = new Set(["seats", "maxSeats", "trialDays", "setupFee", "discount"]);
+// ADR-084: seats, seat assignment and the free trial are on the card itself, never hidden.
+const PLAN_ADVANCED_FIELDS = new Set(["maxSeats", "setupFee", "discount"]);
 
 export function hiddenParts(problems: Problems): { advanced: boolean; details: boolean; planIndexes: number[] } {
   const keys = Object.keys(problems);
@@ -703,4 +805,48 @@ export function hiddenParts(problems: Problems): { advanced: boolean; details: b
     ),
   ];
   return { advanced: keys.some((k) => ADVANCED_KEYS.has(k)), details: keys.some((k) => DETAIL_KEYS.has(k)), planIndexes };
+}
+
+/** "₹999/month · 50 included seats (product default) · Free trial 14 days, 50 seats ·
+ * Manual seat assignment optional" - the plan card's one-line summary (ADR-084). */
+export function planSummary(plan: PlanDraft, defaults: SeatDefaults, book: PriceBook | undefined, productTrialDays: string): string[] {
+  const parts: string[] = [];
+  const period = PERIODS.find((p) => plan.offered[p]) ?? "monthly";
+  const per = PERIOD_UNIT[period];
+  if (plan.free) parts.push("Free");
+  else {
+    const minor = book ? toMinor(plan.prices[period], book.currency) : null;
+    parts.push(minor && book ? `${moneyText(minor, book.currency)}/${per}${plan.perUser ? " per user" : ""}` : `Price not set (${PERIOD_NAME[period].toLowerCase()})`);
+  }
+  const shown = planSeatsShown(plan, defaults);
+  if (shown.perUser && !plan.seatsCustom) parts.push("1 seat per user bought");
+  else if (shown.seats === null) parts.push("Included seats not set");
+  else parts.push(`${shown.seats.toLocaleString("en-IN")} included seat${shown.seats === 1 ? "" : "s"}${shown.inherited ? " (product default)" : ""}${shown.perUser ? " per user bought" : ""}`);
+  if (plan.trialEnabled) {
+    const days = Number(plan.trialDays.trim() || "0") || Number(productTrialDays) || 14;
+    const seats = seatCount(plan.trialSeats) ?? seatCount(defaults.trial) ?? UNIVERSAL_SEATS;
+    parts.push(`Free trial ${days} day${days === 1 ? "" : "s"}, ${seats.toLocaleString("en-IN")} trial seat${seats === 1 ? "" : "s"}`);
+  } else parts.push("No free trial");
+  const assignment = plan.assignment || defaults.assignment;
+  parts.push(`Manual seat assignment ${SEAT_ASSIGNMENT_NAME[assignment].toLowerCase()}`);
+  return parts;
+}
+
+const PERIOD_UNIT: Record<Period, string> = {
+  monthly: "month",
+  quarterly: "quarter",
+  semi_annual: "6 months",
+  annual: "year",
+  biennial: "2 years",
+  triennial: "3 years",
+};
+
+function moneyText(minor: number, currency: string): string {
+  const exponent = currency === "JPY" ? 0 : 2;
+  const value = minor / 10 ** exponent;
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: Number.isInteger(value) ? 0 : exponent }).format(value);
+  } catch {
+    return `${value} ${currency}`;
+  }
 }

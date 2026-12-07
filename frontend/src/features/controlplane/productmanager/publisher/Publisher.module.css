@@ -828,3 +828,160 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ADR-084: Seats & access, and each plan card's seats, assignment and trial. */
+.seatGrid {
+  display: grid;
+  /* The three counts on one row; the assignment policy (two columns) and
+     the trial length on the next. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--w360-space-3) var(--w360-space-4);
+  align-items: start;
+}
+
+.seatField {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--w360-border);
+  border-radius: var(--w360-radius-md);
+  background: var(--w360-bg-soft);
+}
+
+.seatWide {
+  grid-column: span 2;
+}
+
+.seatField :global(.w360-input) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.seatLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.seatIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--w360-brand-soft);
+  color: var(--w360-brand);
+  flex: none;
+}
+
+.unitInput {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--w360-text-muted);
+  font-size: 13px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.labelIcon {
+  vertical-align: -2px;
+  color: var(--w360-brand);
+}
+
+.inherited {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px dashed var(--w360-border);
+  border-radius: var(--w360-radius-md);
+  background: var(--w360-bg-soft);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.linkButton {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--w360-brand);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.trialBox {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--w360-border);
+  border-radius: var(--w360-radius-md);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.trialOn {
+  border-color: var(--w360-brand);
+  background: var(--w360-brand-soft);
+}
+
+.trialFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.trialFields :global(.w360-input) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.planSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  margin: var(--w360-space-3) 0 0;
+  padding: 10px 12px;
+  border-radius: var(--w360-radius-md);
+  background: var(--w360-bg-soft);
+  color: var(--w360-text-muted);
+  font-size: 13px;
+}
+
+.planSummary > span:first-child {
+  color: var(--w360-text);
+  font-weight: 700;
+}
+
+.summaryDot {
+  white-space: pre;
+  color: var(--w360-text-muted);
+  font-weight: 400;
+}
+
+@media (max-width: 600px) {
+  .seatGrid,
+  .trialFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seatWide {
+    grid-column: auto;
+  }
+}

@@ -77,6 +77,10 @@ interface Form {
   hardLimit: boolean;
   maxSeats: string;
   trialDays: string;
+  /** ADR-084: empty = the product's default trial seats. */
+  trialSeats: string;
+  /** ADR-084: "" = the product's seat assignment policy. */
+  seatAssignment: "" | "optional" | "required";
   cycles: Record<string, boolean>;
   prices: Record<string, string>;
   bookId: string;
@@ -111,10 +115,13 @@ function initialForm(overview: CatalogOverview, existing?: PlanRow | BundleRow):
     code: existing?.code ?? "",
     productId: "",
     addonForId: "",
-    includedSeats: "1",
+    // ADR-084: empty = the product's default included seats (never 1 by accident).
+    includedSeats: "",
     hardLimit: false,
     maxSeats: "",
     trialDays: "",
+    trialSeats: "",
+    seatAssignment: "",
     cycles: {},
     prices: {},
     bookId: book?.id ?? "",
@@ -150,8 +157,11 @@ function initialForm(overview: CatalogOverview, existing?: PlanRow | BundleRow):
     form.productId = existing.product.id;
     form.addonForId = existing.addon_for?.id ?? "";
     if (latest) {
-      form.includedSeats = String(latest.included_seats);
-      form.hardLimit = latest.max_seats !== null && latest.max_seats === latest.included_seats;
+      const own = (latest.seats_source ?? "plan") === "plan";
+      form.includedSeats = own ? String(latest.included_seats) : "";
+      form.hardLimit = own && latest.max_seats !== null && latest.max_seats === latest.included_seats;
+      form.trialSeats = latest.trial_seats_own ? String(latest.trial_seats_own) : "";
+      form.seatAssignment = latest.seat_assignment_own ?? "";
       form.maxSeats = latest.max_seats !== null && !form.hardLimit ? String(latest.max_seats) : "";
       for (const [key, value] of Object.entries(latest.features)) {
         form.features[key] = typeof value === "boolean" ? value : String(value);
@@ -226,9 +236,11 @@ function validate(form: Form, x: Checks): Record<string, string> {
       e.inclusions = "Each included package needs a quantity of at least 1.";
     }
   } else {
-    const seats = wholeNumber(form.includedSeats);
-    if (seats === null || seats < 1) e.includedSeats = "Included seats must be a whole number of at least 1.";
-    else if (!form.hardLimit && form.maxSeats.trim()) {
+    const seats = form.includedSeats.trim() ? wholeNumber(form.includedSeats) : null;
+    if (form.includedSeats.trim() && (seats === null || seats < 1 || seats > 100_000)) e.includedSeats = "Included seats must be a whole number from 1 to 100,000 (or empty for the product default).";
+    else if (form.hardLimit && seats === null) e.includedSeats = "Set the included seats to make them a hard limit.";
+    else if (form.trialSeats.trim() && ((wholeNumber(form.trialSeats) ?? 0) < 1 || (wholeNumber(form.trialSeats) ?? 0) > 100_000)) e.trialSeats = "Trial seats must be a whole number from 1 to 100,000 (or empty for the product default).";
+    else if (seats !== null && !form.hardLimit && form.maxSeats.trim()) {
       const max = wholeNumber(form.maxSeats);
       if (max === null || max < seats) e.maxSeats = "Maximum seats must be a whole number no lower than the included seats.";
     }
@@ -310,6 +322,9 @@ export function PlanBuilder({
   }, [errors]);
 
   const productId = kind === "bundle" ? "" : form.productId;
+  // ADR-084: what an empty Included seats means for the chosen product.
+  const chosenProduct = overview.products.find((p) => p.id === productId);
+  const seatDefault = kind === "addon" ? null : chosenProduct?.default_included_seats;
   const [featuresLoad] = useLoad(
     () => (productId ? adminConsoleApi.productFeatures(productId) : Promise.resolve({ results: [] as FeatureRow[] })),
     [productId],
@@ -402,12 +417,14 @@ export function PlanBuilder({
           });
           created.current.versionId = version.id;
         } else {
-          const included = wholeNumber(f.includedSeats) ?? 1;
+          const included = f.includedSeats.trim() ? wholeNumber(f.includedSeats) : null;
           const version = await adminConsoleApi.draftPlanVersion({
             plan_id: id,
             included_seats: included,
             max_seats: f.hardLimit ? included : f.maxSeats.trim() ? wholeNumber(f.maxSeats) : null,
             trial_days: trialDays,
+            trial_seats: f.trialSeats.trim() ? wholeNumber(f.trialSeats) : null,
+            seat_assignment: f.seatAssignment,
             features: Object.fromEntries(
               features.map((feature) => {
                 const value = featureValue(f, feature);
@@ -592,11 +609,28 @@ export function PlanBuilder({
             {kind !== "bundle" ? (
               <>
                 <TextField
-                  label="Included seats"
+                  label={`Included seats (empty = product default${seatDefault ? `, ${seatDefault}` : ""})`}
                   value={form.includedSeats}
                   onChange={(v) => set("includedSeats", v)}
                   inputMode="numeric"
                   error={errors.includedSeats}
+                />
+                <SelectField
+                  label="Seat assignment"
+                  value={form.seatAssignment}
+                  onChange={(v) => set("seatAssignment", v as Form["seatAssignment"])}
+                  options={[
+                    { value: "", label: `Product default (${chosenProduct?.seat_assignment === "required" ? "required" : "optional"})` },
+                    { value: "optional", label: "Optional - members take a seat on first use" },
+                    { value: "required", label: "Required - an admin assigns each seat" },
+                  ]}
+                />
+                <TextField
+                  label={`Free trial seats (empty = product default${chosenProduct?.default_trial_seats ? `, ${chosenProduct.default_trial_seats}` : ""})`}
+                  value={form.trialSeats}
+                  onChange={(v) => set("trialSeats", v)}
+                  inputMode="numeric"
+                  error={errors.trialSeats}
                 />
                 <TextField
                   label={freeTrial ? "Trial days (required for a free trial)" : "Trial days (optional)"}

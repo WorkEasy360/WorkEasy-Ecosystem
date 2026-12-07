@@ -71,6 +71,47 @@ def notify_commercial_change(organization_id: UUID) -> None:
             )
 
 
+# --- a change to a product every holder of it must see (ADR-084) -------------
+#
+# A product's seat defaults change what *every* organization holding it is
+# entitled to, not one organization's. The control plane, which makes the
+# change, may not import provisioning (A10: only provisioning imports the
+# entitlement writer), so the same inversion is used: provisioning registers
+# what "recompute everyone holding this product" means, and the control plane
+# only says that the product moved. The hourly ``reconcile_all`` is still the
+# guarantee.
+
+CatalogChangeListener = Callable[[str], None]
+
+_catalog_listeners: list[tuple[str, CatalogChangeListener]] = []
+
+
+def on_catalog_change(name: str, listener: CatalogChangeListener) -> None:
+    """Register a listener for product-wide changes. Idempotent on ``name``."""
+    for index, (existing, _) in enumerate(_catalog_listeners):
+        if existing == name:
+            _catalog_listeners[index] = (name, listener)
+            return
+    _catalog_listeners.append((name, listener))
+
+
+def notify_catalog_change(product_code: str) -> None:
+    """Tell every listener that what a product grants has changed. Called
+    after the change is committed; a failing listener is logged and skipped."""
+    for name, listener in _catalog_listeners:
+        try:
+            listener(product_code)
+        except Exception as exc:
+            metrics.increment(PROVISIONING_FAILURES, listener=name)
+            logger.error(
+                "catalog.change_listener.failed",
+                listener=name,
+                product_code=product_code,
+                error_type=type(exc).__name__,
+            )
+
+
 def reset_listeners() -> None:
     """Test hook only."""
     _listeners.clear()
+    _catalog_listeners.clear()

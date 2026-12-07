@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { AdminContextForTest, expectNoViolations, mockApi, ok, type Reply } from "../../testSupport";
 import { ProductManager } from "../ProductManager";
 import { ProductPublisher } from "./ProductPublisher";
-import { blankDraft, check, descriptionFromHighlights, fieldKey, highlightsFromDescription, toRequest, type PublisherDraft } from "./model";
+import { blankDraft, check, descriptionFromHighlights, fieldKey, highlightsFromDescription, planSummary, toRequest, type PublisherDraft } from "./model";
 
 /**
  * ADR-068: the one-page Product Publisher. One popup: Basic information,
@@ -227,7 +227,7 @@ describe("Product Publisher", () => {
     await fillBasics();
     const [starter] = planCards();
     fireEvent.change(within(starter).getByLabelText(/^Monthly price/), { target: { value: "499" } });
-    fireEvent.change(within(starter).getByLabelText("Features / highlights"), { target: { value: "5 users\nEmail support" } });
+    fireEvent.change(within(starter).getByLabelText("Plan features"), { target: { value: "5 users\nEmail support" } });
 
     fireEvent.click(screen.getByRole("button", { name: /Add Another Plan/ }));
     const pro = planCards()[1];
@@ -247,6 +247,9 @@ describe("Product Publisher", () => {
     expect(body.plans).toHaveLength(2);
     expect(body.plans[0]).toMatchObject({ id: null, name: "Starter", price_book_id: "b-inr", prices: { monthly: 49900 }, description: "- 5 users\n- Email support", recommended: false });
     expect(body.plans[1]).toMatchObject({ id: null, name: "Pro", prices: { monthly: 99900, annual: 999000 }, recommended: true });
+    // ADR-084: new plans follow the product's default seats (never 1 by accident).
+    expect(body.product).toMatchObject({ default_included_seats: 50, default_trial_seats: 50, default_free_plan_seats: 50, seat_assignment: "optional" });
+    expect(body.plans[0]).toMatchObject({ included_seats: null, trial_enabled: false, trial_seats: null, seat_assignment: "" });
     // The staged logo is uploaded against the new product, then it is published.
     expect(uploads).toEqual([`${ADMIN}/products/p1/media?kind=logo`]);
     const order = calls.map((c) => c.key);
@@ -351,7 +354,7 @@ describe("Product Publisher", () => {
     const [starter] = planCards();
     expect(within(starter).getByLabelText("Plan name")).toHaveValue("Starter");
     expect(within(starter).getByLabelText(/^Monthly price/)).toHaveValue("499.00");
-    expect(within(starter).getByLabelText("Features / highlights")).toHaveValue("5 users\nEmail support");
+    expect(within(starter).getByLabelText("Plan features")).toHaveValue("5 users\nEmail support");
     expect(within(starter).queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Add Another Plan/ }));
     expect(within(planCards()[1]).getByRole("button", { name: /^Remove/ })).toBeInTheDocument();
@@ -447,6 +450,62 @@ describe("Product Publisher", () => {
   });
 });
 
+describe("Product Publisher seats (ADR-084)", () => {
+  it("shows Seats & access outside Advanced settings, plans inherit 50, and a plan may override seats, assignment and trial", async () => {
+    const saved = state({ default_included_seats: 50, default_trial_seats: 50, default_free_plan_seats: 50, seat_assignment: "optional" }, [
+      { ...STARTER_ROW, included_seats: 50, seats_source: "product", seat_origin: "product_default", trial_enabled: false, trial_seats: null, seat_assignment: "" },
+    ]);
+    const calls = mockApi({
+      [`GET ${ADMIN}/products/p1/publisher`]: [ok(saved)],
+      [`PUT ${ADMIN}/products/p1/publisher`]: [ok(saved)],
+    });
+    const { container } = renderPublisher({ productId: "p1" });
+    const seats = await screen.findByRole("heading", { name: (n) => n.includes("Seats & access") });
+    expect(seats.closest("details")).toBeNull();
+    expect(screen.getByLabelText("Default included seats")).toHaveValue(50);
+    expect(screen.getByLabelText("Default free trial seats")).toHaveValue(50);
+    expect(screen.getByLabelText("Default free plan seats")).toHaveValue(50);
+    expect(within(screen.getByRole("radiogroup", { name: "Manual seat assignment" })).getByRole("radio", { name: "Optional" })).toHaveAttribute("aria-checked", "true");
+
+    const [starter] = planCards();
+    expect(within(starter).getByText("Product default")).toBeInTheDocument();
+    // The inherited number follows the product's default as it is typed.
+    fireEvent.change(screen.getByLabelText("Default included seats"), { target: { value: "75" } });
+    expect(within(starter).getByText("75")).toBeInTheDocument();
+    expect(within(starter).getByLabelText("Summary of Starter")).toHaveTextContent("75 included seats (product default)");
+
+    // Override on this plan; a badge says so.
+    fireEvent.click(within(starter).getByRole("button", { name: "Set included seats for Starter" }));
+    expect(within(starter).getByText("Set on this plan")).toBeInTheDocument();
+    fireEvent.change(within(starter).getByLabelText(/Included seats/), { target: { value: "120" } });
+    fireEvent.change(within(starter).getByLabelText(/Seat assignment/), { target: { value: "required" } });
+    fireEvent.click(within(starter).getByLabelText(/Free trial/));
+    fireEvent.change(within(starter).getByLabelText("Duration (days)"), { target: { value: "30" } });
+    fireEvent.change(within(starter).getByLabelText("Trial seats"), { target: { value: "25" } });
+    expect(within(starter).getByLabelText("Summary of Starter")).toHaveTextContent("₹499/month · 120 included seats · Free trial 30 days, 25 trial seats · Manual seat assignment required");
+    await expectNoViolations(container);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
+    await waitFor(() => expect(calls.some((c) => c.key === `PUT ${ADMIN}/products/p1/publisher`)).toBe(true));
+    const put = calls.find((c) => c.key === `PUT ${ADMIN}/products/p1/publisher`)!.body as { product: Record<string, unknown>; plans: Record<string, unknown>[]; trial: Record<string, unknown> };
+    expect(put.product).toMatchObject({ default_included_seats: 75, seat_assignment: "optional" });
+    expect(put.plans[0]).toMatchObject({ included_seats: 120, seat_assignment: "required", trial_enabled: true, trial_days: 30, trial_seats: 25 });
+    expect(put.trial).toEqual({ enabled: true, duration_days: 14 });
+  });
+
+  it("refuses a default that is not a whole number of seats, on the field", async () => {
+    const calls = mockApi({ [`GET ${ADMIN}/products/publisher`]: [ok({ ...BOOT, seat_defaults: { default_included_seats: 50, default_trial_seats: 50, default_free_plan_seats: 50, seat_assignment: "optional" } })] });
+    renderPublisher();
+    fireEvent.change(await screen.findByLabelText(/^Product name/), { target: { value: "Acme Desk" } });
+    fireEvent.change(within(planCards()[0]).getByLabelText(/^Monthly price/), { target: { value: "499" } });
+    fireEvent.change(screen.getByLabelText("Default free plan seats"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Draft" }));
+    expect(await screen.findByText("To save, fix: Default free plan seats.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Default free plan seats")).toHaveAttribute("aria-invalid", "true");
+    expect(calls.filter((c) => c.key.startsWith("POST"))).toHaveLength(0);
+  });
+});
+
 describe("Product Publisher rules", () => {
   const books = [BOOK];
   const filled = (patch: Partial<PublisherDraft> = {}): PublisherDraft => {
@@ -503,6 +562,25 @@ describe("Product Publisher rules", () => {
     expect(integration({ ...sso, ssoEnabled: false, backchannelUri: "https://desk.example.com/bc" })).not.toHaveProperty("backchannel_logout_uri");
     expect(integration(sso)).not.toHaveProperty("backchannel_logout_uri");
     expect(fieldKey("backchannel_logout_uri")).toBe("backchannelUri");
+  });
+
+  it("ADR-084: a plan inherits the product default (free plans the free-plan default), per-user plans count per unit, a seat limit caps an inherited number", () => {
+    const d = filled();
+    const plan = d.plans[0];
+    const book = BOOK;
+    expect(planSummary(plan, d.seats, book, "14")).toEqual(["₹499/month", "50 included seats (product default)", "No free trial", "Manual seat assignment optional"]);
+    const free = { ...plan, free: true };
+    expect(planSummary(free, { ...d.seats, freePlan: "10" }, book, "14")[1]).toBe("10 included seats (product default)");
+    expect(planSummary({ ...plan, perUser: true }, d.seats, book, "14")[1]).toBe("1 seat per user bought");
+    expect(planSummary({ ...plan, maxSeats: "20" }, d.seats, book, "14")[1]).toBe("20 included seats (product default)");
+    expect(planSummary({ ...plan, trialEnabled: true }, d.seats, book, "7")[2]).toBe("Free trial 7 days, 50 trial seats");
+    const body = toRequest({ ...d, plans: [{ ...plan, seatsCustom: true, seats: "1" }] }, books) as { plans: Record<string, unknown>[]; trial: Record<string, unknown> };
+    expect(body.plans[0].included_seats).toBe(1);
+    expect(body.trial).toEqual({ enabled: false, duration_days: 14 });
+    expect(check({ ...d, plans: [{ ...plan, seatsCustom: true, seats: "0" }] }, books, { publish: false, takenSlugs: new Set() })["plans.0.seats"]).toMatch(/1 to 1,00,000/);
+    expect(check({ ...d, plans: [{ ...plan, trialSeats: "x" }] }, books, { publish: false, takenSlugs: new Set() })["plans.0.trialSeats"]).toBeDefined();
+    expect(fieldKey("plans.0.trial_seats")).toBe("plans.0.trialSeats");
+    expect(fieldKey("default_included_seats")).toBe("seatsIncluded");
   });
 
   it("maps a server field to the page's", () => {

@@ -497,6 +497,11 @@ urlpatterns = [
         name="launcher-seats",
     ),
     path(
+        "orgs/<slug:org_slug>/apps/<str:product_code>/seats/bulk",
+        launcher_views.seat_bulk_view,
+        name="launcher-seats-bulk",
+    ),
+    path(
         "orgs/<slug:org_slug>/apps/<str:product_code>/seats/<uuid:membership_id>",
         launcher_views.seat_member_view,
         name="launcher-seat-member",

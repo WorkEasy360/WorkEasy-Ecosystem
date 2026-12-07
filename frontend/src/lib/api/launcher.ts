@@ -1,5 +1,5 @@
 import { apiFetch } from "./client";
-import type { AppDirectoryEntry, SeatOverview } from "./types";
+import type { AppDirectoryEntry, SeatBulkResult, SeatFilter, SeatOverview } from "./types";
 
 export function getAppDirectory(orgSlug: string): Promise<{ apps: AppDirectoryEntry[] }> {
   return apiFetch(`/api/v1/orgs/${orgSlug}/apps`);
@@ -72,8 +72,30 @@ export function signInToProduct(orgSlug: string, productCode: string): Promise<L
 export function getSeatOverview(
   orgSlug: string,
   productCode: string,
+  query: { q?: string; filter?: SeatFilter; cursor?: string | null; limit?: number } = {},
 ): Promise<SeatOverview> {
-  return apiFetch(`/api/v1/orgs/${orgSlug}/apps/${productCode}/seats`);
+  const params = new URLSearchParams();
+  if (query.q) params.set("q", query.q);
+  if (query.filter && query.filter !== "all") params.set("filter", query.filter);
+  if (query.cursor) params.set("cursor", query.cursor);
+  if (query.limit) params.set("limit", String(query.limit));
+  const qs = params.toString();
+  return apiFetch(`/api/v1/orgs/${orgSlug}/apps/${productCode}/seats${qs ? `?${qs}` : ""}`);
+}
+
+/** Assign or remove access for several members at once (ADR-084). Assigning is
+ * all or none: when the seats left are fewer than asked, nothing changes and
+ * the server says how many are free (409 `seat_limit_reached`). */
+export function bulkSeats(
+  orgSlug: string,
+  productCode: string,
+  action: "assign" | "release",
+  membershipIds: string[],
+): Promise<SeatBulkResult> {
+  return apiFetch(`/api/v1/orgs/${orgSlug}/apps/${productCode}/seats/bulk`, {
+    method: "POST",
+    body: JSON.stringify({ action, membership_ids: membershipIds }),
+  });
 }
 
 export function assignSeat(

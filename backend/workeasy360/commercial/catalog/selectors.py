@@ -19,6 +19,7 @@ from uuid import UUID
 
 from django.db.models import Prefetch, Q
 
+from workeasy360.commercial.catalog import seat_policy
 from workeasy360.commercial.catalog.domain import (
     ACCENTS as ACCENTS,  # re-exported: the Store card's accent choices
 )
@@ -96,6 +97,15 @@ class PlanVersionDTO:
     plan_kind: PlanKind = PlanKind.STANDARD
     #: For an add-on, the product the subscription must already hold.
     addon_for_code: str | None = None
+    #: ADR-084 - ``included_seats`` above is already resolved through
+    #: ``seat_policy``; these say where it came from and what a trial on this
+    #: plan includes.
+    seats_source: str = "plan"
+    seat_origin: str = "plan"
+    trial_seats: int = 50
+    trial_seat_origin: str = "product_default"
+    #: The product's seat assignment policy (``optional`` / ``required``).
+    seat_assignment: str = "optional"
 
     @property
     def is_published(self) -> bool:
@@ -151,6 +161,21 @@ def _plan_version_queryset():
 
 
 def _to_plan_version_dto(row: Any) -> PlanVersionDTO:
+    # ADR-084: the product row is already joined (``select_related``), so the
+    # seat resolution costs no query.
+    defaults = seat_policy.product_defaults(row.plan.product)
+    seats, origin = seat_policy.plan_seats(
+        seats_source=row.seats_source,
+        included_seats=row.included_seats,
+        max_seats=row.max_seats,
+        defaults=defaults,
+    )
+    trial, trial_origin = seat_policy.trial_seats(
+        plan_trial_seats=row.trial_seats, defaults=defaults
+    )
+    assignment, _assignment_origin = seat_policy.plan_assignment(
+        own=row.seat_assignment, defaults=defaults
+    )
     return PlanVersionDTO(
         id=row.id,
         plan_id=row.plan_id,
@@ -164,9 +189,14 @@ def _to_plan_version_dto(row: Any) -> PlanVersionDTO:
         published_at=row.published_at,
         effective_from=row.effective_from,
         effective_to=row.effective_to,
-        included_seats=row.included_seats,
+        included_seats=seats,
         max_seats=row.max_seats,
         trial_days=row.trial_days,
+        seats_source=row.seats_source,
+        seat_origin=origin,
+        trial_seats=trial,
+        trial_seat_origin=trial_origin,
+        seat_assignment=assignment,
         features=tuple(
             FeatureGrantDTO(
                 key=pf.feature.key,
@@ -490,6 +520,8 @@ def product_row(product: Any) -> dict[str, Any]:
         "affiliate_enabled": product.affiliate_enabled,
         "white_label_enabled": product.white_label_enabled,
         "app_links": dict(product.app_links or {}),
+        # ADR-084: the product's seat defaults and assignment policy.
+        **seat_policy.product_defaults(product).as_dict(),
         **merchandising(product),
         "created_at": product.created_at.isoformat() if product.created_at else None,
         "updated_at": product.updated_at.isoformat() if product.updated_at else None,
@@ -1060,8 +1092,8 @@ def sellable_plans(product_codes: list[str], *, at: Any) -> list[dict[str, Any]]
                 "product_code": row.plan.product.code,
                 "product_name": row.plan.product.name,
                 "version": row.version,
-                "included_seats": row.included_seats,
                 "trial_days": row.trial_days,
+                **seat_policy.seat_terms(row, row.plan.product),
             }
         )
     return result
@@ -1070,16 +1102,17 @@ def sellable_plans(product_codes: list[str], *, at: Any) -> list[dict[str, Any]]
 # --- Phase 8 extension: the plan builder and the marketplace -----------------
 
 
-def _version_row(v: Any) -> dict[str, Any]:
+def _version_row(v: Any, product: Any = None) -> dict[str, Any]:
     return {
         "id": str(v.id),
         "version": v.version,
         "published_at": v.published_at.isoformat() if v.published_at else None,
         "effective_from": v.effective_from.isoformat(),
         "effective_to": v.effective_to.isoformat() if v.effective_to else None,
-        "included_seats": v.included_seats,
         "max_seats": v.max_seats,
         "trial_days": v.trial_days,
+        # ADR-084: resolved seats and where they come from.
+        **seat_policy.seat_terms(v, product),
         "features": {pf.feature.key: pf.value for pf in v.plan_features.all()},
     }
 
@@ -1126,7 +1159,7 @@ def plan_listing(*, product_code: str | None = None) -> list[dict[str, Any]]:
             "addon_for": {"id": str(p.addon_for_id), "code": p.addon_for.code}
             if p.addon_for_id
             else None,
-            "versions": [_version_row(v) for v in p.versions.all()],
+            "versions": [_version_row(v, p.product) for v in p.versions.all()],
         }
         for p in plans.order_by(
             "product__sort_order", "product__code", "sort_order", "code"
@@ -1223,7 +1256,9 @@ def standard_plans_in_force(product_id: UUID, *, at: datetime) -> list[dict[str,
             product_id=product_id,
             addon_for__isnull=True,
             kind=PlanKind.STANDARD.value,
-        ).exclude(status=CatalogStatus.RETIRED.value)
+        )
+        .exclude(status=CatalogStatus.RETIRED.value)
+        .select_related("product")
     )
     if not plans:
         return []
@@ -1249,7 +1284,7 @@ def standard_plans_in_force(product_id: UUID, *, at: datetime) -> list[dict[str,
                 "billing_type": plan.billing_type,
                 "plan_version_id": version.id,
                 "trial_days": version.trial_days,
-                "included_seats": version.included_seats,
+                **seat_policy.seat_terms(version, plan.product),
             }
         )
     return out
@@ -1336,9 +1371,10 @@ def marketplace_offers(*, at: Any) -> dict[str, list[dict[str, Any]]]:
                 "product_code": v.plan.product.code,
                 "product_name": v.plan.product.name,
                 "product_slug": v.plan.product.slug,
-                "included_seats": v.included_seats,
                 "max_seats": v.max_seats,
                 "trial_days": v.trial_days,
+                # ADR-084: resolved through the one seat policy.
+                **seat_policy.seat_terms(v, v.plan.product),
                 "recommended": v.plan.product.recommended_plan_id == v.plan_id,
                 "sort_order": v.plan.sort_order,
                 # ADR-065: what the Store's plan cards state - how the plan

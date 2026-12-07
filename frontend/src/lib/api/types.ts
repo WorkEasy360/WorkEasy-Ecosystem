@@ -115,7 +115,17 @@ export interface SeatMember {
   membership_id: string;
   email: string;
   held: boolean;
+  /** ADR-084 - absent from an older server. */
+  name?: string;
+  is_owner?: boolean;
+  /** "assigned" holds a seat; "removed" = an admin took the access away. */
+  access?: "assigned" | "removed" | "none";
+  /** Holds a seat beyond capacity after a downgrade (kept until one is freed). */
+  over_limit?: boolean;
 }
+
+/** The access screen's filters (ADR-084). */
+export type SeatFilter = "all" | "assigned" | "unassigned" | "removed";
 
 export interface SeatOverview {
   product_code: string;
@@ -123,9 +133,29 @@ export interface SeatOverview {
   licensing_mode: string;
   seats_total: number;
   seats_assigned: number;
+  /** ADR-084 - absent from an older server. */
+  seats_included?: number;
+  seats_additional?: number;
+  seats_available?: number;
+  seats_over_limit?: number;
+  /** "optional": members with product access take a free seat on first use. */
+  assignment?: "optional" | "required";
+  members_total?: number;
+  offset?: number;
+  limit?: number;
+  filter?: SeatFilter;
+  search?: string;
   members: SeatMember[];
   next_cursor: string | null;
   has_more: boolean;
+}
+
+/** What a bulk assign or remove did (ADR-084). Assigning is all or none. */
+export interface SeatBulkResult {
+  product_code: string;
+  assigned?: string[];
+  already_assigned?: number;
+  released?: string[];
 }
 
 export interface MembershipSummary {

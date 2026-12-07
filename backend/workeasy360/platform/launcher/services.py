@@ -23,13 +23,60 @@ def launch(ctx: TenantContext, product_code: str) -> AppAccessDecision:
     """Re-run the authoritative access decision immediately before a browser
     is redirected at a product (Task 16).
 
+    ADR-084: where the product's seat assignment is optional, a member who may
+    use the organization's products takes a free seat first (``claim_seat``),
+    so "Open" works without anyone assigning it.
+
     No caching, no trusting a decision the frontend rendered a moment ago:
     this is *why* Task 9 asked for one decision function rather than one per
     caller - the launcher's directory and this re-check must be structurally
     incapable of disagreeing, and the only way to guarantee that is for both
     to call the same function rather than two that are meant to agree.
     """
+    claim_seat(ctx, product_code=product_code, via="launch")
     return can_launch_product(ctx, product_code)
+
+
+#: The permission that lets a member take a free seat themselves (ADR-084).
+PRODUCT_USE = "platform.product.use"
+
+
+def claim_seat(ctx: TenantContext, *, product_code: str, via: str) -> str:
+    """This member takes a free seat in a per-seat product, where the product's
+    assignment is optional and they hold ``platform.product.use`` (ADR-084).
+    Returns ``seats.CLAIM_*``; audited when a seat is taken. Never seats
+    anyone else, never seats a member an administrator removed, and the pool's
+    row lock refuses a claim beyond the seats the organization holds."""
+    from workeasy360.contracts.enums import LicensingMode
+    from workeasy360.contracts.ports.catalog import get_product_directory
+    from workeasy360.contracts.values.identifiers import ProductCode
+    from workeasy360.platform.audit import services as audit
+    from workeasy360.platform.authz import services as authz
+    from workeasy360.platform.entitlements.services import seats as seat_services
+
+    try:
+        descriptor = get_product_directory().get(ProductCode(product_code))
+    except ValueError:
+        return seat_services.CLAIM_NO_POOL
+    if descriptor is None or descriptor.licensing_mode != LicensingMode.PER_SEAT:
+        return seat_services.CLAIM_HELD
+    if ctx.membership_id is None:
+        return seat_services.CLAIM_NOT_AUTHORIZED
+    outcome = seat_services.claim_seat(
+        ctx.organization_id,
+        pool_key=str(product_code),
+        membership_id=ctx.membership_id,
+        authorized=authz.check(ctx, PRODUCT_USE).allowed,
+    )
+    if outcome == seat_services.CLAIM_CLAIMED:
+        audit.record(
+            ctx,
+            "launcher.seat.claimed",
+            resource_type="SeatAssignment",
+            resource_id=str(ctx.membership_id),
+            changes={"product_code": str(product_code), "via": via},
+        )
+    return outcome
 
 
 #: The two ways a launch leaves the platform (ADR-044).
@@ -161,6 +208,12 @@ def assign_seat(
             membership_id=membership_id,
             assigned_by_membership_id=ctx.membership_id,
         )
+        # ADR-084: an administrator's assignment undoes an earlier removal.
+        seat_services.unblock_access(
+            ctx.organization_id,
+            pool_key=str(product_code),
+            membership_ids=[membership_id],
+        )
     except SeatLimitReached as exc:
         audit.record(
             ctx,
@@ -191,12 +244,23 @@ def release_seat(
     from workeasy360.platform.audit import services as audit
     from workeasy360.platform.authz import services as authz
     from workeasy360.platform.entitlements.services import seats as seat_services
+    from workeasy360.platform.organizations import selectors as org_selectors
 
     authz.require(ctx, "platform.seat.assign")
 
     released = seat_services.release_seat(
         ctx.organization_id, pool_key=str(product_code), membership_id=membership_id
     )
+    # ADR-084: "Remove access" sticks - under optional assignment the member
+    # does not take a seat again on their next sign-in. Only for a member of
+    # this organization (the id comes off the URL).
+    if org_selectors.active_membership_ids(ctx, [membership_id]):
+        seat_services.block_access(
+            ctx.organization_id,
+            pool_key=str(product_code),
+            membership_ids=[membership_id],
+            blocked_by_membership_id=ctx.membership_id,
+        )
     if released:
         _owe_seat_logout(ctx, product_code=str(product_code), membership_id=membership_id)
     audit.record(
@@ -243,3 +307,125 @@ def _owe_seat_logout(
         product_codes=(product_code,),
         reason=REASON_SEAT_RELEASED,
     )
+
+
+#: The most members one bulk action may name.
+MAX_BULK = 500
+
+
+def _bulk_ids(ctx: TenantContext, membership_ids: Any) -> list[Any]:
+    """The bulk action's members, checked: a list of up to ``MAX_BULK`` ids,
+    every one an active member of *this* organization - one id from anywhere
+    else refuses the whole batch, with the answer a single unknown id gets."""
+    from uuid import UUID
+
+    from workeasy360.contracts.errors import MembershipRequired, SeatSelectionInvalid
+    from workeasy360.platform.organizations import selectors as org_selectors
+
+    if not isinstance(membership_ids, list) or not membership_ids:
+        raise SeatSelectionInvalid("Choose at least one member.", field="membership_ids")
+    if len(membership_ids) > MAX_BULK:
+        raise SeatSelectionInvalid(
+            f"Choose at most {MAX_BULK} members at once.", field="membership_ids"
+        )
+    try:
+        wanted = list(dict.fromkeys(UUID(str(m)) for m in membership_ids))
+    except ValueError:
+        raise MembershipRequired(
+            "That member does not belong to this organization."
+        ) from None
+    known = org_selectors.active_membership_ids(ctx, wanted)
+    if len(known) != len(wanted):
+        raise MembershipRequired("That member does not belong to this organization.")
+    return wanted
+
+
+def assign_seats(
+    ctx: TenantContext, *, product_code: str, membership_ids: Any
+) -> dict[str, Any]:
+    """Give several members access at once (ADR-084). All or none: a batch
+    needing more seats than are free is refused whole and says how many are
+    free. Members who already hold a seat are left as they are."""
+    from workeasy360.contracts.enums import AuditOutcome
+    from workeasy360.contracts.errors import SeatLimitReached
+    from workeasy360.platform.audit import services as audit
+    from workeasy360.platform.authz import services as authz
+    from workeasy360.platform.entitlements.services import seats as seat_services
+
+    authz.require(ctx, "platform.seat.assign")
+    wanted = _bulk_ids(ctx, membership_ids)
+    try:
+        seated = seat_services.assign_seats(
+            ctx.organization_id,
+            pool_key=str(product_code),
+            membership_ids=wanted,
+            assigned_by_membership_id=ctx.membership_id,
+        )
+    except SeatLimitReached as exc:
+        audit.record(
+            ctx,
+            "launcher.seat.bulk_assign_denied",
+            resource_type="SeatAssignment",
+            resource_id=str(product_code),
+            changes={
+                "product_code": str(product_code),
+                "requested": len(wanted),
+                "reason": "seat_limit_reached",
+            },
+            outcome=AuditOutcome.DENIED,
+        )
+        raise exc
+    seat_services.unblock_access(
+        ctx.organization_id, pool_key=str(product_code), membership_ids=wanted
+    )
+    audit.record(
+        ctx,
+        "launcher.seat.bulk_assigned",
+        resource_type="SeatAssignment",
+        resource_id=str(product_code),
+        changes={
+            "product_code": str(product_code),
+            "membership_ids": sorted(str(m) for m in seated),
+        },
+    )
+    return {
+        "product_code": str(product_code),
+        "assigned": [str(m) for m in seated],
+        "already_assigned": len(wanted) - len(seated),
+    }
+
+
+def release_seats(
+    ctx: TenantContext, *, product_code: str, membership_ids: Any
+) -> dict[str, Any]:
+    """Remove several members' access at once (ADR-084). Idempotent. Each
+    removal sticks (``block_access``) and is owed to the product as a
+    back-channel logout, exactly as a single removal is."""
+    from workeasy360.platform.audit import services as audit
+    from workeasy360.platform.authz import services as authz
+    from workeasy360.platform.entitlements.services import seats as seat_services
+
+    authz.require(ctx, "platform.seat.assign")
+    wanted = _bulk_ids(ctx, membership_ids)
+    released = seat_services.release_seats(
+        ctx.organization_id, pool_key=str(product_code), membership_ids=wanted
+    )
+    seat_services.block_access(
+        ctx.organization_id,
+        pool_key=str(product_code),
+        membership_ids=wanted,
+        blocked_by_membership_id=ctx.membership_id,
+    )
+    for membership_id in released:
+        _owe_seat_logout(ctx, product_code=str(product_code), membership_id=membership_id)
+    audit.record(
+        ctx,
+        "launcher.seat.bulk_released",
+        resource_type="SeatAssignment",
+        resource_id=str(product_code),
+        changes={
+            "product_code": str(product_code),
+            "membership_ids": sorted(str(m) for m in released),
+        },
+    )
+    return {"product_code": str(product_code), "released": [str(m) for m in released]}

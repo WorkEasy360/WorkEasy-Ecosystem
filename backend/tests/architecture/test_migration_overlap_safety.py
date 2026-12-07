@@ -90,7 +90,15 @@ def _problems(migration) -> list[str]:
                     f"AddIndex on existing {op.model_name} without CONCURRENTLY (locks writes)"
                 )
         elif isinstance(op, migrations.RunSQL):
-            sql = " ".join(op.sql) if isinstance(op.sql, list | tuple) else str(op.sql)
+            # Django also takes (sql, params) pairs in the list.
+            sql = (
+                " ".join(
+                    str(item[0]) if isinstance(item, list | tuple) else str(item)
+                    for item in op.sql
+                )
+                if isinstance(op.sql, list | tuple)
+                else str(op.sql)
+            )
             upper = sql.upper()
             for word in ("DROP COLUMN", "DROP TABLE", "RENAME ", "SET NOT NULL"):
                 if word in upper:

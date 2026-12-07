@@ -256,14 +256,28 @@ def test_catalog_trial_buy_entitlement_and_launch(code, four_products, shop_for,
     assert launched.json()["sign_in"] == "product"
     assert "organization=" not in target
 
-    # unauthorized launch: a member with no seat is refused, in words the
-    # UI can show, never a raw exception.
+    # ADR-084: seat assignment is optional by default, so a member takes a
+    # free seat the first time they open the product.
     member = shop["add"]("member")
     outsider = login(member["user"])
+    opened = outsider.post(
+        url(shop["slug"], f"apps/{code}/launch"), HTTP_ACCEPT="application/json"
+    )
+    assert opened.status_code == 200, (code, opened.content)
+    assert holders() == {shop["membership"].id, member["membership"].id}
+
+    # unauthorized launch: once an administrator removes the member's access
+    # the member is refused, in words the UI can show, never a raw exception
+    # - and does not take the seat back by opening the product again.
+    removed = shop["client"].delete(
+        url(shop["slug"], f"apps/{code}/seats/{member['membership'].id}")
+    )
+    assert removed.status_code in (200, 204), removed.content
     denied = outsider.post(
         url(shop["slug"], f"apps/{code}/launch"), HTTP_ACCEPT="application/json"
     )
     assert denied.status_code == 409 and denied.json()["state"] == "no_seat"
+    assert holders() == {shop["membership"].id}
 
 
 @pytest.mark.parametrize("code", FOUR_PRODUCTS)

@@ -201,11 +201,16 @@ def test_a_failed_seat_never_fails_the_purchase(shop_for, four_products, monkeyp
     assert order["status"] == "fulfilled"
     assert _seats(shop["id"], "easy_helpdesk") == []
     monkeypatch.undo()
-    # The Store says what is left, and one click finishes it (the owner may seat).
+    # ADR-084: the product's seats are optional to assign, so the buyer may
+    # open it anyway (their first use takes a free seat); Retry Setup seats
+    # them at once.
     card = _access(shop["client"], shop["slug"])["easy_helpdesk"]
-    assert card["action"] == "retry_setup" and card["reason"] == "seat_missing"
+    assert card["action"] == "open"
     fixed = shop["client"].post(url(shop["slug"], "product-access/easy_helpdesk/repair"))
     assert fixed.json()["access"]["action"] == "open"
+    assert [s.membership_id for s in _seats(shop["id"], "easy_helpdesk")] == [
+        shop["membership"].id
+    ]
 
 
 # --- 2. the trial policy ----------------------------------------------------------------------

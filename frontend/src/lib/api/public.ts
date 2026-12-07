@@ -48,6 +48,10 @@ export interface PublicPlan {
   included_seats: number;
   max_seats: number | null;
   trial_days: number;
+  /** ADR-084 - absent from an older server: the seats a trial on this plan
+   * gives, and whether the plan set them or follows the product default. */
+  trial_seats?: number;
+  trial_seat_origin?: "plan" | "product_default";
   prices: PublicPrice[];
   /** Phase 11 - this plan is one of the product's *configured* eligible
    * trial plans (independent of `trial_days`, the older per-plan trial). */

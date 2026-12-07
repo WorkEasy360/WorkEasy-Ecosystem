@@ -272,9 +272,13 @@ def plan_versions_view(request: HttpRequest, org_slug: str) -> HttpResponse:
         ctx,
         plan_id=_uuid(body, "plan_id"),
         features=features,
-        included_seats=_int(body, "included_seats", 1) or 1,
+        # ADR-084: no included seats = the product's default.
+        included_seats=_int(body, "included_seats"),
         max_seats=_int(body, "max_seats"),
         trial_days=_int(body, "trial_days", 0) or 0,
+        seats_source=body.get("seats_source") or None,
+        trial_seats=_int(body, "trial_seats"),
+        seat_assignment=str(body.get("seat_assignment") or ""),
     )
     if body.get("publish"):
         version = catalog_services.publish_plan_version(ctx, plan_version_id=version.id)

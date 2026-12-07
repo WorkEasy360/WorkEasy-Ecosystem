@@ -225,6 +225,12 @@ class SubscriptionItem(TenantScopedModel):
     #: pool, which is the common case.
     seat_pool = models.CharField(max_length=64, blank=True, default="")
     quantity = models.IntegerField(default=1)
+    #: ADR-084 - the seats per unit this line was agreed with (the plan's
+    #: resolved seats when the line was written). Provisioning grants
+    #: ``max(this, what the plan resolves to today) * quantity``: a later,
+    #: lower product default never takes seats away from a customer. NULL on
+    #: lines written before ADR-084, which follow the plan.
+    included_seats = models.PositiveIntegerField(null=True, blank=True)
 
     #: A soft reference to the pinned ``PlanPrice`` **or** ``ContractPrice``.
     #: Not a foreign key because it is polymorphic across two tables; the

@@ -188,7 +188,10 @@ def test_no_new_tables_for_partners_staff_or_identity():
         # keeps the whole role after an upgrade (ADR-060 decision 13);
         # tests/admin_panel/test_upgrade_grants.py pins what it does. 0011 does the
         # same for Login as Guest's permission (ADR-062); tests/guest_login.
-        "platform/authz": "0011_partner_guest_permission.py",
+        # 0012 adds no table and no column: it grants the members' own
+        # platform.product.use to each organization's system roles (ADR-084);
+        # tests/seat_policy pins what it does.
+        "platform/authz": "0012_product_use_permission.py",
         # 0009 adds the change-of-sign-in-email link (ADR-066) - tests/unified_login
         # pins what it does. 0010 adds no table and no column: two new
         # AccountEvent kinds, product sign-in and product signed out (ADR-072);

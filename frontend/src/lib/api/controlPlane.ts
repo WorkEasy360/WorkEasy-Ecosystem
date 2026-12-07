@@ -608,7 +608,7 @@ export interface ReadinessItem {
   detail?: string;
 }
 
-export interface ConsoleProduct {
+export interface ConsoleProduct extends Partial<SeatDefaultsWire> {
   id: string;
   code: string;
   name: string;
@@ -811,9 +811,20 @@ export interface PublisherPlanRow {
   per_user: boolean;
   setup_fee_minor: number;
   discount_bp: number;
-  included_seats: number;
+  /** ADR-084: resolved (the product's default when the plan inherits). null before the first version. */
+  included_seats: number | null;
   max_seats: number | null;
   trial_days: number;
+  /** ADR-084 - absent from an older server: "plan" = the plan's own number. */
+  seats_source?: "plan" | "product" | "product_free";
+  seat_origin?: "plan" | "product_default" | "universal_default";
+  /** The plan's own trial seats (null = the product's default). */
+  trial_seats?: number | null;
+  trial_seats_resolved?: number | null;
+  /** A free trial may start on this plan. */
+  trial_enabled?: boolean;
+  /** The plan's own seat assignment policy ("" = the product's). */
+  seat_assignment?: "" | "optional" | "required";
   version: number | null;
   published: boolean;
   features: Record<string, unknown>;
@@ -821,8 +832,18 @@ export interface PublisherPlanRow {
   store_state?: "on_sale" | "hidden" | "no_price" | "not_published" | "draft";
 }
 
+/** ADR-084: one product's seat defaults, as the server sends them. */
+export interface SeatDefaultsWire {
+  default_included_seats: number;
+  default_trial_seats: number;
+  default_free_plan_seats: number;
+  seat_assignment: "optional" | "required";
+}
+
 /** ADR-068: what an empty Add Product page needs. */
 export interface PublisherBootstrap {
+  /** ADR-084: the universal defaults a new product starts with. Absent from an older server. */
+  seat_defaults?: SeatDefaultsWire;
   categories: string[];
   books: PublisherPriceBook[];
   intervals: ("monthly" | "quarterly" | "semi_annual" | "annual" | "biennial" | "triennial")[];

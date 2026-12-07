@@ -596,16 +596,82 @@ def require_seat(subject: ResolvedSubject, product_code: str) -> None:
     """
     if _holds_seat_if_required(subject, product_code):
         return
+    # ADR-084: where the product's seat assignment is optional, a member who
+    # may use the organization's products takes a free seat now - under the
+    # pool's row locks, so the 51st of 50 is refused and a second device
+    # reuses the first one's seat.
+    from workeasy360.platform.entitlements.services import seats
+
+    outcome = claim_member_seat(subject, product_code)
+    if outcome in (seats.CLAIM_CLAIMED, seats.CLAIM_HELD):
+        return
 
     metrics.increment(
         "ecosystem_authorization_denied_total", reason=protocol.PRODUCT_NO_SEAT
     )
-    logger.info("ecosystem.authorize.no_seat", product_code=product_code)
+    logger.info("ecosystem.authorize.no_seat", product_code=product_code, outcome=outcome)
     raise protocol.OAuthError(
-        protocol.PRODUCT_NO_SEAT,
-        "This organization holds this product, but you have not been "
-        "assigned a seat. Ask an administrator to assign you one.",
+        protocol.PRODUCT_NO_SEAT, NO_SEAT_MESSAGES.get(outcome, _NO_SEAT)
     )
+
+
+#: What a refused member is told, by why they hold no seat (ADR-084).
+_NO_SEAT = (
+    "This organization holds this product, but you have not been "
+    "assigned a seat. Ask an administrator to assign you one."
+)
+NO_SEAT_MESSAGES: dict[str, str] = {
+    "seats_full": (
+        "Every seat your organization has for this product is in use. Ask an "
+        "administrator to free a seat or add seats."
+    ),
+    "access_removed": (
+        "An administrator removed your access to this product. Ask them to "
+        "assign you a seat."
+    ),
+}
+
+
+#: The permission that lets a member take a free seat themselves where the
+#: product's seat assignment is optional (ADR-084).
+PRODUCT_USE = "platform.product.use"
+
+
+def claim_member_seat(subject: ResolvedSubject, product_code: str) -> str:
+    """Try to seat this member in a per-seat product themselves (ADR-084).
+
+    Returns ``seats.CLAIM_*``. Audited when a seat is taken. The member's
+    right to do so is ``platform.product.use`` in their organization, read
+    through the same authorization service every other check uses.
+    """
+    from workeasy360.contracts.ports.catalog import get_product_directory
+    from workeasy360.contracts.values.identifiers import ProductCode
+    from workeasy360.platform.audit import services as audit
+    from workeasy360.platform.authz import services as authz
+    from workeasy360.platform.entitlements.services import seats
+    from workeasy360.platform.tenancy.context import tenant_context
+    from workeasy360.platform.tenancy.db import tenant_db_scope
+
+    descriptor = get_product_directory().get(ProductCode(product_code))
+    if descriptor is None or descriptor.licensing_mode != LicensingMode.PER_SEAT:
+        return seats.CLAIM_HELD
+    ctx = subject.to_context()
+    with tenant_context(ctx), tenant_db_scope(ctx):
+        outcome = seats.claim_seat(
+            subject.organization_id,
+            pool_key=str(product_code),
+            membership_id=subject.membership_id,
+            authorized=authz.check(ctx, PRODUCT_USE).allowed,
+        )
+        if outcome == seats.CLAIM_CLAIMED:
+            audit.record(
+                ctx,
+                "launcher.seat.claimed",
+                resource_type="SeatAssignment",
+                resource_id=str(subject.membership_id),
+                changes={"product_code": str(product_code), "via": "sign_in"},
+            )
+    return outcome
 
 
 #: The refusals ``commercial_refusal`` answers: whether the organization holds

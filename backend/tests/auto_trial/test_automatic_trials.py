@@ -322,6 +322,40 @@ def test_a_trial_started_before_automatic_seating_is_repaired(shop_for):
             organization_db_scope(shop["id"]),
         ):
             SeatAssignment.unscoped.filter(id=seat.id).update(released_at=timezone.now())
+    # ADR-084: assignment is optional, so the starter may still open it (the
+    # first use takes a free seat); Retry Setup seats them straight away.
+    card = _access(client, slug)["easybook"]
+    assert card["action"] == "open"
+    assert _repair(client, slug, "easybook").json()["access"]["action"] == "open"
+    assert [s.membership_id for s in _seats(shop["id"], "easybook")] == [
+        shop["membership"].id
+    ]
+
+
+def test_with_required_assignment_a_lost_seat_still_says_retry_setup(shop_for):
+    """The ADR-078 behaviour, where only an administrator gives seats."""
+    from workeasy360.commercial.catalog import services as catalog_services
+    from workeasy360.commercial.catalog.models import Product
+    from workeasy360.platform.entitlements.models import SeatAssignment
+    from workeasy360.platform.tenancy.db import organization_db_scope
+    from workeasy360.platform.tenancy.unscoped import unscoped_access
+
+    shop = shop_for()
+    client, slug = shop["client"], shop["slug"]
+    with staff_scope("platform.staff_catalog.manage") as ctx:
+        catalog_services.update_product(
+            ctx,
+            product_id=Product.objects.get(code="easybook").id,
+            changes={"seat_assignment": "required"},
+        )
+    assert _activate(client, slug, "easybook").json()["access"]["action"] == "open"
+    with (
+        unscoped_access(reason="Test releases a seat", module="tests"),
+        organization_db_scope(shop["id"]),
+    ):
+        SeatAssignment.unscoped.filter(organization_id=shop["id"]).update(
+            released_at=timezone.now()
+        )
     card = _access(client, slug)["easybook"]
     assert card["action"] == "retry_setup" and card["reason"] == "seat_missing"
     assert _repair(client, slug, "easybook").json()["access"]["action"] == "open"
@@ -411,8 +445,31 @@ def test_a_plain_member_cannot_start_a_trial_or_seat_themselves(shop_for, login)
     assert refused.status_code == 403, refused.content
     assert _trials(shop["id"], "easy_crm") == []
 
-    # The owner starts it: the owner is seated, the member is not - and the
-    # member's Retry cannot take a seat for themselves.
+    # The owner starts it: the owner is seated, the member is not - nobody is
+    # seated just for being a member (ADR-084: never auto-granted).
+    _activate(shop["client"], shop["slug"], "easy_crm")
+    assert [s.membership_id for s in _seats(shop["id"], "easy_crm")] == [
+        shop["membership"].id
+    ]
+    # Assignment is optional by default: the member may open it, and their
+    # own first use (here, their Retry) takes one free seat for them alone.
+    assert _access(other, shop["slug"])["easy_crm"]["action"] == "open"
+    assert _repair(other, shop["slug"], "easy_crm").json()["access"]["action"] == "open"
+    assert len(_seats(shop["id"], "easy_crm")) == 2
+
+
+def test_with_required_assignment_a_plain_member_cannot_seat_themselves(shop_for, login):
+    from workeasy360.commercial.catalog import services as catalog_services
+    from workeasy360.commercial.catalog.models import Product
+
+    with staff_scope("platform.staff_catalog.manage") as ctx:
+        catalog_services.update_product(
+            ctx,
+            product_id=Product.objects.get(code="easy_crm").id,
+            changes={"seat_assignment": "required"},
+        )
+    shop = shop_for()
+    other = login(shop["add"]("member")["user"])
     _activate(shop["client"], shop["slug"], "easy_crm")
     card = _access(other, shop["slug"])["easy_crm"]
     assert card["action"] == "ask_owner" and card["reason"] == "no_seat"

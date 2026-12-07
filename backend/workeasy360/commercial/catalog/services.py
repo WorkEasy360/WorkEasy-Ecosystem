@@ -26,6 +26,7 @@ from uuid import UUID
 from django.db import transaction
 from django.utils import timezone
 
+from workeasy360.commercial.catalog import seat_policy
 from workeasy360.commercial.catalog.domain import (
     MAX_MEDIA_CAPTION,
     MAX_STORE_SUMMARY,
@@ -274,6 +275,8 @@ EDITABLE_PRODUCT_FIELDS = (
     *MERCHANDISING_LISTS,
     *MERCHANDISING_FLAGS,
     *LISTING_DETAIL_FIELDS,
+    # ADR-084: the product's seat configuration.
+    *seat_policy.PRODUCT_SEAT_FIELDS,
 )
 
 
@@ -284,7 +287,7 @@ def _clean_product_changes(changes: dict[str, Any]) -> dict[str, Any]:
             f"These product fields cannot be changed: {', '.join(unknown)}.",
             field=unknown[0],
         )
-    clean: dict[str, Any] = {}
+    clean: dict[str, Any] = seat_policy.clean_product_seat_fields(changes)
     if "name" in changes:
         name = " ".join(str(changes["name"] or "").split())
         if not name or len(name) > 128:
@@ -425,6 +428,9 @@ def update_product(
             setattr(product, key, value)
         product.save(update_fields=[*changed, "updated_at"])
         refresh_public_catalog()
+        seat_changes = sorted(set(changed) & set(seat_policy.PRODUCT_SEAT_FIELDS))
+        if seat_changes:
+            _seat_policy_changed(ctx, product, before=before, fields=seat_changes)
         audit.record(
             ctx,
             "commercial.product.updated",
@@ -1555,16 +1561,25 @@ def draft_plan_version(
     *,
     plan_id: UUID,
     features: dict[str, Any],
-    included_seats: int = 1,
+    included_seats: int | None = None,
     max_seats: int | None = None,
     trial_days: int = 0,
     effective_from: datetime | None = None,
+    seats_source: str | None = None,
+    trial_seats: int | None = None,
+    seat_assignment: str = "",
 ) -> Any:
     """Create the next draft version of a plan.
 
     Always the next integer version of *this* plan, allocated under a row
     lock on the plan: two administrators drafting simultaneously must not
     both produce "v3".
+
+    ADR-084: ``included_seats=None`` means the plan follows its product's
+    default (``seats_source`` ``product``, or ``product_free`` for a free
+    plan) - the default for every new plan, so no plan is born with one seat
+    by accident. An add-on adds no seats unless staff give it some.
+    ``trial_seats=None`` means the product's default trial seats.
     """
     from workeasy360.commercial.catalog.models import Plan, PlanFeature, PlanVersion
 
@@ -1576,6 +1591,20 @@ def draft_plan_version(
         )
 
         resolved = _resolve_features(plan.product.code, features)
+        source, stored_seats = _seat_terms_for_draft(
+            plan,
+            included_seats=included_seats,
+            max_seats=max_seats,
+            seats_source=seats_source,
+        )
+        if trial_seats is not None:
+            trial_seats = seat_policy.validate_seat_count(
+                trial_seats, field="trial_seats"
+            )
+        if seat_assignment:
+            seat_assignment = seat_policy.validate_assignment(
+                seat_assignment, field="seat_assignment"
+            )
 
         latest = (
             PlanVersion.objects.filter(plan=plan)
@@ -1587,9 +1616,12 @@ def draft_plan_version(
             plan=plan,
             version=(latest or 0) + 1,
             effective_from=effective_from or timezone.now(),
-            included_seats=included_seats,
+            included_seats=stored_seats,
             max_seats=max_seats,
             trial_days=trial_days,
+            seats_source=source,
+            trial_seats=trial_seats,
+            seat_assignment=seat_assignment or "",
         )
         PlanFeature.objects.bulk_create(
             [
@@ -1606,9 +1638,75 @@ def draft_plan_version(
                 "plan": plan.code,
                 "version": version.version,
                 "features": sorted(features),
+                # ADR-084: the seat terms, and whether they follow the product.
+                "included_seats": stored_seats,
+                "seats_source": source,
+                "trial_seats": trial_seats,
+                "seat_assignment": seat_assignment or "",
             },
         )
     return version
+
+
+def _seat_terms_for_draft(
+    plan: Any, *, included_seats: Any, max_seats: Any, seats_source: str | None
+) -> tuple[str, int]:
+    """``(seats_source, included_seats to store)`` for a new plan version."""
+    from workeasy360.contracts.enums import PlanKind
+
+    if included_seats is not None:
+        if (
+            isinstance(included_seats, bool)
+            or not isinstance(included_seats, int)
+            or not 0 <= included_seats <= seat_policy.MAX_SEATS
+        ):
+            raise CatalogValidationError(
+                f"Included seats are a whole number from 0 to {seat_policy.MAX_SEATS:,}.",
+                field="included_seats",
+            )
+        if max_seats is not None and max_seats < included_seats:
+            raise CatalogValidationError(
+                "The seat limit is at least the seats included.", field="max_seats"
+            )
+        return seat_policy.SOURCE_PLAN, included_seats
+    if plan.kind == PlanKind.ADD_ON.value:
+        # An add-on extends what the subscription already holds; it brings
+        # seats only when staff say how many.
+        return seat_policy.SOURCE_PLAN, 0
+    source = (
+        seats_source
+        if seats_source in (seat_policy.SOURCE_PRODUCT, seat_policy.SOURCE_PRODUCT_FREE)
+        else seat_policy.SOURCE_PRODUCT
+    )
+    seats, _origin = seat_policy.plan_seats(
+        seats_source=source,
+        included_seats=0,
+        max_seats=max_seats,
+        defaults=seat_policy.product_defaults(plan.product),
+    )
+    return source, seats
+
+
+def _seat_policy_changed(
+    ctx: TenantContext, product: Any, *, before: dict[str, Any], fields: list[str]
+) -> None:
+    """A product's seat configuration changed: record it on its own. The
+    callers that own the screens (``controlplane.product_publisher``) have every
+    organization's seats recomputed once the change commits; the scheduled
+    ``reconcile_all`` is the backstop for any other caller. A higher default
+    reaches plans that follow it; a subscription line never drops below the
+    seats it was created with (``seat_policy``)."""
+    audit.record(
+        ctx,
+        "commercial.product.seat_policy_changed",
+        resource_type="catalog.product",
+        resource_id=product.id,
+        changes={
+            "product": product.code,
+            "before": {k: before.get(k) for k in fields},
+            "after": {k: getattr(product, k) for k in fields},
+        },
+    )
 
 
 def _resolve_features(product_code: str, features: dict[str, Any]) -> list[tuple]:

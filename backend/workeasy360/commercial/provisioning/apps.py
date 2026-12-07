@@ -39,3 +39,15 @@ class ProvisioningConfig(AppConfig):
         from workeasy360.commercial.subscriptions.hooks import on_commercial_change
 
         on_commercial_change("commercial.provisioning", reconcile)
+
+        # ADR-084: a product's seat defaults moved - every organization
+        # holding it is recomputed by the drift pass, run now in the
+        # background rather than at the next hour.
+        from workeasy360.commercial.subscriptions.hooks import on_catalog_change
+
+        def _reconcile_holders(product_code: str) -> None:
+            from workeasy360.commercial.provisioning.tasks import reconcile_all
+
+            reconcile_all.delay()
+
+        on_catalog_change("commercial.provisioning.catalog", _reconcile_holders)

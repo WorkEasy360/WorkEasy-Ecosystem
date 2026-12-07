@@ -143,6 +143,18 @@ class Product(models.Model):
     #: (``domain.validate_role_policy``); empty = the platform default
     #: (``domain.DEFAULT_PRODUCT_ROLES``). Sent to the product at sign-in.
     role_policy = models.JSONField(default=dict, blank=True, db_default={})
+    #: ADR-084 - the product's seat configuration (``seat_policy``): the seats a
+    #: paid plan, a free trial and a free plan include unless the plan says
+    #: otherwise, and whether a member needs an administrator's assignment
+    #: (``required``) or takes a free seat when they first open the product
+    #: (``optional``). Defaults, never limits: 50 each unless the Super Admin
+    #: sets the product's own.
+    default_included_seats = models.PositiveIntegerField(default=50, db_default=50)
+    default_trial_seats = models.PositiveIntegerField(default=50, db_default=50)
+    default_free_plan_seats = models.PositiveIntegerField(default=50, db_default=50)
+    seat_assignment = models.CharField(
+        max_length=16, default="optional", db_default="optional"
+    )
     #: The product page's video: a YouTube or Vimeo link in its canonical watch
     #: form (``domain.validate_video_url``); empty = no video.
     video_url = models.CharField(max_length=200, blank=True, default="", db_default="")
@@ -202,6 +214,20 @@ class Product(models.Model):
         ordering = ["sort_order", "code"]
         indexes = [
             models.Index(fields=["status", "sort_order"], name="ix_product_status")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    default_included_seats__gte=1,
+                    default_trial_seats__gte=1,
+                    default_free_plan_seats__gte=1,
+                ),
+                name="ck_product_seat_defaults_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(seat_assignment__in=["optional", "required"]),
+                name="ck_product_seat_assignment",
+            ),
         ]
 
     def __str__(self) -> str:  # pragma: no cover - display only
@@ -607,10 +633,25 @@ class PlanVersion(models.Model):
     #: version may still change, because that is how supersession is recorded.
     effective_to = models.DateTimeField(null=True, blank=True)
 
-    #: Seat entitlement. NULL ``max_seats`` means unbounded.
-    included_seats = models.IntegerField(default=1)
+    #: Seat entitlement. NULL ``max_seats`` means unbounded. With
+    #: ``seats_source`` other than ``plan`` the number is what the product's
+    #: default was when the version was drafted - informational: readers get
+    #: the resolved number through ``selectors`` (ADR-084, ``seat_policy``).
+    included_seats = models.IntegerField(default=50)
     max_seats = models.IntegerField(null=True, blank=True)
     trial_days = models.IntegerField(default=0)
+    #: ADR-084: ``plan`` (staff set the seats), ``product`` (the product's
+    #: default included seats) or ``product_free`` (its free-plan default).
+    #: Immutable once published, like the seats themselves.
+    seats_source = models.CharField(max_length=16, default="plan", db_default="plan")
+    #: ADR-084: the seats a free trial on this plan includes; NULL = the
+    #: product's default trial seats.
+    trial_seats = models.PositiveIntegerField(null=True, blank=True)
+    #: ADR-084: ``optional`` / ``required`` for this plan; ``""`` = the
+    #: product's own seat assignment policy.
+    seat_assignment = models.CharField(
+        max_length=16, blank=True, default="", db_default=""
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -631,6 +672,19 @@ class PlanVersion(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(trial_days__gte=0), name="ck_plan_version_trial_days"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(seats_source__in=["plan", "product", "product_free"]),
+                name="ck_plan_version_seats_source",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(trial_seats__isnull=True)
+                | models.Q(trial_seats__gte=1),
+                name="ck_plan_version_trial_seats",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(seat_assignment__in=["", "optional", "required"]),
+                name="ck_plan_version_seat_assignment",
             ),
         ]
         indexes = [

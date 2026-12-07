@@ -89,9 +89,10 @@ def test_a_card_carries_presentation_connection_and_trial_facts(live):
     assert card["trial"]["days_left"] == 14
     assert card["trial"]["id"]
     # An organization's owner sees the plan and seats; renewal is not a thing
-    # for a trial.
+    # for a trial. A trial's seats follow the trial seat policy (ADR-084: the
+    # product's 50 trial seats), no longer capped by the plan's 2 paid seats.
     assert card["plan"] == {"code": "crm_starter", "name": "CRM Starter"}
-    assert card["seats"] == {"total": 2, "used": 1}
+    assert card["seats"] == {"total": 50, "used": 1}
     assert card["renews_at"] is None
 
 

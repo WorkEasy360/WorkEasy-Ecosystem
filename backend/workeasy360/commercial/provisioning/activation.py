@@ -402,20 +402,46 @@ def repair_access(ctx: TenantContext, product_code: str) -> str:
                 product_code=code,
             )
             return "provisioning_failed"
-    if decision.state is AppAccessState.NO_SEAT:
-        outcome = trials.seat_trial_starter(ctx, code)
-        if outcome == trials.NOT_THE_STARTER and _may_seat_self(ctx, None):
-            from workeasy360.platform.launcher import services as launcher
+    if _needs_seat(ctx, code, decision):
+        from workeasy360.platform.launcher import services as launcher
 
-            try:
-                launcher.assign_seat(
-                    ctx, product_code=code, membership_id=ctx.membership_id
-                )
-            except SeatLimitReached:
+        outcome = trials.seat_trial_starter(ctx, code)
+        if outcome == trials.NOT_THE_STARTER:
+            if _may_seat_self(ctx, None):
+                try:
+                    launcher.assign_seat(
+                        ctx, product_code=code, membership_id=ctx.membership_id
+                    )
+                except SeatLimitReached:
+                    outcome = trials.SEATS_FULL
+            # ADR-084: anyone else takes a free seat the way opening the
+            # product would - only under the optional policy, only with
+            # ``platform.product.use``, never after an administrator removed
+            # their access.
+            elif (
+                launcher.claim_seat(ctx, product_code=code, via="repair") == "seats_full"
+            ):
                 outcome = trials.SEATS_FULL
         if outcome == trials.SEATS_FULL:
             return "seats_full"
     return ""
+
+
+def _needs_seat(ctx: TenantContext, code: str, decision: Any) -> bool:
+    """A per-seat product this person holds no seat in: refused for it
+    (``NO_SEAT``), or - under the optional policy (ADR-084) - allowed because
+    their first use would take one. A repair seats them now either way."""
+    from workeasy360.contracts.enums import LicensingMode
+    from workeasy360.contracts.ports.entitlements import get_gate
+
+    if decision.state is AppAccessState.NO_SEAT:
+        return True
+    return (
+        decision.state is AppAccessState.ACTIVE
+        and decision.licensing_mode == LicensingMode.PER_SEAT
+        and ctx.membership_id is not None
+        and not get_gate().has_seat(ctx.organization_id, ctx.membership_id, code)
+    )
 
 
 def activate_trial(

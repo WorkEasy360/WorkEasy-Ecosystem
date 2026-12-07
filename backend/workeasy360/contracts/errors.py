@@ -194,6 +194,13 @@ class SeatLimitReached(EntitlementError):
     code = "seat_limit_reached"
 
 
+class SeatSelectionInvalid(EntitlementError):
+    """A bulk seat action named no members, too many, or not a list (ADR-084)."""
+
+    code = "seat_selection_invalid"
+    http_status = 400
+
+
 # --- Integration ---------------------------------------------------------
 
 

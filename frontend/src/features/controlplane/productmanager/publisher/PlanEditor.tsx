@@ -2,7 +2,24 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { PERIODS, PERIOD_NAME, blankPlan, noneOffered, type PlanDraft, type PriceBook, type Period, type Problems } from "./model";
+import { Icon } from "@/components/sidebar/icons";
+import {
+  MAX_SEATS,
+  PERIODS,
+  PERIOD_NAME,
+  SEAT_ASSIGNMENT_NAME,
+  blankPlan,
+  noneOffered,
+  planSeatsShown,
+  planSummary,
+  seatCount,
+  type PlanDraft,
+  type PriceBook,
+  type Period,
+  type Problems,
+  type SeatAssignment,
+  type SeatDefaults,
+} from "./model";
 import styles from "./Publisher.module.css";
 
 /** ADR-080: why a saved plan is or is not in the Store - never a silent omission. */
@@ -26,14 +43,19 @@ const STORE_STATE_HINT: Record<NonNullable<PlanDraft["storeState"]>, string> = {
  * plan records Products & Pricing > Plans lists - there is no second copy.
  * Add Another Plan adds a card at once; an unsaved card can be removed; cards
  * reorder by drag or by the Move buttons (the Store shows them in this order);
- * one plan may be Recommended. Seats, trial, set-up fee, discount and
- * visibility are under Advanced plan settings, closed by default.
+ * one plan may be Recommended. ADR-084: each card reads, in order, name,
+ * price and billing, included seats (the product's default unless the plan
+ * sets its own), seat assignment, free trial and features, then a one-line
+ * summary. Seat limit, set-up fee, discount and visibility stay under
+ * Advanced plan settings, closed by default.
  */
 export function PlanEditor({
   plans,
   books,
   problems,
   maxPlans,
+  seatDefaults,
+  productTrialDays,
   productCode,
   canPrice,
   busy,
@@ -43,6 +65,9 @@ export function PlanEditor({
   books: PriceBook[];
   problems: Problems;
   maxPlans: number;
+  /** ADR-084: the product's seat defaults, as typed in Seats & access. */
+  seatDefaults: SeatDefaults;
+  productTrialDays: string;
   productCode: string | null;
   canPrice: boolean;
   busy: boolean;
@@ -102,6 +127,8 @@ export function PlanEditor({
               count={plans.length}
               books={books}
               problems={problems}
+              seatDefaults={seatDefaults}
+              productTrialDays={productTrialDays}
               productCode={productCode}
               canPrice={canPrice}
               busy={busy}
@@ -127,6 +154,8 @@ function PlanCard({
   count,
   books,
   problems,
+  seatDefaults,
+  productTrialDays,
   productCode,
   canPrice,
   busy,
@@ -140,6 +169,8 @@ function PlanCard({
   count: number;
   books: PriceBook[];
   problems: Problems;
+  seatDefaults: SeatDefaults;
+  productTrialDays: string;
   productCode: string | null;
   canPrice: boolean;
   busy: boolean;
@@ -273,6 +304,26 @@ function PlanCard({
           {err("prices") && <p className="w360-error-text">{err("prices")}</p>}
         </div>
 
+        <SeatAndTrial plan={plan} defaults={seatDefaults} productTrialDays={productTrialDays} idFor={id} err={err} onUpdate={onUpdate} />
+
+        <div className={`${styles.field} ${styles.span2}`}>
+          <label className="w360-label" htmlFor={id("highlights")}>
+            Plan features
+          </label>
+          <textarea
+            id={id("highlights")}
+            className={`w360-input ${styles.shortArea}`}
+            rows={3}
+            value={plan.highlights}
+            placeholder={"One per line, e.g.\n5 users\nEmail support"}
+            aria-describedby={id("highlights-hint")}
+            onChange={(e) => onUpdate({ highlights: e.target.value })}
+          />
+          <p id={id("highlights-hint")} className="w360-hint">
+            One per line. Shown as ticks on the plan&apos;s card in the Store.
+          </p>
+        </div>
+
         <div className={`${styles.field} ${styles.span2}`}>
           <label className="w360-label" htmlFor={id("caption")}>
             Short plan description
@@ -288,40 +339,32 @@ function PlanCard({
           />
           {err("caption") && <p className="w360-error-text">{err("caption")}</p>}
         </div>
-
-        <div className={`${styles.field} ${styles.span2}`}>
-          <label className="w360-label" htmlFor={id("highlights")}>
-            Features / highlights
-          </label>
-          <textarea
-            id={id("highlights")}
-            className={`w360-input ${styles.shortArea}`}
-            rows={3}
-            value={plan.highlights}
-            placeholder={"One per line, e.g.\n5 users\nEmail support"}
-            aria-describedby={id("highlights-hint")}
-            onChange={(e) => onUpdate({ highlights: e.target.value })}
-          />
-          <p id={id("highlights-hint")} className="w360-hint">
-            One per line. Shown as ticks on the plan&apos;s card in the Store.
-          </p>
-        </div>
       </div>
 
+      <p className={styles.planSummary} aria-label={`Summary of ${label}`}>
+        {planSummary(plan, seatDefaults, book, productTrialDays).map((part, i) => (
+          <span key={i}>
+            {i > 0 && (
+              <span className={styles.summaryDot} aria-hidden="true">
+                {" · "}
+              </span>
+            )}
+            {part}
+          </span>
+        ))}
+      </p>
       <details className={styles.advanced} open={plan.advancedOpen} onToggle={(e) => onUpdate({ advancedOpen: (e.target as HTMLDetailsElement).open })}>
         <summary>Advanced plan settings</summary>
         <div className={styles.planGrid}>
-          <NumberField id={id("seats")} label="Included seats" value={plan.seats} error={err("seats")} min={1} onChange={(seats) => onUpdate({ seats })} />
           <NumberField
             id={id("max")}
             label="Seat limit"
-            hint="Empty for no limit."
+            hint="Empty for no limit. Caps an inherited default too."
             value={plan.maxSeats}
             error={err("maxSeats")}
             min={1}
             onChange={(maxSeats) => onUpdate({ maxSeats })}
           />
-          <NumberField id={id("trial")} label="Trial days" hint="0 for none." value={plan.trialDays} error={err("trialDays")} min={0} onChange={(trialDays) => onUpdate({ trialDays })} />
           {!plan.free && (
             <>
               <div className={styles.field}>
@@ -374,6 +417,149 @@ function PlanCard({
         </p>
       </details>
     </fieldset>
+  );
+}
+
+/**
+ * ADR-084: included seats (inherited from the product's default, or this
+ * plan's own), the seat assignment policy, and the plan's free trial - on the
+ * card, never hidden.
+ */
+function SeatAndTrial({
+  plan,
+  defaults,
+  productTrialDays,
+  idFor,
+  err,
+  onUpdate,
+}: {
+  plan: PlanDraft;
+  defaults: SeatDefaults;
+  productTrialDays: string;
+  idFor: (name: string) => string;
+  err: (name: string) => string | undefined;
+  onUpdate: (patch: Partial<PlanDraft>) => void;
+}) {
+  const shown = planSeatsShown(plan, defaults);
+  const inheritedSeats = plan.free ? defaults.freePlan : defaults.included;
+  const trialDefault = seatCount(defaults.trial);
+  const label = plan.name.trim() || "this plan";
+  const assignment: SeatAssignment = defaults.assignment;
+  return (
+    <>
+      <div className={styles.field}>
+        <div className={styles.labelRow}>
+          <label className="w360-label" htmlFor={idFor("seats")}>
+            <Icon name="users" size={14} className={styles.labelIcon} /> Included seats
+          </label>
+          <span className={`w360-badge ${plan.seatsCustom ? "w360-badge-info" : "w360-badge-neutral"}`}>{plan.seatsCustom ? "Set on this plan" : "Product default"}</span>
+        </div>
+        {plan.seatsCustom ? (
+          <input
+            id={idFor("seats")}
+            className="w360-input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_SEATS}
+            value={plan.seats}
+            aria-invalid={err("seats") ? true : undefined}
+            aria-describedby={`${idFor("seats")}-hint`}
+            onChange={(e) => onUpdate({ seats: e.target.value })}
+          />
+        ) : (
+          <output id={idFor("seats")} className={styles.inherited} aria-describedby={`${idFor("seats")}-hint`}>
+            {shown.perUser ? "1 per user bought" : shown.seats === null ? "-" : shown.seats.toLocaleString("en-IN")}
+          </output>
+        )}
+        <p id={`${idFor("seats")}-hint`} className="w360-hint">
+          {plan.seatsCustom ? (
+            <button type="button" className={styles.linkButton} onClick={() => onUpdate({ seatsCustom: false, seats: "" })}>
+              Use the product default ({shown.perUser ? "1 per user" : inheritedSeats})
+            </button>
+          ) : (
+            <button type="button" className={styles.linkButton} aria-label={`Set included seats for ${label}`} onClick={() => onUpdate({ seatsCustom: true, seats: shown.perUser ? "1" : inheritedSeats })}>
+              Set a number for this plan
+            </button>
+          )}
+          {shown.perUser ? " · Priced per user: seats are per user bought." : plan.free ? " · Free plan: never charged." : " · Included in the price, never charged extra."}
+        </p>
+        {err("seats") && <p className="w360-error-text">{err("seats")}</p>}
+      </div>
+
+      <div className={styles.field}>
+        <span className="w360-label" id={idFor("assign")}>
+          <Icon name="userPlus" size={14} className={styles.labelIcon} /> Seat assignment
+        </span>
+        <select
+          className="w360-input"
+          aria-labelledby={idFor("assign")}
+          aria-describedby={`${idFor("assign")}-hint`}
+          value={plan.assignment}
+          onChange={(e) => onUpdate({ assignment: e.target.value as PlanDraft["assignment"] })}
+        >
+          <option value="">Product default ({SEAT_ASSIGNMENT_NAME[assignment].toLowerCase()})</option>
+          <option value="optional">Optional - members take a seat on first use</option>
+          <option value="required">Required - an admin assigns each seat</option>
+        </select>
+        <p id={`${idFor("assign")}-hint`} className="w360-hint">
+          Admins can always assign and remove access by hand.
+        </p>
+        {err("assignment") && <p className="w360-error-text">{err("assignment")}</p>}
+      </div>
+
+      <fieldset className={`${styles.trialBox} ${plan.trialEnabled ? styles.trialOn : ""}`}>
+        <legend className="w360-visually-hidden">Free trial for {label}</legend>
+        <label className={styles.check}>
+          <input type="checkbox" checked={plan.trialEnabled} onChange={(e) => onUpdate({ trialEnabled: e.target.checked })} />
+          <span>
+            <Icon name="clock" size={14} className={styles.labelIcon} /> Free trial
+          </span>
+        </label>
+        {plan.trialEnabled ? (
+          <div className={styles.trialFields}>
+            <div className={styles.field}>
+              <label className="w360-label" htmlFor={idFor("tdays")}>
+                Duration (days)
+              </label>
+              <input
+                id={idFor("tdays")}
+                className="w360-input"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={365}
+                value={plan.trialDays}
+                placeholder={`${Number(productTrialDays) || 14} (default)`}
+                aria-invalid={err("trialDays") ? true : undefined}
+                onChange={(e) => onUpdate({ trialDays: e.target.value })}
+              />
+              {err("trialDays") && <p className="w360-error-text">{err("trialDays")}</p>}
+            </div>
+            <div className={styles.field}>
+              <label className="w360-label" htmlFor={idFor("tseats")}>
+                Trial seats
+              </label>
+              <input
+                id={idFor("tseats")}
+                className="w360-input"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_SEATS}
+                value={plan.trialSeats}
+                placeholder={`${trialDefault ?? 50} (default)`}
+                aria-invalid={err("trialSeats") ? true : undefined}
+                onChange={(e) => onUpdate({ trialSeats: e.target.value })}
+              />
+              {err("trialSeats") && <p className="w360-error-text">{err("trialSeats")}</p>}
+            </div>
+          </div>
+        ) : (
+          <p className="w360-hint">Off - customers buy this plan without a trial. No billing happens before a trial ends.</p>
+        )}
+      </fieldset>
+    </>
   );
 }
 

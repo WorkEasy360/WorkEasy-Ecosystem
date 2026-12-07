@@ -156,6 +156,14 @@ PLATFORM_PERMISSIONS: Final = (
         category="billing",
         implies=("platform.entitlement.view", "platform.member.view"),
     ),
+    # ADR-084: where a product's seat assignment is optional, a member holding
+    # this takes a free seat the first time they open the product. Seats stay
+    # limited and an administrator can still remove access.
+    _p(
+        "platform.product.use",
+        "Use the organization's products (take a free seat where assignment is optional)",
+        category="billing",
+    ),
     # --- Audit ---
     _p("platform.audit.view", "Read the organization's audit log", category="security"),
     _p(

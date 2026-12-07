@@ -152,6 +152,15 @@ class SeatGrant(TenantScopedModel):
     pool_key = models.CharField(max_length=64, db_index=True)
     seats_total = models.IntegerField()
     source_ref = models.CharField(max_length=255)
+    #: ADR-084: ``included`` (the plan, trial or bundle) or ``additional``
+    #: (an add-on bought on top) - what the organization's screen shows.
+    seat_kind = models.CharField(max_length=16, default="included", db_default="included")
+    #: ADR-084: ``optional`` (an authorized member takes a free seat when they
+    #: first open the product) or ``required`` (only an administrator's
+    #: assignment seats someone). Written by provisioning from the product.
+    assignment = models.CharField(
+        max_length=16, default="optional", db_default="optional"
+    )
 
     class Meta:
         db_table = "entitlements_seat_grant"
@@ -226,6 +235,42 @@ class SeatAssignment(TenantScopedModel):
                 name="ix_seatassign_org_overlimit",
                 condition=models.Q(over_limit_since__isnull=False),
             ),
+        ]
+
+
+class SeatAccessBlock(TenantScopedModel):
+    """An administrator took a member's access to one product away (ADR-084).
+
+    Needed only because seat assignment can be **optional**: there, a member
+    allowed to use the organization's products takes a free seat the first
+    time they open one. "Remove access" must stick, so it releases the seat
+    *and* records this row, which stops the member taking a seat again until
+    an administrator assigns them one (which deletes the row). Under the
+    ``required`` policy the row changes nothing - only an assignment seats
+    anyone there.
+    """
+
+    pool_key = models.CharField(max_length=64)
+    membership = models.ForeignKey(
+        "organizations.Membership",
+        on_delete=models.CASCADE,
+        related_name="seat_access_blocks",
+    )
+    #: Who removed the access (a membership id; the audit log has the rest).
+    blocked_by_membership_id = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "entitlements_seat_access_block"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "pool_key", "membership"],
+                name="uq_seat_access_block",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["organization", "pool_key"], name="ix_seatblock_org_pool"
+            )
         ]
 
 

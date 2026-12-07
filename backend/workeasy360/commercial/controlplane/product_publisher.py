@@ -37,10 +37,12 @@ from uuid import UUID
 from django.db import transaction
 from django.utils import timezone
 
+from workeasy360.commercial.catalog import seat_policy
 from workeasy360.commercial.catalog import selectors as catalog
 from workeasy360.commercial.catalog import services as catalog_services
 from workeasy360.commercial.controlplane import product_manager, sso_setup
 from workeasy360.commercial.pricing import selectors as price_selectors
+from workeasy360.commercial.subscriptions.hooks import notify_catalog_change
 from workeasy360.contracts.enums import (
     BillingInterval,
     CatalogStatus,
@@ -99,6 +101,8 @@ PRODUCT_FIELDS: Final = frozenset(
         "reseller_enabled",
         "affiliate_enabled",
         "white_label_enabled",
+        # ADR-084: the product's seat defaults and assignment policy.
+        *seat_policy.PRODUCT_SEAT_FIELDS,
     }
 )
 #: What ``product_manager.create`` takes; the rest is applied right after.
@@ -128,6 +132,11 @@ _PLAN_FIELDS: Final = frozenset(
         "included_seats",
         "max_seats",
         "trial_days",
+        # ADR-084: the plan's trial seats, whether it can be trialled, and its
+        # seat assignment policy ("" = the product's).
+        "trial_seats",
+        "trial_enabled",
+        "seat_assignment",
         "visible",
         "recommended",
     }
@@ -180,11 +189,24 @@ class PlanInput:
     per_user: bool
     setup_fee_minor: int
     discount_bp: int
-    included_seats: int
+    #: ``None``: the plan follows its product's default (ADR-084).
+    included_seats: int | None
     max_seats: int | None
     trial_days: int
     visible: bool
     recommended: bool
+    trial_seats: int | None = None
+    #: ``None``: leave the plan's trial eligibility as it is.
+    trial_enabled: bool | None = None
+    seat_assignment: str = ""
+
+    @property
+    def seats_source(self) -> str:
+        if self.included_seats is not None:
+            return seat_policy.SOURCE_PLAN
+        return (
+            seat_policy.SOURCE_PRODUCT_FREE if self.free else seat_policy.SOURCE_PRODUCT
+        )
 
 
 def _plan_input(raw: Any, index: int) -> PlanInput:
@@ -264,12 +286,19 @@ def _plan_input(raw: Any, index: int) -> PlanInput:
             "Choose the currency (price book) the plan is priced in.",
             field=field("price_book_id"),
         )
+    per_user = _bool(raw.get("per_user"), field=field("per_user"), default=False)
+    # ADR-084: empty included seats = the product's default (never 1 by
+    # accident). A plan priced per user counts seats per unit bought, so its
+    # seats are always explicit (one per unit unless staff say otherwise).
     included = _int(
-        raw.get("included_seats", 1),
+        raw.get("included_seats"),
         field=field("included_seats"),
         low=1,
         high=MAX_SEATS,
+        allow_none=True,
     )
+    if included is None and per_user and not free:
+        included = 1
     max_seats = _int(
         raw.get("max_seats"),
         field=field("max_seats"),
@@ -277,9 +306,24 @@ def _plan_input(raw: Any, index: int) -> PlanInput:
         high=MAX_SEATS,
         allow_none=True,
     )
-    if max_seats is not None and max_seats < included:
+    if max_seats is not None and included is not None and max_seats < included:
         raise CatalogValidationError(
             "The seat limit is at least the seats included.", field=field("max_seats")
+        )
+    trial_seats = _int(
+        raw.get("trial_seats"),
+        field=field("trial_seats"),
+        low=1,
+        high=MAX_SEATS,
+        allow_none=True,
+    )
+    trial_enabled = raw.get("trial_enabled")
+    if trial_enabled is not None:
+        trial_enabled = _bool(trial_enabled, field=field("trial_enabled"), default=False)
+    assignment = raw.get("seat_assignment") or ""
+    if assignment:
+        assignment = seat_policy.validate_assignment(
+            assignment, field=field("seat_assignment")
         )
     return PlanInput(
         id=plan_id,
@@ -289,7 +333,7 @@ def _plan_input(raw: Any, index: int) -> PlanInput:
         free=free,
         price_book_id=book_id,
         prices=prices,
-        per_user=_bool(raw.get("per_user"), field=field("per_user"), default=False),
+        per_user=per_user,
         setup_fee_minor=_int(
             raw.get("setup_fee_minor") or 0,
             field=field("setup_fee_minor"),
@@ -311,6 +355,9 @@ def _plan_input(raw: Any, index: int) -> PlanInput:
         recommended=_bool(
             raw.get("recommended"), field=field("recommended"), default=False
         ),
+        trial_seats=trial_seats,
+        trial_enabled=trial_enabled,
+        seat_assignment=assignment,
     )
 
 
@@ -376,6 +423,8 @@ def _plan_rows(product_code: str) -> list[dict[str, Any]]:
     """The product's own standard plans (not retired), in Store order, as the
     page edits them. Add-ons stay with Products & Pricing > Plans."""
     out = []
+    offer = catalog.trial_offer(product_code)
+    trial_codes = set(offer.eligible_plan_codes) if offer is not None else set()
     plans = [
         p
         for p in catalog.plan_listing(product_code=product_code)
@@ -411,9 +460,18 @@ def _plan_rows(product_code: str) -> list[dict[str, Any]]:
                 "per_user": bool(first and first["model"] == PriceModel.PER_SEAT.value),
                 "setup_fee_minor": (first or {}).get("setup_fee_minor") or 0,
                 "discount_bp": (first or {}).get("discount_bp") or 0,
-                "included_seats": terms["included_seats"] if terms else 1,
+                "included_seats": terms["included_seats"] if terms else None,
                 "max_seats": terms["max_seats"] if terms else None,
                 "trial_days": terms["trial_days"] if terms else 0,
+                # ADR-084: whether the seats are the plan's own or follow the
+                # product's default, the plan's trial seats and eligibility,
+                # and its seat assignment policy ("" = the product's).
+                "seats_source": terms["seats_source"] if terms else "product",
+                "seat_origin": terms["seat_origin"] if terms else "product_default",
+                "trial_seats": terms["trial_seats_own"] if terms else None,
+                "trial_seats_resolved": terms["trial_seats"] if terms else None,
+                "trial_enabled": plan["code"] in trial_codes,
+                "seat_assignment": terms["seat_assignment_own"] if terms else "",
                 "version": terms["version"] if terms else None,
                 "published": published is not None,
                 "features": dict(terms["features"]) if terms else {},
@@ -466,6 +524,8 @@ def bootstrap(ctx: TenantContext) -> dict[str, Any]:
         "books": _books(),
         "intervals": list(INTERVALS),
         "max_plans": MAX_PLANS,
+        # ADR-084: what a new product starts with (each is editable).
+        "seat_defaults": seat_policy.UNIVERSAL.as_dict(),
         # 2026-12-02: the Super Admin's screenshot limit (Settings).
         "max_screenshots": screenshot_limit(),
         "can_manage": {
@@ -617,6 +677,9 @@ def _apply_plan(
             included_seats=plan.included_seats,
             max_seats=plan.max_seats,
             trial_days=plan.trial_days,
+            seats_source=plan.seats_source,
+            trial_seats=plan.trial_seats,
+            seat_assignment=plan.seat_assignment,
         )
         _publish_prices(ctx, version_id=version.id, plan=plan, current={})
         if plan.prices:
@@ -643,11 +706,7 @@ def _apply_plan(
         catalog_services.update_plan(ctx, plan_id=plan.id, **changes)
     published, draft = _latest(current)
     terms = published or draft
-    same_terms = terms is not None and (
-        terms["included_seats"],
-        terms["max_seats"],
-        terms["trial_days"],
-    ) == (plan.included_seats, plan.max_seats, plan.trial_days)
+    same_terms = terms is not None and _same_terms(terms, plan)
     running = {p["interval"]: p for p in _current_prices(terms["id"] if terms else None)}
     if same_terms and terms is not None:
         _publish_prices(ctx, version_id=UUID(terms["id"]), plan=plan, current=running)
@@ -663,6 +722,9 @@ def _apply_plan(
         included_seats=plan.included_seats,
         max_seats=plan.max_seats,
         trial_days=plan.trial_days,
+        seats_source=plan.seats_source,
+        trial_seats=plan.trial_seats,
+        seat_assignment=plan.seat_assignment,
     )
     _publish_prices(ctx, version_id=version.id, plan=plan, current={})
     if plan.prices:
@@ -670,9 +732,84 @@ def _apply_plan(
     return plan.id
 
 
+def _same_terms(terms: dict[str, Any], plan: PlanInput) -> bool:
+    """Whether the version in force already says what the card says (ADR-084:
+    the seats' source and the trial and assignment terms count too)."""
+    if plan.included_seats is None:
+        seats_same = terms["seats_source"] == plan.seats_source
+    else:
+        seats_same = (
+            terms["seats_source"] == seat_policy.SOURCE_PLAN
+            and terms["included_seats"] == plan.included_seats
+        )
+    return (
+        seats_same
+        and terms["max_seats"] == plan.max_seats
+        and terms["trial_days"] == plan.trial_days
+        and terms["trial_seats_own"] == plan.trial_seats
+        and terms["seat_assignment_own"] == plan.seat_assignment
+    )
+
+
+def _apply_trial_eligibility(
+    ctx: TenantContext,
+    *,
+    product_id: UUID,
+    product_code: str,
+    plans: list[PlanInput],
+    plan_ids: list[UUID],
+    trial: dict[str, Any] | None,
+) -> None:
+    """The plans a free trial may start on are the cards marked "Free trial"
+    (ADR-084), and the product's trial is on while any is. The product's own
+    trial length stays its default; a plan's trial days override it."""
+    marked = [
+        (plan, plan_id)
+        for plan, plan_id in zip(plans, plan_ids, strict=True)
+        if plan.trial_enabled is not None
+    ]
+    if not marked and trial is None:
+        return
+    row = _row_for(product_id) or {}
+    current = row.get("trial") or {}
+    codes = {p["id"]: p["code"] for p in catalog.plan_listing(product_code=product_code)}
+    eligible = set(current.get("eligible_plan_codes") or [])
+    for plan, plan_id in marked:
+        code = codes.get(str(plan_id))
+        if code is None:
+            continue
+        if plan.trial_enabled:
+            eligible.add(code)
+        else:
+            eligible.discard(code)
+    enabled = bool(eligible) if marked else bool((trial or {}).get("enabled"))
+    if trial is not None and marked:
+        enabled = enabled and bool(trial.get("enabled", True))
+    duration = (trial or {}).get("duration_days") or current.get("duration_days") or 14
+    wanted = (enabled, int(duration), sorted(eligible))
+    stored = (
+        bool(current.get("enabled")),
+        current.get("duration_days"),
+        sorted(current.get("eligible_plan_codes") or []),
+    )
+    if current and wanted == stored:
+        return
+    if not current and not enabled:
+        return
+    catalog_services.configure_product_trial(
+        ctx,
+        product_id=product_id,
+        enabled=enabled,
+        duration_days=int(duration),
+        seat_limit=current.get("seat_limit"),
+        payment_method_required=False,
+        eligible_plan_codes=sorted(eligible),
+    )
+
+
 def _apply_plans(
     ctx: TenantContext, *, product_id: UUID, product_code: str, plans: list[PlanInput]
-) -> None:
+) -> list[UUID]:
     listing = catalog.plan_listing()
     taken = {p["code"] for p in listing}
     existing = {
@@ -682,6 +819,7 @@ def _apply_plans(
     }
     recommended_now = next((pid for pid, p in existing.items() if p["recommended"]), None)
     wanted: UUID | None = None
+    applied: list[UUID] = []
     for position, plan in enumerate(plans):
         try:
             plan_id = _apply_plan(
@@ -699,6 +837,7 @@ def _apply_plans(
                 exc.message,
                 field=f"plans.{position}{'.' + inner if inner else ''}",
             ) from exc
+        applied.append(plan_id)
         if plan.recommended:
             wanted = plan_id
     if wanted is not None and str(wanted) != recommended_now:
@@ -707,6 +846,7 @@ def _apply_plans(
         catalog_services.update_plan(
             ctx, plan_id=UUID(recommended_now), recommended=False
         )
+    return applied
 
 
 def _make_plans_available(ctx: TenantContext, *, product_code: str) -> None:
@@ -775,7 +915,6 @@ def save(ctx: TenantContext, product_id: UUID | None, body: Any) -> dict[str, An
                         if body.get("integration")
                         else {}
                     ),
-                    **({"trial": body["trial"]} if body.get("trial") else {}),
                 },
             )
             product_id = UUID(created["product"]["id"])
@@ -797,26 +936,32 @@ def save(ctx: TenantContext, product_id: UUID | None, body: Any) -> dict[str, An
                     ctx, product_id=product_id, changes=changes
                 )
             application_url_changed = "application_url" in changes
-            if body.get("trial") is not None:
-                trial = product_manager._trial_terms(body["trial"])
-                if trial is not None:
-                    current = row.get("trial") or {}
-                    if (current.get("enabled"), current.get("duration_days")) != (
-                        trial["enabled"],
-                        trial["duration_days"],
-                    ):
-                        trial["eligible_plan_codes"] = list(
-                            current.get("eligible_plan_codes") or []
-                        )
-                        catalog_services.configure_product_trial(
-                            ctx, product_id=product_id, **trial
-                        )
+            if set(changes) & set(seat_policy.PRODUCT_SEAT_FIELDS):
+                # ADR-084: every organization's seats follow the new defaults
+                # once this commits (never below what a line was sold with).
+                code = str(facts.get("code") or "")
+                transaction.on_commit(lambda: notify_catalog_change(code))
+        trial = (
+            product_manager._trial_terms(body["trial"])
+            if body.get("trial") is not None
+            else None
+        )
         facts = catalog.product_facts_by_id(product_id) or {}
         code = str(facts.get("code") or "")
         if application_url_changed and code:
             # ADR-074: a new application address restarts the sign-in setup.
             sso_setup.prepare(ctx, product_code=code)
-        _apply_plans(ctx, product_id=product_id, product_code=code, plans=plans)
+        plan_ids = _apply_plans(
+            ctx, product_id=product_id, product_code=code, plans=plans
+        )
+        _apply_trial_eligibility(
+            ctx,
+            product_id=product_id,
+            product_code=code,
+            plans=plans,
+            plan_ids=plan_ids,
+            trial=trial,
+        )
         if facts.get("status") == "available":
             _make_plans_available(ctx, product_code=code)
     return state(ctx, product_id)

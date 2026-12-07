@@ -186,7 +186,7 @@ def can_launch_product(
 
     if licensing_mode == LicensingMode.PER_SEAT:
         held = get_gate().has_seat(ctx.organization_id, ctx.membership_id, code)
-        if not held:
+        if not held and not _could_claim(ctx, str(code)):
             return decision(AppAccessState.NO_SEAT, status=status)
 
     return decision(
@@ -194,6 +194,24 @@ def can_launch_product(
         launch_url=target.launch_url,
         status=status,
         product_login_url=target.product_login_url,
+    )
+
+
+def _could_claim(ctx: TenantContext, product_code: str) -> bool:
+    """ADR-084: whether this member would take a free seat on opening the
+    product (optional assignment, ``platform.product.use``, not removed, a
+    seat free). Read-only - the launch itself claims, under the pool's lock
+    (``services.claim_seat``), and refuses if the seat went in between."""
+    from workeasy360.platform.authz import services as authz
+    from workeasy360.platform.entitlements.services import seats
+
+    if ctx.membership_id is None:
+        return False
+    return seats.could_claim(
+        ctx.organization_id,
+        pool_key=product_code,
+        membership_id=ctx.membership_id,
+        authorized=authz.check(ctx, "platform.product.use").allowed,
     )
 
 

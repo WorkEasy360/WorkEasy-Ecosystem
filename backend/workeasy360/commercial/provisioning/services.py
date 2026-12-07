@@ -34,13 +34,17 @@ from uuid import UUID
 
 from django.utils import timezone
 
+from workeasy360.commercial.catalog import seat_policy
 from workeasy360.contracts.enums import (
     EntitlementSourceKind,
     EntitlementStatus,
     FeatureKind,
+    PlanKind,
 )
 from workeasy360.contracts.values.identifiers import FeatureKey, ProductCode
 from workeasy360.platform.entitlements.services.write import (
+    SEAT_KIND_ADDITIONAL,
+    SEAT_KIND_INCLUDED,
     ComputedEntitlements,
     ComputedFeature,
     ComputedProduct,
@@ -142,6 +146,14 @@ def _compute(
                 continue
 
             source_ref = item.source_ref
+            # ADR-084: the line's own agreed seats, never lowered by a later
+            # default, else what the plan resolves to (``seat_policy``).
+            line_seats = (
+                seat_policy.effective_line_seats(
+                    line_seats=item.included_seats, plan_seats_now=plan.included_seats
+                )
+                * item.quantity
+            )
             products.append(
                 ComputedProduct(
                     product_code=str(ProductCode(plan.product_code)),
@@ -152,7 +164,7 @@ def _compute(
                         else EntitlementSourceKind.SUBSCRIPTION
                     ),
                     source_ref=source_ref,
-                    seats_total=plan.included_seats * item.quantity,
+                    seats_total=line_seats,
                     effective_from=item.added_at,
                     effective_to=_earliest(item.removed_at, access_ends),
                 )
@@ -171,8 +183,15 @@ def _compute(
             seats.append(
                 ComputedSeatPool(
                     pool_key=item.seat_pool or plan.product_code,
-                    seats_total=plan.included_seats * item.quantity,
+                    seats_total=line_seats,
                     source_ref=source_ref,
+                    # Add-on seats are bought on top of the plan's own.
+                    seat_kind=(
+                        SEAT_KIND_ADDITIONAL
+                        if plan.plan_kind == PlanKind.ADD_ON
+                        else SEAT_KIND_INCLUDED
+                    ),
+                    assignment=plan.seat_assignment,
                 )
             )
 
@@ -213,6 +232,7 @@ def _compute(
                 pool_key=plan.product_code,
                 seats_total=trial.seats,
                 source_ref=source_ref,
+                assignment=plan.seat_assignment,
             )
         )
 

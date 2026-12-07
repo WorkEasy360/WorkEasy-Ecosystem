@@ -237,6 +237,13 @@ def test_every_composite_tenant_fk_is_inventoried_and_reviewed():
             "organizations.selectors.active_membership_exists (tenant-scoped "
             "manager: existence and same organization) -> MembershipRequired"
         ),
+        ("entitlements_seat_access_block", "membership_id"): (
+            "platform/launcher/services.py (ADR-084): release_seat blocks only "
+            "an id organizations.selectors.active_membership_ids confirms is an "
+            "active member of ctx's organization (scoped manager); release_seats "
+            "validates the whole batch first (_bulk_ids -> MembershipRequired "
+            "404) before any write."
+        ),
         # --- Phase 6 ---
         ("webhooks_subscription", "connection_id"): (
             "integration/webhooks/services.set_subscriptions loads the "

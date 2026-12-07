@@ -111,7 +111,10 @@ def test_a_trial_grants_a_trial_entitlement_and_nothing_else(shop):
     started = timezone.datetime.fromisoformat(body["started_at"])
     ended = timezone.datetime.fromisoformat(body["ends_at"])
     assert ended - started == timedelta(days=14)
-    assert body["seats"] == 2  # crm_starter includes two seats
+    # ADR-084: a trial's seats are configured on their own - the plan's trial
+    # seats, else the product's default trial seats (50) - never capped by the
+    # two seats crm_starter includes.
+    assert body["seats"] == 50
     assert "plan_version_id" not in body
 
     granted = decision(shop)
@@ -247,7 +250,7 @@ def test_a_customer_who_already_owns_the_product_cannot_trial_it(shop):
 def test_the_seat_limit_caps_the_trial(shop):
     configure(shop["catalog"], seat_limit=1)
     assert start(shop).json()["seats"] == 1
-    # A limit above the plan's own seats never raises it.
+    # The trial's seat limit applies when the plan names no trial seats.
     assert decision(shop).allowed
 
 
@@ -287,7 +290,7 @@ def test_reconfiguring_never_changes_a_running_trial(shop):
     configure(shop["catalog"], duration_days=90, seat_limit=1)
     running = trials_of(shop)[0]
     assert running.duration_days == 14
-    assert running.seats == 2
+    assert running.seats == 50
     assert running.ends_at.isoformat() == started["ends_at"]
 
 
@@ -599,7 +602,7 @@ def test_starting_a_trial_writes_one_audit_entry_without_secrets(shop):
     ]
     assert len(rows) == 1
     changes = rows[0]["changes"]
-    assert changes["product_code"] == "crm" and changes["seats"] == 2
+    assert changes["product_code"] == "crm" and changes["seats"] == 50
     assert not any("key" in k or "token" in k or "secret" in k for k in changes)
 
 

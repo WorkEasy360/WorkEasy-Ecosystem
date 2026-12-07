@@ -294,7 +294,10 @@ describe("the plan builder", () => {
     });
     expect(bodyOf(calls, "POST /api/v1/admin/catalog/plan-versions")).toEqual({
       plan_id: "new-plan",
-      included_seats: 1,
+      // ADR-084: empty Included seats = the product's default (never 1 by accident).
+      included_seats: null,
+      trial_seats: null,
+      seat_assignment: "",
       max_seats: null,
       trial_days: 0,
       features: { "alpha.pipelines.max": 3, "alpha.export": true, "alpha.support": "standard" },
@@ -352,7 +355,7 @@ describe("the plan builder", () => {
       "POST /api/v1/admin/catalog/plan-versions",
     ]);
     expect(bodyOf(calls, "POST /api/v1/admin/catalog/plans")).toMatchObject({ is_public: false });
-    expect(bodyOf(calls, "POST /api/v1/admin/catalog/plan-versions")).toMatchObject({ publish: false });
+    expect(bodyOf(calls, "POST /api/v1/admin/catalog/plan-versions")).toMatchObject({ publish: false, included_seats: null, trial_seats: null, seat_assignment: "" });
   });
 
   it("a Free Trial plan needs trial days, includes a package and publishes zero prices", async () => {
@@ -458,7 +461,7 @@ describe("the plan builder", () => {
     fireEvent.click(await screen.findByRole("tab", { name: /^Product packages/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Publish new version of Alpha Pro" }));
     await screen.findByRole("heading", { name: "Publish a new version of “Alpha Pro”" });
-    expect(screen.getByLabelText("Included seats")).toHaveValue("5");
+    expect(screen.getByLabelText(/^Included seats/)).toHaveValue("5");
     expect(screen.getByLabelText("Monthly (30 days) price (INR)")).toHaveValue("499.99");
     expect(await screen.findByLabelText("Pipelines")).toHaveValue("10");
     fireEvent.change(screen.getByLabelText("Monthly (30 days) price (INR)"), { target: { value: "549" } });

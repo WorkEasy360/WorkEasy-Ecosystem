@@ -595,6 +595,7 @@ SYSTEM_ROLES: Final[dict[str, dict[str, Any]]] = {
             "platform.role.assign",
             "platform.entitlement.view",
             "platform.seat.assign",
+            "platform.product.use",
             "platform.audit.view",
             "platform.security.view",
             "platform.security.update",
@@ -633,6 +634,7 @@ SYSTEM_ROLES: Final[dict[str, dict[str, Any]]] = {
             "commercial.subscription.view",
             "platform.entitlement.view",
             "platform.seat.assign",
+            "platform.product.use",
             "platform.member.view",
         ],
     },
@@ -642,6 +644,8 @@ SYSTEM_ROLES: Final[dict[str, dict[str, Any]]] = {
         "permissions": [
             "platform.organization.view",
             "platform.member.view",
+            # ADR-084: take a free seat where a product's assignment is optional.
+            "platform.product.use",
             "platform.file.view",
             "platform.file.upload",
             "platform.notification.view",
