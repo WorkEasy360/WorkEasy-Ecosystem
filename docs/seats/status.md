@@ -316,7 +316,42 @@ one created tomorrow in the publisher, gets the defaults through the resolver.
       seat without waiting for an administrator, which the brief asks for.
       An administrator's "Remove access" stays in force.
 
-## 10. Deploy and rollback (needs the owner's approval; nothing done)
+## 10. Deploy and rollback
+
+**DEPLOYED 2026-12-07 16:41 UTC** as release `20261207T164058Z-9072b30`. The
+owner approved it ("commit and push and deploy"); the previous release was
+`20261204T153627Z-010a892`.
+
+1. **Live state checked first:** 010a892, backend `80971f6b`, frontend
+   `334ed3be`.
+2. **Images:** both are deltas built on the live images and verified file for
+   file against full builds.
+   - Backend `be1fa333`: 39 files.
+   - Frontend `887f555e`: 488 files changed and 24 removed.
+3. **Dry run on production** (read-only, before migrating):
+   - 17 one-seat plan versions: 16 now follow the product default (1 -> 50);
+     1 is kept (`demo / c-r-m`, a draft with a deliberate seat limit);
+   - 12 open subscription lines got their seats recorded, 3 of them raised
+     from 1 to 50 (two organizations' free HRMS plans and one LMS trial
+     plan);
+   - 0 trials affected.
+4. **`WE360-Deploy-workeasy`:** took the backup
+   `s3://we360-prod-backups-993191529937/predeploy/workeasy/20261207T164106Z`,
+   applied all 7 migrations, passed its health checks, and finished SUCCESS
+   in 40 s.
+5. **`reconcile_all`:** visited 10, drifted 2, failed 0.
+6. **Report again:** nothing left to change.
+7. **Checks:** 0 errors in api, web and worker. `verify-deployment
+   --public` gave 0 failures. The sign-in pages and the Store return 200.
+
+Release files are in `~/w360-release-seats/` on the deploying machine.
+
+**Rollback:** first migrate back (tenancy 0019, authz 0011, entitlements 0002,
+subscriptions 0008, catalog 0020), then run `WE360-Rollback-workeasy` to
+`20261204T153627Z-010a892`. If data was damaged, restore the backup above.
+
+### Procedure as designed
+
 
 1. Merge the PR once CI is green. Build the release as usual.
 2. **Before migrating production:**
